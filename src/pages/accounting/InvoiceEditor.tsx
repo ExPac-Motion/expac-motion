@@ -16,6 +16,9 @@ import {
   linesFromQuote,
   money,
   rateOn,
+  setDraftDeposits,
+  useDocApplications,
+  useJobDeposits,
   useSaveDraft,
   type ArDocument,
   type ArLine,
@@ -72,6 +75,14 @@ export default function InvoiceEditor({
   const [lines, setLines] = useState<ArLine[]>(existing?.lines ?? []);
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState<Set<string> | null>(null);
+  // Held deposits for this job (same currency) to deduct (0260).
+  const depositsQ = useJobDeposits(job.id);
+  const appsQ = useDocApplications(existing?.doc.id);
+  const [useDeps, setUseDeps] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (appsQ.data?.length)
+      setUseDeps(Object.fromEntries(appsQ.data.filter((a) => !a.applied).map((a) => [a.deposit_id, String(a.amount)])));
+  }, [appsQ.data]);
 
   // The USD rate drives every conversion: captured rate for the day, else live + buffer.
   async function loadUsdRate(date: string) {
@@ -122,7 +133,11 @@ export default function InvoiceEditor({
     if (!dueDate && customer && settings) setDueDate(addDays(issueDate, termsDays(customer.payment_terms, settings.default_payment_days)));
   }, [customer, settings, issueDate, dueDate]);
 
-  const totals = useMemo(() => docTotals(lines, rate || 1), [lines, rate]);
+  const available = (depositsQ.data ?? []).filter(
+    (d) => d.currency === currency && (d.status === "HELD" || d.status === "PARTLY_APPLIED"),
+  );
+  const depositTotal = available.reduce((s, d) => s + (Number(useDeps[d.id]) || 0), 0);
+  const totals = useMemo(() => docTotals(lines, rate || 1, depositTotal), [lines, rate, depositTotal]);
   const set = (i: number, p: Partial<ArLine>) => setLines(lines.map((l, j) => (j === i ? { ...l, ...p } : l)));
   const vatCodes = vatQ.data ?? [];
   const codes = codesQ.data ?? [];
@@ -155,6 +170,10 @@ export default function InvoiceEditor({
     }
     try {
       const id = await save.mutateAsync({ id: existing?.doc.id, header: header(), lines });
+      const apps = available
+        .map((d) => ({ deposit_id: d.id, amount: Number(useDeps[d.id]) || 0 }))
+        .filter((a) => a.amount > 0);
+      if (apps.length || appsQ.data?.length) await setDraftDeposits(id, apps);
       return id;
     } catch (e) {
       error(e instanceof Error ? e.message : "Could not save the draft");
@@ -447,6 +466,37 @@ export default function InvoiceEditor({
         + Add line
       </button>
 
+      {available.length > 0 && (
+        <div className="inv-deposits">
+          <b>Deposits received ({currency})</b>
+          {available.map((d) => {
+            const left = Number(d.amount) - Number(d.applied_amount);
+            return (
+              <div key={d.id} className="inv-dep-row">
+                <span>
+                  {money(d.currency, left)} available · received {d.received_date}
+                  {d.bank_reference ? ` · ${d.bank_reference}` : ""}
+                </span>
+                <input
+                  type="number"
+                  step="0.01"
+                  placeholder="0.00"
+                  value={useDeps[d.id] ?? ""}
+                  onChange={(e) => setUseDeps({ ...useDeps, [d.id]: e.target.value })}
+                />
+                <button
+                  type="button"
+                  className="btn small ghost"
+                  onClick={() => setUseDeps({ ...useDeps, [d.id]: String(Math.min(left, docTotals(lines, 1).total).toFixed(2)) })}
+                >
+                  Use
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       <div className="inv-totals">
         <div>
           <span>Subtotal</span>
@@ -460,6 +510,18 @@ export default function InvoiceEditor({
           <span>Total</span>
           <b>{money(currency, totals.total)}</b>
         </div>
+        {depositTotal > 0 && (
+          <>
+            <div>
+              <span>Less: deposit received</span>
+              <b>-{money(currency, depositTotal)}</b>
+            </div>
+            <div className="grand">
+              <span>Balance due</span>
+              <b>{money(currency, totals.balance)}</b>
+            </div>
+          </>
+        )}
         {currency !== "ZAR" && (
           <div className="hint">
             <span>ZAR equivalent at {rate.toFixed(4)}</span>

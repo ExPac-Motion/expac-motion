@@ -208,7 +208,13 @@ export function useArDocument(id: string | undefined) {
 export type DraftHeader = Pick<
   ArDocument,
   "doc_type" | "customer_id" | "job_id" | "quote_id" | "currency" | "exchange_rate" | "rate_date" | "issue_date" | "due_date"
-> & { customer_reference: string | null; notes: string | null };
+> & {
+  customer_reference: string | null;
+  notes: string | null;
+  /** Credit note: its tax invoice and the reason (Phase C). */
+  related_doc_id?: string | null;
+  reason?: string | null;
+};
 
 /** Create or update a draft and replace its lines. Returns the id. */
 export function useSaveDraft() {
@@ -299,4 +305,103 @@ export async function rateOn(currency: string, date: string): Promise<number | n
   const { data, error } = await supabase.rpc("rate_on", { p_currency: currency, p_date: date });
   if (error) return null;
   return data == null ? null : Number(data);
+}
+
+/* ---------- Deposits (0260) ---------- */
+
+export interface CustomerDeposit {
+  id: string;
+  customer_id: string;
+  job_id: string | null;
+  deposit_request_id: string | null;
+  currency: string;
+  amount: number;
+  received_date: string;
+  bank_reference: string | null;
+  notes: string | null;
+  applied_amount: number;
+  status: "HELD" | "PARTLY_APPLIED" | "APPLIED" | "REFUNDED";
+  created_at: string;
+}
+
+export interface DepositApplication {
+  id: string;
+  deposit_id: string;
+  tax_invoice_id: string;
+  amount: number;
+  applied: boolean;
+}
+
+export const DEPOSIT_STATUS_LABEL: Record<CustomerDeposit["status"], string> = {
+  HELD: "Held",
+  PARTLY_APPLIED: "Partly applied",
+  APPLIED: "Applied",
+  REFUNDED: "Refunded",
+};
+
+export function useJobDeposits(jobId: string | undefined) {
+  return useQuery({
+    queryKey: ["customer_deposits", jobId],
+    enabled: !!jobId,
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("customer_deposits")
+        .select("*")
+        .eq("job_id", jobId)
+        .order("received_date");
+      if (error) fail(error);
+      return (data ?? []) as CustomerDeposit[];
+    },
+  });
+}
+
+export function useRecordDeposit() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: Omit<CustomerDeposit, "id" | "applied_amount" | "status" | "created_at">) => {
+      const { error } = await supabase.from("customer_deposits").insert(v);
+      if (error) fail(error);
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["customer_deposits"] }),
+  });
+}
+
+export function useDeleteDeposit() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from("customer_deposits").delete().eq("id", id);
+      if (error) fail(error);
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["customer_deposits"] }),
+  });
+}
+
+/** Deposits picked on a draft tax invoice (and, once final, applied). */
+export function useDocApplications(docId: string | undefined) {
+  return useQuery({
+    queryKey: ["deposit_applications", docId],
+    enabled: !!docId,
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("deposit_applications").select("*").eq("tax_invoice_id", docId);
+      if (error) fail(error);
+      return (data ?? []) as DepositApplication[];
+    },
+  });
+}
+
+/** Replace the deposits a draft tax invoice uses; returns the total applied. */
+export async function setDraftDeposits(docId: string, apps: { deposit_id: string; amount: number }[]): Promise<number> {
+  const { data, error } = await supabase.rpc("set_draft_deposits", { p_doc: docId, p_apps: apps });
+  if (error) fail(error);
+  return Number(data ?? 0);
+}
+
+/** What is still open to credit on a tax invoice. */
+export async function uncredited(invoiceId: string): Promise<number> {
+  const { data, error } = await supabase.rpc("ar_uncredited", { p_invoice: invoiceId });
+  if (error) fail(error);
+  return Number(data ?? 0);
 }
