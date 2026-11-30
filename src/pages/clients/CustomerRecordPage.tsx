@@ -72,7 +72,7 @@ const EDITABLE: (keyof CustomerRecord)[] = [
   "contact_salutation", "contact_first_name", "contact_last_name", "contact", "contact_role", "email",
   "phone", "contact_mobile", "mailing_list", "wms_notify", "additional_emails",
   "registration_no", "vat_no", "industry", "source", "description", "address", "physical_address",
-  "postal_address", "city", "country", "payment_terms", "credit_limit", "billing_currency",
+  "postal_address", "city", "country", "payment_terms", "credit_limit", "billing_currency", "billing_email", "sage_customer_code",
   "bank_name", "bank_branch", "bank_branch_code", "bank_account_name", "bank_account_no",
   "bank_account_type", "bank_swift", "margin_override_pct", "charges_note",
 ];
@@ -128,6 +128,10 @@ export default function CustomerRecordPage() {
     for (const k of ["credit_limit", "margin_override_pct"] as const)
       patch[k] = d[k] === null || d[k] === "" || d[k] === undefined ? null : Number(d[k]);
     if (!patch.company) throw new Error("Company name is required");
+    // Columns from migration 0258: left out until it has run (the row then
+    // has no such key), so saving a customer never breaks in between.
+    for (const k of ["billing_email", "sage_customer_code"] as const)
+      if (customerQ.data && !(k in customerQ.data)) delete patch[k];
     if (isNew) {
       // Leave untouched fields out so the column defaults apply (an explicit
       // null breaks the not-null columns, e.g. is_also_agent, wms_notify).
@@ -316,6 +320,9 @@ export default function CustomerRecordPage() {
             <F k="payment_terms" label="Payment Terms" />
             <F k="credit_limit" label="Credit Limit (R)" type="number" />
             <S k="billing_currency" label="Billing Currency" options={opts(["ZAR", "USD", "EUR", "GBP", "CNY"])} />
+            <F k="billing_email" label="Billing Email (invoices)" type="email" />
+            <F k="sage_customer_code" label="Sage Customer Code" />
+            <div />
             <div />
             <T k="description" label="About the customer" span={4} rows={3} />
           </div>,

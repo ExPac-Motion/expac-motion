@@ -64,6 +64,7 @@ import MotionAiKnowledgeTab from "./MotionAiKnowledgeTab";
 import AppearanceSettingsTab from "./AppearanceSettingsTab";
 import WmsSettings from "./wms/WmsSettings";
 import ComplianceSettingsTab from "./ComplianceSettingsTab";
+import AccountingSettingsTab from "./AccountingSettingsTab";
 
 type Tab =
   | "company"
@@ -73,6 +74,7 @@ type Tab =
   | "portal"
   | "roles"
   | "compliance"
+  | "accounting"
   | "email"
   | "comms"
   | "replies"
@@ -120,6 +122,10 @@ const GROUPS: { title: string; tabs: { key: Tab; label: string }[] }[] = [
     ],
   },
   {
+    title: "Accounting",
+    tabs: [{ key: "accounting", label: "Accounting" }],
+  },
+  {
     title: "Operations & integrations",
     tabs: [
       { key: "operations", label: "Operations" },
@@ -148,7 +154,8 @@ export default function SettingsPage() {
   // Motion AI settings only for logins with Motion AI access (0214).
   const blocked =
     ((requestedTab === "motionai" || requestedTab === "aiknowledge") && !can("motion_ai")) ||
-    (WMS_TABS.includes(requestedTab) && !can("warehouse"));
+    (WMS_TABS.includes(requestedTab) && !can("warehouse")) ||
+    (requestedTab === "accounting" && !can("accounting"));
   const tab: Tab = blocked ? "company" : requestedTab;
 
   return (
@@ -156,7 +163,7 @@ export default function SettingsPage() {
       <PageHeader eyebrow="Configuration" title="Settings" />
       <div className="set-layout">
         <nav className="set-nav panel" aria-label="Settings sections">
-          {GROUPS.filter((g) => g.title !== "Motion WMS" || can("warehouse")).map((g) => (
+          {GROUPS.filter((g) => (g.title !== "Motion WMS" || can("warehouse")) && (g.title !== "Accounting" || can("accounting"))).map((g) => (
             <div key={g.title} className="set-nav-group">
               <div className="set-nav-title">{g.title}</div>
               {g.tabs.filter((t) => (t.key !== "motionai" && t.key !== "aiknowledge") || can("motion_ai")).map((t) => (
@@ -181,6 +188,7 @@ export default function SettingsPage() {
           {tab === "portal" && <TeamTab view="portal" />}
           {tab === "roles" && <RolesTab />}
           {tab === "compliance" && <ComplianceSettingsTab />}
+          {tab === "accounting" && <AccountingSettingsTab />}
           {tab === "email" && <EmailTab />}
           {tab === "comms" && <ShipmentCommsTab />}
           {tab === "replies" && <ShipmentRepliesTab />}
