@@ -14885,3 +14885,84 @@ button.pt-kpi {
 .qs-pk.pi-stmt-sum td:not(:first-child) {
   text-align: left;
 }
+
+/* ---------- Air rates by airline + GW/VOL (0256) ---------- */
+.ar-carrier {
+  display: inline-block;
+  margin-right: 8px;
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: var(--night);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  vertical-align: 2px;
+}
+.ar-cell {
+  padding: 4px 0 12px !important;
+  background: transparent !important;
+}
+.ar-grid {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: #fbfaf6;
+}
+.ar-grid-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.ar-grid-head .btn {
+  margin-left: auto;
+}
+.ar-paste {
+  display: grid;
+  gap: 6px;
+  justify-items: end;
+  margin-bottom: 10px;
+}
+.ar-paste textarea,
+.ar-bulk {
+  width: 100%;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.82rem;
+}
+.ar-table {
+  width: auto;
+  min-width: 100%;
+}
+.ar-table input {
+  min-width: 70px;
+}
+.ar-colhead {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.ar-readonly th,
+.ar-readonly td {
+  text-align: left;
+}
+.ar-problem {
+  color: var(--orange-ink);
+  font-weight: 600;
+}
+.ar-preview {
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.ar-preview-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.ar-preview-head .pc-pill {
+  margin-left: auto;
+}
