@@ -275,7 +275,7 @@ export function DensityTable({ bands }: { bands: DensityBand[] }) {
         <tr>
           <th>GW/VOL</th>
           {labels.map((l) => (
-            <th key={l} className="num">
+            <th key={l}>
               {l}
             </th>
           ))}
@@ -286,7 +286,7 @@ export function DensityTable({ bands }: { bands: DensityBand[] }) {
           <tr key={i}>
             <td>{b.label}</td>
             {b.breaks.map((x, j) => (
-              <td key={j} className="num">
+              <td key={j}>
                 {x.rate == null ? "-" : fmt(x.rate)}
               </td>
             ))}
