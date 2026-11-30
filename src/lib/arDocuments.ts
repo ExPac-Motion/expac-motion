@@ -1,0 +1,302 @@
+/**
+ * Customer documents (0259): tax invoices (Phase B), later deposit requests
+ * and credit notes. Drafts are edited here; finalise_ar_document() numbers
+ * and locks them in the database, then the PDF is made once and stored.
+ */
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "./supabase";
+import { fxOf, lineTotal } from "./calc";
+import type { ChargeCode, VatCode } from "./accounting";
+import type { Quote, QuoteLine } from "./types";
+
+export type ArDocType = "DEPOSIT_REQUEST" | "TAX_INVOICE" | "CREDIT_NOTE";
+export type ArStatus = "DRAFT" | "FINAL" | "PART_CREDITED" | "CREDITED" | "APPLIED";
+
+export interface ArDocument {
+  id: string;
+  doc_type: ArDocType;
+  doc_number: string | null;
+  status: ArStatus;
+  customer_id: string;
+  job_id: string | null;
+  quote_id: string | null;
+  currency: string;
+  exchange_rate: number;
+  rate_date: string | null;
+  issue_date: string;
+  due_date: string | null;
+  subtotal: number;
+  vat_total: number;
+  total: number;
+  total_zar: number;
+  deposit_applied: number;
+  balance_due: number;
+  related_doc_id: string | null;
+  reason: string | null;
+  customer_reference: string | null;
+  notes: string | null;
+  finalised_at: string | null;
+  finalised_by: string | null;
+  sage_document_id: string | null;
+  pdf_path: string | null;
+  created_at: string;
+  updated_at: string;
+  customer?: { company: string } | null;
+  job?: { reference: string } | null;
+}
+
+export interface ArLine {
+  id?: string;
+  document_id?: string;
+  line_no: number;
+  charge_code: string | null;
+  description: string;
+  quantity: number;
+  unit_price: number;
+  vat_code: string;
+  vat_rate: number;
+  line_net?: number;
+  line_vat?: number;
+  line_total?: number;
+  is_disbursement: boolean;
+  source_charge_line_id?: string | null;
+  source_currency?: string | null;
+  source_amount?: number | null;
+  vat_overridden?: boolean;
+}
+
+export interface ArAudit {
+  id: string;
+  action: string;
+  actor_id: string | null;
+  at: string;
+  before_json: Record<string, unknown> | null;
+  after_json: Record<string, unknown> | null;
+}
+
+export const AR_STATUS_LABEL: Record<ArStatus, string> = {
+  DRAFT: "Draft",
+  FINAL: "Final",
+  PART_CREDITED: "Part credited",
+  CREDITED: "Credited",
+  APPLIED: "Applied",
+};
+
+export const AR_TYPE_LABEL: Record<ArDocType, string> = {
+  DEPOSIT_REQUEST: "Deposit request",
+  TAX_INVOICE: "Tax invoice",
+  CREDIT_NOTE: "Credit note",
+};
+
+export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+
+/** The same sums the database makes (per line, then totals). */
+export function lineAmounts(l: Pick<ArLine, "quantity" | "unit_price" | "vat_rate">) {
+  const net = round2((Number(l.quantity) || 0) * (Number(l.unit_price) || 0));
+  const vat = round2((net * (Number(l.vat_rate) || 0)) / 100);
+  return { net, vat, total: round2(net + vat) };
+}
+export function docTotals(lines: ArLine[], rate: number, deposit = 0) {
+  let net = 0;
+  let vat = 0;
+  for (const l of lines) {
+    const a = lineAmounts(l);
+    net += a.net;
+    vat += a.vat;
+  }
+  net = round2(net);
+  vat = round2(vat);
+  const total = round2(net + vat);
+  return { net, vat, total, totalZar: round2(total * rate), balance: round2(total - deposit) };
+}
+
+export const money = (cur: string, v: number) =>
+  `${cur} ${Number(v || 0).toLocaleString("en-ZA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/**
+ * A draft's lines from the job's quote, in the invoice currency.
+ * The quote line's ZAR total is backed out to its own currency with the
+ * quote's rate; USD amounts are then converted at the invoice rate (live +
+ * buffer), other foreign currencies keep the quote's rate.
+ */
+export function linesFromQuote(
+  quote: Quote,
+  invoiceCur: string,
+  invoiceRate: number,
+  codes: ChargeCode[],
+  vats: VatCode[],
+  pick?: Set<string>,
+): ArLine[] {
+  const fx = fxOf(quote);
+  const qfx = (cur: string) =>
+    cur === "USD" ? fx.usd : cur === "CNY" ? fx.cny : cur === "EUR" ? fx.eur : cur === "GBP" ? fx.gbp ?? 0 : 1;
+  const out: ArLine[] = [];
+  const lines = (quote.quote_lines ?? []).filter(
+    (l: QuoteLine) => (!pick || (l.id && pick.has(l.id))) && lineTotal(l) !== 0,
+  );
+  lines.forEach((l) => {
+    const zar = lineTotal(l);
+    const cur = l.cur || "ZAR";
+    const inOwn = cur === "ZAR" ? zar : qfx(cur) ? zar / qfx(cur) : zar;
+    // ZAR value at the invoice's rate (USD re-priced, others at quote rate).
+    const zarNow = cur === "USD" ? inOwn * invoiceRate : zar;
+    const amount = invoiceCur === "ZAR" ? zarNow : invoiceCur === cur ? inOwn : zarNow / (invoiceRate || 1);
+    const qty = Number(l.qty) || 1;
+    const code = codes.find((c) => c.code === l.code);
+    const vatCode = code?.default_vat_code ?? (Number(l.vat_pct) >= 15 && Number(l.vat_pct) < 100 ? "STD" : "ZERO");
+    const vat = vats.find((v) => v.code === vatCode);
+    out.push({
+      line_no: out.length + 1,
+      charge_code: l.code || null,
+      description: l.description || code?.name || "",
+      quantity: qty,
+      unit_price: Number((amount / qty).toFixed(4)),
+      vat_code: vatCode,
+      vat_rate: Number(vat?.rate ?? 0),
+      is_disbursement: code?.is_disbursement ?? false,
+      source_charge_line_id: l.id ?? null,
+      source_currency: cur,
+      source_amount: round2(inOwn),
+    });
+  });
+  return out;
+}
+
+function fail(error: unknown): never {
+  const e = error as { message?: string };
+  throw new Error(e?.message || "Something went wrong");
+}
+
+const SELECT = "*, customer:clients(company), job:jobs(reference)";
+
+export function useArDocuments(filters: { jobId?: string } = {}) {
+  return useQuery({
+    queryKey: ["ar_documents", filters.jobId ?? "all"],
+    retry: false,
+    queryFn: async () => {
+      let q = supabase.from("ar_documents").select(SELECT).order("created_at", { ascending: false }).limit(1000);
+      if (filters.jobId) q = q.eq("job_id", filters.jobId);
+      const { data, error } = await q;
+      if (error) fail(error);
+      return (data ?? []) as ArDocument[];
+    },
+  });
+}
+
+export function useArDocument(id: string | undefined) {
+  return useQuery({
+    queryKey: ["ar_document", id],
+    enabled: !!id,
+    retry: false,
+    queryFn: async () => {
+      const [d, l, a] = await Promise.all([
+        supabase.from("ar_documents").select(SELECT).eq("id", id).single(),
+        supabase.from("ar_document_lines").select("*").eq("document_id", id).order("line_no"),
+        supabase.from("ar_audit_log").select("*").eq("document_id", id).order("at"),
+      ]);
+      if (d.error) fail(d.error);
+      if (l.error) fail(l.error);
+      return {
+        doc: d.data as ArDocument,
+        lines: (l.data ?? []) as ArLine[],
+        audit: (a.data ?? []) as ArAudit[],
+      };
+    },
+  });
+}
+
+export type DraftHeader = Pick<
+  ArDocument,
+  "doc_type" | "customer_id" | "job_id" | "quote_id" | "currency" | "exchange_rate" | "rate_date" | "issue_date" | "due_date"
+> & { customer_reference: string | null; notes: string | null };
+
+/** Create or update a draft and replace its lines. Returns the id. */
+export function useSaveDraft() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { id?: string; header: DraftHeader; lines: ArLine[] }) => {
+      let id = v.id;
+      if (id) {
+        const { error } = await supabase.from("ar_documents").update(v.header).eq("id", id);
+        if (error) fail(error);
+        const { error: e2 } = await supabase.from("ar_document_lines").delete().eq("document_id", id);
+        if (e2) fail(e2);
+      } else {
+        const { data, error } = await supabase.from("ar_documents").insert(v.header).select("id").single();
+        if (error) fail(error);
+        id = (data as { id: string }).id;
+      }
+      if (v.lines.length) {
+        const rows = v.lines.map((l, i) => ({
+          document_id: id,
+          line_no: i + 1,
+          charge_code: l.charge_code,
+          description: l.description,
+          quantity: l.quantity,
+          unit_price: l.unit_price,
+          vat_code: l.vat_code,
+          vat_rate: l.vat_rate,
+          is_disbursement: l.is_disbursement,
+          source_charge_line_id: l.source_charge_line_id ?? null,
+          source_currency: l.source_currency ?? null,
+          source_amount: l.source_amount ?? null,
+          vat_overridden: !!l.vat_overridden,
+        }));
+        const { error } = await supabase.from("ar_document_lines").insert(rows);
+        if (error) fail(error);
+      }
+      return id as string;
+    },
+    onSuccess: (id) => {
+      qc.invalidateQueries({ queryKey: ["ar_documents"] });
+      qc.invalidateQueries({ queryKey: ["ar_document", id] });
+    },
+  });
+}
+
+export function useDeleteDraft() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from("ar_documents").delete().eq("id", id).eq("status", "DRAFT");
+      if (error) fail(error);
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["ar_documents"] }),
+  });
+}
+
+/** Number and lock a draft. Returns the document number. */
+export async function finaliseDocument(id: string): Promise<string> {
+  const { data, error } = await supabase.rpc("finalise_ar_document", { p_id: id });
+  if (error) fail(error);
+  return data as string;
+}
+
+/** Upload the PDF made at finalise (base64) and link it once. */
+export async function storeDocumentPdf(doc: Pick<ArDocument, "id" | "doc_number" | "issue_date">, base64: string) {
+  const bin = atob(base64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const path = `${doc.issue_date.slice(0, 4)}/${doc.doc_number ?? doc.id}.pdf`;
+  const { error } = await supabase.storage
+    .from("ar-documents")
+    .upload(path, new Blob([bytes], { type: "application/pdf" }), { upsert: false, contentType: "application/pdf" });
+  if (error && !/exists/i.test(error.message)) fail(error);
+  const { error: e2 } = await supabase.rpc("set_ar_document_pdf", { p_id: doc.id, p_path: path });
+  if (e2) fail(e2);
+  return path;
+}
+
+export async function documentPdfUrl(path: string): Promise<string> {
+  const { data, error } = await supabase.storage.from("ar-documents").createSignedUrl(path, 600);
+  if (error) fail(error);
+  return data.signedUrl;
+}
+
+/** The rate a new document uses on a date: captured rate, else null. */
+export async function rateOn(currency: string, date: string): Promise<number | null> {
+  if (currency === "ZAR") return 1;
+  const { data, error } = await supabase.rpc("rate_on", { p_currency: currency, p_date: date });
+  if (error) return null;
+  return data == null ? null : Number(data);
+}
