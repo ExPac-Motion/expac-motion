@@ -15020,3 +15020,154 @@ button.pt-kpi {
 .acc-rate-add select {
   max-width: 150px;
 }
+
+/* ---------- Accounting: invoices (0259) ---------- */
+.inv-tab-head,
+.inv-lines-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.inv-tab-head .btn {
+  margin-left: auto;
+}
+.inv-lines-head {
+  margin: 14px 0 8px;
+}
+.inv-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.inv-kpis > div {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.inv-kpis span {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.inv-kpis b {
+  font-size: 1.15rem;
+}
+.inv-kpis .warn {
+  border-left: 4px solid var(--amber);
+}
+.inv-status {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 100px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: #eef0f2;
+}
+.inv-status.is-final {
+  background: var(--green-tint);
+  color: #3f6b12;
+}
+.inv-status.is-draft {
+  background: var(--amber-tint);
+  color: var(--amber-ink);
+}
+.inv-status.is-credited,
+.inv-status.is-part_credited {
+  background: var(--blue-tint);
+  color: var(--blue-ink);
+}
+.inv-table input,
+.inv-table select {
+  width: 100%;
+  min-width: 60px;
+}
+.inv-table tr.inv-disb td {
+  background: #fbfaf6;
+}
+.inv-pick {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fbfaf6;
+}
+.inv-totals {
+  display: grid;
+  justify-content: end;
+  gap: 4px;
+  margin-top: 12px;
+}
+.inv-totals > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 40px;
+  min-width: 300px;
+}
+.inv-totals .grand {
+  font-size: 1.1rem;
+  border-top: 1px solid var(--line);
+  padding-top: 4px;
+}
+.inv-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.inv-filters input {
+  min-width: 260px;
+}
+.inv-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 14px;
+  align-items: start;
+}
+.inv-detail-head {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 10px 16px;
+  margin-bottom: 14px;
+}
+.inv-detail-head .k {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.inv-audit ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.inv-audit li {
+  display: grid;
+  border-left: 3px solid var(--line);
+  padding-left: 8px;
+}
+@media (max-width: 900px) {
+  .inv-detail {
+    grid-template-columns: 1fr;
+  }
+}
+.inv-sheet {
+  position: relative;
+}
+.inv-watermark {
+  position: absolute;
+  top: 38%;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 120px;
+  font-weight: 800;
+  color: rgba(239, 73, 16, 0.08);
+  transform: rotate(-20deg);
+  pointer-events: none;
+}

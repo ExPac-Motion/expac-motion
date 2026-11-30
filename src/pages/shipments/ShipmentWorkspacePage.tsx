@@ -39,6 +39,7 @@ import {
 } from "../JobsBoard";
 import BackButton from "../../components/BackButton";
 import PartnersTab, { usePartnerUnread } from "./PartnersTab";
+import InvoicingTab from "../accounting/InvoicingTab";
 
 /**
  * Shipment workspace (/jobs/:id): one page per shipment, where ops run it.
@@ -47,7 +48,7 @@ import PartnersTab, { usePartnerUnread } from "./PartnersTab";
  * Activity. Built from the same pieces as the View window.
  */
 
-const TABS = ["overview", "timeline", "cargo", "documents", "tasks", "partners", "financials", "activity"] as const;
+const TABS = ["overview", "timeline", "cargo", "documents", "tasks", "partners", "financials", "invoicing", "activity"] as const;
 type Tab = (typeof TABS)[number];
 const TAB_LABEL: Record<Tab, string> = {
   overview: "Overview",
@@ -57,6 +58,7 @@ const TAB_LABEL: Record<Tab, string> = {
   tasks: "Tasks",
   partners: "Partners",
   financials: "Financials",
+  invoicing: "Invoicing",
   activity: "Activity",
 };
 
@@ -122,7 +124,8 @@ export default function ShipmentWorkspacePage() {
   const updateJob = useUpdateJob();
   const isAdmin = useMyProfile().data?.role === "admin";
   const [signing, setSigning] = useState(false);
-  const canDelete = useCan()("delete");
+  const can = useCan();
+  const canDelete = can("delete");
   const { toast, error: toastError } = useToast();
   // ?comms=1 (from a notification or the Inbox) opens Messages straight away.
   const [railOpen, setRailOpen] = useState(() => params.get("comms") === "1");
@@ -295,7 +298,7 @@ export default function ShipmentWorkspacePage() {
       </div>
 
       <nav className="ws-tabs" role="tablist">
-        {TABS.map((t) => (
+        {TABS.filter((t) => t !== "invoicing" || can("accounting")).map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>
             {TAB_LABEL[t]}
             {t === "tasks" && openTasks.length > 0 && <span className="ws-count">{openTasks.length}</span>}
@@ -327,6 +330,7 @@ export default function ShipmentWorkspacePage() {
         )}
         {tab === "partners" && <PartnersTab job={job} quote={quoteQ.data ?? null} />}
         {tab === "financials" && <FinancialsTab job={job} quote={quoteQ.data ?? null} loading={quoteQ.isLoading} />}
+        {tab === "invoicing" && <InvoicingTab job={job} quote={quoteQ.data ?? null} />}
         {tab === "activity" && <ActivityTab job={job} onMessages={() => openRail()} />}
       </div>
 
