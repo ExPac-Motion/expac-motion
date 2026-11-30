@@ -8,7 +8,8 @@ import { Link, Navigate, Outlet, useLocation, useNavigate, useOutletContext, use
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../../auth/AuthProvider";
 import { ErrorNote, Loading, PageHeader } from "../../components/common";
-import { useCan, useMyPartner } from "../../lib/hooks";
+import { useCan, useMyPartner, useMyProfile } from "../../lib/hooks";
+import { partnerPreviewActive, setPortalPreview } from "../../lib/db";
 import { updateMyCoverage } from "../../lib/db";
 import { useToast } from "../../components/Toast";
 import { CoverageEditor, CoverageView, coverageOf, type Coverage } from "../partners/PartnerCoverage";
@@ -199,6 +200,33 @@ export function PartnerRatesRoute() {
   );
 }
 
+/** Admin preview (0257): whose portal this is, read-only, and Exit. */
+function PartnerPreviewBanner({ company }: { company?: string | null }) {
+  const qc = useQueryClient();
+  async function exit() {
+    try {
+      await setPortalPreview(null);
+    } finally {
+      qc.clear();
+      const back = sessionStorage.getItem("partnerPreviewReturn");
+      sessionStorage.removeItem("partnerPreviewReturn");
+      window.location.href = back || "/agents";
+    }
+  }
+  return (
+    <div className="pt-preview-banner" role="status">
+      <span>
+        👁 <b>Preview</b>: you're viewing the portal as <b>{company || "this partner"}</b>. Read-only, nothing can be
+        accepted, updated, uploaded, sent or signed. While previewing, Motion shows no data until you exit. Ends
+        automatically after 2 hours.
+      </span>
+      <button type="button" className="btn outline btn-sm" onClick={() => void exit()}>
+        Exit preview
+      </button>
+    </div>
+  );
+}
+
 /* ---------------- Shell ---------------- */
 
 interface NavItem {
@@ -218,6 +246,7 @@ export default function PartnerPortalPage() {
   const { user, signOut } = useAuth();
   const { pathname } = useLocation();
   const q = useMyPartner();
+  const preview = partnerPreviewActive(useMyProfile().data);
   const me = q.data;
   const can = useCan();
   const shipmentsQ = usePartnerShipments(!!me);
@@ -319,6 +348,7 @@ export default function PartnerPortalPage() {
             )}
           </div>
         </header>
+        {preview && <PartnerPreviewBanner company={me?.company} />}
         <main className="main pt-main">
           {q.isLoading ? (
             <Loading />

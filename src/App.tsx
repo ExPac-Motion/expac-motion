@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactNode } from "react";
-import { previewActive } from "./lib/db";
+import { partnerPreviewActive, previewActive } from "./lib/db";
 import {
   BrowserRouter,
   Navigate,
@@ -136,7 +136,8 @@ function PartnerProtected() {
   }
   if (!session) return <Navigate to="/login" replace />;
   if (profileQ.data?.role === "restricted") return <RestrictedAccountPage />;
-  if (profileQ.data?.role !== "partner") return <Navigate to="/" replace />;
+  // An Admin previewing a partner (0257) sees the partner portal read-only.
+  if (profileQ.data?.role !== "partner" && !partnerPreviewActive(profileQ.data)) return <Navigate to="/" replace />;
   return <PartnerPortalPage />;
 }
 

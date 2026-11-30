@@ -66,6 +66,9 @@ export interface Profile {
   portal_status: "pending" | "approved" | "rejected" | null;
   /** Admin portal preview (0167): which customer, until when. */
   preview_client_id?: string | null;
+  /** Admin partner portal preview (0257): which partner. */
+  preview_partner_kind?: string | null;
+  preview_partner_id?: string | null;
   preview_until?: string | null;
   /** Which portal nav sections this login can see. Only meaningful for
    *  role='client' (or 'restricted', kept so it's remembered on restore). */

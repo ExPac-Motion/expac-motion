@@ -34,7 +34,7 @@ import {
   useProfiles,
   useReplaceClientContacts,
 } from "../lib/hooks";
-import { listClientContacts, setClientRateTier } from "../lib/db";
+import { listClientContacts, setClientRateTier, setPartnerPreview } from "../lib/db";
 import { normalizeWebsite } from "../lib/format";
 import TaskEditModal from "./ops/TaskEditModal";
 import { RecordTasks } from "./shipments/ShipmentWorkspacePage";
@@ -1229,6 +1229,23 @@ function ContactRecord({
         actions={
           <>
             <BackButton label={title} onClick={goBack} />
+            {isPartner && isAdmin && (
+              <button
+                className="btn outline"
+                title="Open the Partner Portal as this partner sees it (read-only, your own login)"
+                onClick={async () => {
+                  try {
+                    await setPartnerPreview(kind, record.id);
+                    sessionStorage.setItem("partnerPreviewReturn", window.location.pathname + window.location.search);
+                    window.location.href = "/partner";
+                  } catch (e) {
+                    error(e instanceof Error ? e.message : "Could not start the preview");
+                  }
+                }}
+              >
+                View portal as partner
+              </button>
+            )}
             {isPartner ? (
               <button className="btn outline" onClick={() => setMailing(true)} disabled={!record.email}>
                 Send email

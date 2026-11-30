@@ -1182,6 +1182,16 @@ export async function listShipmentDocumentsForJobs(
 export async function setPortalPreview(clientId: string | null): Promise<string | null> {
   return unwrap<string | null>(await supabase.rpc("set_portal_preview", { p_client: clientId }));
 }
+/** Start (kind + id) or stop (nulls) an Admin's partner portal preview (0257). */
+export async function setPartnerPreview(kind: string | null, partnerId: string | null): Promise<string | null> {
+  return unwrap<string | null>(await supabase.rpc("set_partner_preview", { p_kind: kind, p_partner: partnerId }));
+}
+/** An Admin's partner portal preview that is still running (0257). */
+export function partnerPreviewActive(
+  p: Pick<Profile, "role" | "preview_partner_id" | "preview_until"> | null | undefined,
+): boolean {
+  return !!p && p.role === "admin" && !!p.preview_partner_id && !!p.preview_until && Date.parse(p.preview_until) > Date.now();
+}
 /** An Admin's portal preview that is still running. */
 export function previewActive(p: Pick<Profile, "role" | "preview_client_id" | "preview_until"> | null | undefined): boolean {
   return !!p && p.role === "admin" && !!p.preview_client_id && !!p.preview_until && Date.parse(p.preview_until) > Date.now();
