@@ -63,7 +63,7 @@ export const DOC_ACCEPT = "application/pdf,image/jpeg,image/png,image/webp,.pdf,
 const MAX_FILES = 4;
 const MAX_BYTES = 15 * 1024 * 1024; // before base64 (+33%) so the request stays under 20 MB
 
-function mediaType(f: File): string | null {
+export function mediaType(f: File): string | null {
   const n = f.name.toLowerCase();
   if (f.type === "application/pdf" || n.endsWith(".pdf")) return "application/pdf";
   if (f.type === "image/jpeg" || /\.jpe?g$/.test(n)) return "image/jpeg";
@@ -72,7 +72,7 @@ function mediaType(f: File): string | null {
   return null;
 }
 
-function toBase64(f: File): Promise<string> {
+export function toBase64(f: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const r = new FileReader();
     r.onload = () => resolve(String(r.result).split(",")[1] ?? "");
