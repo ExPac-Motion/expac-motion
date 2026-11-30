@@ -4,7 +4,7 @@
 -- Motion becomes the customer (and later supplier) book and issues every
 -- customer document; copies go to Sage for the accountant. This migration
 -- adds the settings and reference data the invoicing builds on:
---   vat_codes            VAT treatments (STD 15%, ZERO, EXEMPT, NONE)
+--   vat_codes            VAT treatments (STD 15%, ZERO, EXEMPT, ADJ = VAT adjustment)
 --   charge_codes         ExPac's charge codes (same as Sage) with default
 --                        VAT code, disbursement flag and Sage accounts,
 --                        seeded from today's 30 codes
@@ -18,8 +18,10 @@
 -- codes, VAT codes, rates and the general settings (the Quote Builder uses
 -- them); only Accounting logins change them.
 --
--- VAT codes on the seeded charge codes follow today's quote defaults and
--- are PLACEHOLDERS until the accountant confirms them.
+-- VAT codes (confirmed 30 Nov 2026): Standard 15%, Zero, Exempt, and VAT
+-- adjustment for CU-02 Customs VAT; CU-03 Customs Duty is zero rated. Both
+-- are disbursements (not revenue). The other codes follow today's quote
+-- defaults; check them in Settings > Accounting > Charge codes.
 --
 -- Run in the Supabase SQL editor after 0257. Self-contained & idempotent.
 -- =====================================================================
@@ -43,7 +45,7 @@ insert into public.vat_codes (code, label, rate, sort) values
   ('STD', 'Standard rated (15%)', 15, 1),
   ('ZERO', 'Zero rated (international)', 0, 2),
   ('EXEMPT', 'Exempt', 0, 3),
-  ('NONE', 'No VAT (disbursement)', 0, 4)
+  ('ADJ', 'VAT adjustment (customs VAT)', 0, 4)
 on conflict (code) do nothing;
 
 -- ---------- Charge codes ----------
@@ -88,8 +90,8 @@ insert into public.charge_codes (code, name, category, default_currency, unit, d
   ('OF-07', 'Cargo Dues', 'Destination Handling and Delivery Charges', 'ZAR', 'P/CTNR', 'STD', false, 'OF-07', 240),
   ('TR-01', 'Transfer & Cartage Fee', 'Destination Handling and Delivery Charges', 'ZAR', 'AWB', 'ZERO', false, 'TR-01', 250),
   ('TR-02', 'Fuel Surcharge', 'Destination Handling and Delivery Charges', 'ZAR', 'AWB', 'ZERO', false, 'TR-02', 260),
-  ('CU-02', 'Customs VAT', 'Customs Clearance, VAT and Duty Charges', 'ZAR', 'AWB', 'NONE', true, 'CU-02', 270),
-  ('CU-03', 'Customs Duty', 'Customs Clearance, VAT and Duty Charges', 'ZAR', 'AWB', 'NONE', true, 'CU-03', 280),
+  ('CU-02', 'Customs VAT', 'Customs Clearance, VAT and Duty Charges', 'ZAR', 'AWB', 'ADJ', true, 'CU-02', 270),
+  ('CU-03', 'Customs Duty', 'Customs Clearance, VAT and Duty Charges', 'ZAR', 'AWB', 'ZERO', true, 'CU-03', 280),
   ('DIS-01', 'Disbursement Fee', 'Customs Clearance, VAT and Duty Charges', 'ZAR', 'DIS', 'STD', false, 'DIS-01', 290),
   ('CU-05', 'Customs Clearance Fee', 'Customs Clearance, VAT and Duty Charges', 'ZAR', 'DOC', 'STD', false, 'CU-05', 300)
 on conflict (code) do nothing;

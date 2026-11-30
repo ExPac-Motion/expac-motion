@@ -31,5 +31,5 @@ The customer portal statement needs payments, but the spec leaves receipts to ph
 - **Decided 30 Nov:** each customer has one Sage account code (no separate ZAR / USD accounts). The invoice layout follows the quote layout. No Sage import file is needed; Sage is linked later by API.
 - **Still open:**
   - the VAT code for each charge code (placeholders in Settings, explained to you 30 Nov)
-  - how deposits are taxed (time of supply)
+  - (decided 30 Nov) deposits: VAT only on the final tax invoice; CU-02 under VAT adjustment, CU-03 zero rated
   - the buffer: R0.30 today, now a setting in Settings › Accounting

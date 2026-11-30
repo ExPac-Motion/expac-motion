@@ -185,8 +185,8 @@ function ChargeCodesSection() {
     <>
       <p className="hint" style={{ marginTop: 0 }}>
         ExPac's charge codes, the same codes as in Sage. Each line on an invoice takes its code's default VAT code (it can
-        be changed per line). Disbursements (customs duty and VAT paid for the customer) carry no VAT and are not
-        revenue. <b>The VAT codes below are placeholders until your accountant confirms them.</b>
+        be changed per line). Disbursements (customs duty and VAT paid to SARS for the customer) are not
+        revenue: CU-02 Customs VAT goes under VAT adjustment, CU-03 Customs Duty is zero rated.
       </p>
       <div className="table-wrap">
         <table className="charge-table acc-table">
@@ -238,7 +238,7 @@ function ChargeCodesSection() {
                     type="checkbox"
                     checked={r.is_disbursement}
                     onChange={(e) =>
-                      set(i, { is_disbursement: e.target.checked, ...(e.target.checked ? { default_vat_code: "NONE" } : {}) })
+                      set(i, { is_disbursement: e.target.checked })
                     }
                   />
                 </td>
