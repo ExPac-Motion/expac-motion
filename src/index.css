@@ -14987,3 +14987,36 @@ button.pt-kpi {
   margin: 6px 0 0;
   padding-left: 18px;
 }
+
+/* ---------- Settings › Accounting (0258) ---------- */
+.acc-form {
+  display: grid;
+  gap: 8px;
+}
+.acc-checks {
+  display: flex;
+  gap: 18px;
+}
+.acc-table input:not([type="checkbox"]),
+.acc-table select {
+  width: 100%;
+  min-width: 70px;
+}
+.acc-table tr.acc-inactive td {
+  opacity: 0.55;
+}
+.acc-new,
+.acc-rate-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+}
+.acc-new input {
+  max-width: 220px;
+}
+.acc-rate-add input,
+.acc-rate-add select {
+  max-width: 150px;
+}

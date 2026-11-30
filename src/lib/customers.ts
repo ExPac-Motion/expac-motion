@@ -49,6 +49,9 @@ export interface CustomerFields {
   payment_terms?: string | null;
   credit_limit?: number | null;
   billing_currency?: string | null;
+  /** Accounting (0258): where invoices are emailed, and the customer's Sage account code. */
+  billing_email?: string | null;
+  sage_customer_code?: string | null;
   bank_name?: string | null;
   bank_branch?: string | null;
   bank_branch_code?: string | null;

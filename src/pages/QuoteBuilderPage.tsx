@@ -59,6 +59,7 @@ import {
 import { catalogForCategory, catalogItem, itemCur } from "../lib/chargeCatalog";
 import { carrierLabel, usesSeaLayout } from "../lib/docTemplates";
 import { fetchZarRates } from "../lib/fx";
+import { useAccountingSettings } from "../lib/accounting";
 import {
   PARTNER_KINDS,
   PARTNER_LABEL,
@@ -240,7 +241,8 @@ function draftFromQuote(q: Quote): QuoteDraft {
 /** Added to every live exchange rate fetched with "Get live rates" -- the
  *  market rate is not the buying rate, and this covers currency movement
  *  between quoting and booking. */
-const LIVE_RATE_BUFFER_ZAR = 0.3;
+/** Fallback when Settings › Accounting has no buffer saved (0258). */
+const DEFAULT_LIVE_RATE_BUFFER_ZAR = 0.3;
 
 export default function QuoteBuilderPage() {
   const { id } = useParams();
@@ -264,6 +266,9 @@ export default function QuoteBuilderPage() {
   const finalizeCopied = useFinalizeCopiedQuote();
   const saveSupplier = useSaveSupplier();
   const settingsQ = useCompanySettings();
+  // The buffer added to live rates, set in Settings › Accounting (0258).
+  const accountingQ = useAccountingSettings();
+  const LIVE_RATE_BUFFER_ZAR = Number(accountingQ.data?.rate_buffer_zar ?? DEFAULT_LIVE_RATE_BUFFER_ZAR);
   const ratesQ = useRateSheet();
 
   const [draft, setDraft] = useState<QuoteDraft | null>(isEdit ? null : blankDraft());
