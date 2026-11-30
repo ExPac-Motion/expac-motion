@@ -15,6 +15,7 @@ import {
   type PartnerRateSheetDraft,
 } from "../../lib/types";
 import { LOCODES, locodeLabel } from "../../lib/locodes";
+import { RATE_FILE_ACCEPT, readRateSheetFiles } from "../../lib/aiRateSheet";
 
 export const AIR_FREIGHT_CODE = "AF-01";
 export const DEFAULT_DENSITY_BREAKS = ["+45KG", "+100KG", "+300KG", "+500KG", "+1000KG"];
@@ -329,6 +330,30 @@ export function AirImportModal({
   const [validUntil, setValidUntil] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const parsed = useMemo(() => (text.trim() ? parseAirRatePaste(text) : null), [text]);
+  // Image / PDF: Motion AI reads it into the same paste text (checked below before saving).
+  const [reading, setReading] = useState(false);
+  const [readError, setReadError] = useState<string | null>(null);
+  const [warnings, setWarnings] = useState<string[]>([]);
+  const [readFrom, setReadFrom] = useState<string | null>(null);
+
+  async function readFiles(list: FileList | null) {
+    const files = Array.from(list ?? []);
+    if (!files.length) return;
+    setReading(true);
+    setReadError(null);
+    setWarnings([]);
+    try {
+      const r = await readRateSheetFiles(files);
+      setText(r.text);
+      if (r.currency && (LINE_CURRENCIES as readonly string[]).includes(r.currency)) setCur(r.currency as LineCurrency);
+      setWarnings(r.warnings);
+      setReadFrom(files.map((f) => f.name).join(", "));
+    } catch (e) {
+      setReadError(e instanceof Error ? e.message : "Could not read the file");
+    } finally {
+      setReading(false);
+    }
+  }
 
   const match = (s: ParsedAirSheet) =>
     existing.find(
@@ -407,9 +432,41 @@ export function AirImportModal({
     >
       <p className="hint" style={{ marginTop: 0 }}>
         In Excel, select the block including the header row (CARRIER, ROUTE, GW/VOL, +100KG, +300KG …, FRQ), copy, and
-        paste below. Each airline + route becomes its own {mode} sheet with the air freight (AF-01) rates by GW/VOL. A
-        sheet that already exists for that airline and route is updated.
+        paste below. Or upload a screenshot, photo or PDF of the rates and Motion AI fills it in. Each airline + route
+        becomes its own {mode} sheet with the air freight (AF-01) rates by GW/VOL. A sheet that already exists for that
+        airline and route is updated.
       </p>
+      <div className="ar-upload">
+        <label className={`btn outline${reading ? " disabled" : ""}`}>
+          {reading ? "Motion AI is reading…" : "Upload image or PDF"}
+          <input
+            type="file"
+            hidden
+            multiple
+            accept={RATE_FILE_ACCEPT}
+            disabled={reading}
+            onChange={(e) => {
+              void readFiles(e.target.files);
+              e.target.value = "";
+            }}
+          />
+        </label>
+        <span className="hint">JPG, PNG, WEBP or PDF, up to 4 files.</span>
+      </div>
+      {readError && <p className="ar-problem">{readError}</p>}
+      {readFrom && !readError && (
+        <div className="ar-ai-note">
+          Read by Motion AI from <b>{readFrom}</b>. Check every rate against the original before saving; you can correct
+          the text below.
+          {warnings.length > 0 && (
+            <ul>
+              {warnings.map((w, i) => (
+                <li key={i}>{w}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
       <textarea
         className="ar-bulk"
         rows={8}

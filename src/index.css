@@ -14966,3 +14966,24 @@ button.pt-kpi {
 .ar-preview-head .pc-pill {
   margin-left: auto;
 }
+.ar-upload {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.ar-upload .btn.disabled {
+  opacity: 0.6;
+  pointer-events: none;
+}
+.ar-ai-note {
+  padding: 10px 14px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: var(--teal-tint);
+  color: var(--teal-ink);
+}
+.ar-ai-note ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
