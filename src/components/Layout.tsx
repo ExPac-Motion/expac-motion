@@ -3,7 +3,7 @@ import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { alertsOn, notifyNewMail } from "../lib/inboxAlerts";
 import { useAuth } from "../auth/AuthProvider";
 import { useQueryClient } from "@tanstack/react-query";
-import { previewActive, setPortalPreview } from "../lib/db";
+import { partnerPreviewActive, previewActive, setPortalPreview } from "../lib/db";
 import { formatDateTime } from "../lib/format";
 import { healthProblems, useSystemHealth } from "../lib/systemHealth";
 import { useCan, useInboxUnread, useLiveSync, useMyProfile, useNavCounts } from "../lib/hooks";
@@ -363,7 +363,9 @@ export default function Layout() {
       )}
 
       <main className={`main${activeModule?.children ? " has-subnav" : ""}`}>
-        {previewActive(profileQ.data) && <MotionPreviewBanner />}
+        {(previewActive(profileQ.data) || partnerPreviewActive(profileQ.data)) && (
+          <MotionPreviewBanner partner={partnerPreviewActive(profileQ.data)} />
+        )}
         {profileQ.data?.role === "admin" && <SystemHealthBanner />}
         <Outlet />
       </main>
@@ -400,7 +402,7 @@ function SystemHealthBanner() {
  * access for that login everywhere, so Motion shows zeros and empty pages
  * until it ends. Say so here, with the way out, instead of looking broken.
  */
-function MotionPreviewBanner() {
+function MotionPreviewBanner({ partner }: { partner?: boolean }) {
   const qc = useQueryClient();
   async function exit() {
     try {
@@ -413,7 +415,7 @@ function MotionPreviewBanner() {
   return (
     <div className="pt-preview-banner" role="status">
       <span>
-        👁 <b>Customer portal preview is running</b> on your login, so Motion shows no data (zeros,
+        👁 <b>{partner ? "Partner" : "Customer"} portal preview is running</b> on your login, so Motion shows no data (zeros,
         empty lists, settings errors) until it ends. Ends automatically after 2 hours.
       </span>
       <button type="button" className="btn outline btn-sm" onClick={() => void exit()}>
