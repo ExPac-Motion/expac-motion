@@ -1244,6 +1244,15 @@ export interface PartnerSheetLine {
   breaks?: WeightBreak[];
   /** The partner's unit for this rate, when not the code's default. */
   unit?: string;
+  /** Air freight rates by GW/VOL ratio (0256): one row of weight breaks per
+   *  ratio ("1:1", "≤1:1.4" ...). Quotes use the first row (mirrored into
+   *  breaks) until automatic picking is added. */
+  density?: DensityBand[];
+}
+/** One GW/VOL row on an air rate sheet. */
+export interface DensityBand {
+  label: string;
+  breaks: WeightBreak[];
 }
 export interface PartnerRateSheet {
   id: string;
@@ -1259,6 +1268,10 @@ export interface PartnerRateSheet {
   /** The basis the partner quotes on (EXW, FOB …), decides which of their
    *  sections the sheet prices (0125). */
   incoterm: string | null;
+  /** Air: airline code (CA, SQ ...), routing (CAN-SIN-JNB), frequency (DAILY) (0256). */
+  carrier?: string | null;
+  routing?: string | null;
+  frequency?: string | null;
   lines: Record<string, PartnerSheetLine>;
   created_at: string;
   updated_at: string;
