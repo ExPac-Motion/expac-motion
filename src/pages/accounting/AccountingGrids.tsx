@@ -343,6 +343,35 @@ export function DueInvoicingGrid() {
     { key: "status", header: "Status", width: 130, sortValue: (j) => j.shipment_status ?? "", render: (j) => j.shipment_status },
     { key: "eta", header: "ETA", width: 105, sortValue: (j) => j.eta ?? "", render: (j) => (j.eta ? formatDate(j.eta) : "-") },
     { key: "po", header: "PO", width: 110, defaultHidden: true, render: (j) => j.po_no ?? "-" },
+    { key: "etd", header: "ETD", width: 105, defaultHidden: true, sortValue: (j) => j.etd ?? "", render: (j) => (j.etd ? formatDate(j.etd) : "-") },
+    { key: "origin", header: "Origin", width: 200, defaultHidden: true, sortValue: (j) => j.origin ?? "", render: (j) => j.origin ?? "-" },
+    { key: "destination", header: "Destination", width: 200, defaultHidden: true, sortValue: (j) => j.destination ?? "", render: (j) => j.destination ?? "-" },
+    { key: "shipper", header: "Shipper", width: 200, defaultHidden: true, sortValue: (j) => j.supplier?.company ?? "", render: (j) => j.supplier?.company ?? "-" },
+    { key: "kind", header: "Direct / Master / House", label: "Direct / Master / House", width: 120, defaultHidden: true, sortValue: (j) => j.shipment_kind ?? "", render: (j) => (j.shipment_kind ? j.shipment_kind[0].toUpperCase() + j.shipment_kind.slice(1) : "Direct") },
+    { key: "carrier", header: "Carrier / Airline", width: 150, defaultHidden: true, sortValue: (j) => j.carrier_name ?? "", render: (j) => j.carrier_name ?? "-" },
+    { key: "line", header: "Shipping line", width: 150, defaultHidden: true, sortValue: (j) => j.shipping_line ?? "", render: (j) => j.shipping_line ?? "-" },
+    { key: "vessel", header: "Vessel / Flight", width: 170, defaultHidden: true, render: (j) => [j.vessel_name, j.voyage_no].filter(Boolean).join(" · ") || "-" },
+    { key: "awb", header: "MAWB / MBL", width: 150, defaultHidden: true, sortValue: (j) => j.awb_mbl ?? "", render: (j) => j.awb_mbl ?? "-" },
+    { key: "house", header: "House no.", width: 120, defaultHidden: true, render: (j) => j.house_no ?? "-" },
+    { key: "container", header: "Container no.", width: 140, defaultHidden: true, sortValue: (j) => j.container_no ?? "", render: (j) => j.container_no ?? "-" },
+    { key: "ctype", header: "Container type", width: 110, defaultHidden: true, render: (j) => j.container_type ?? "-" },
+    { key: "seal", header: "Seal no.", width: 110, defaultHidden: true, render: (j) => j.seal_no ?? "-" },
+    { key: "delivered", header: "Delivered", width: 105, defaultHidden: true, sortValue: (j) => j.pod_delivered_at ?? "", render: (j) => (j.pod_delivered_at ? formatDate(j.pod_delivered_at.slice(0, 10)) : "-") },
+    {
+      key: "days_delivered",
+      header: "Days since delivery",
+      width: 110,
+      defaultHidden: true,
+      sortValue: (j) => (j.pod_delivered_at ? daysPastDue(j.pod_delivered_at.slice(0, 10)) : -1),
+      render: (j) => {
+        if (!j.pod_delivered_at) return "-";
+        const d = daysPastDue(j.pod_delivered_at.slice(0, 10));
+        return <span className={d > 3 ? "st-late" : undefined}>{d}d</span>;
+      },
+    },
+    { key: "created", header: "Created", width: 105, defaultHidden: true, sortValue: (j) => j.created_at, render: (j) => formatDate(j.created_at.slice(0, 10)) },
+    { key: "cust_email", header: "Customer email", width: 200, defaultHidden: true, render: (j) => j.client?.email ?? "-" },
+    { key: "remarks", header: "Ops remarks", width: 240, defaultHidden: true, render: (j) => j.ops_remarks ?? "" },
     {
       key: "invoice",
       header: "Invoice",
