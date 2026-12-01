@@ -27,7 +27,7 @@ import { chargeTotals, fxOf, groupByCategory, packingRow, packingTotals, volumet
 import { OPTIONAL_STEP, stepLabel, timelineDb, todayIso, useJobTimeline, type TimelineStep } from "../../lib/timeline";
 import { isDelivered, isShipmentComplete, type Job, type OpsTask, type OpsTaskPatch, type ShipmentDocument } from "../../lib/types";
 import Modal from "../../components/Modal";
-import { HubsSection } from "../wms/ShipmentHubs";
+import ShipmentWms from "../wms/ShipmentWms";
 import {
   ConsolSection,
   CreateQuoteForJob,
@@ -48,12 +48,13 @@ import InvoicingTab from "../accounting/InvoicingTab";
  * Activity. Built from the same pieces as the View window.
  */
 
-const TABS = ["overview", "timeline", "cargo", "documents", "tasks", "partners", "financials", "invoicing", "activity"] as const;
+const TABS = ["overview", "timeline", "cargo", "wms", "documents", "tasks", "partners", "financials", "invoicing", "activity"] as const;
 type Tab = (typeof TABS)[number];
 const TAB_LABEL: Record<Tab, string> = {
   overview: "Overview",
   timeline: "Timeline",
   cargo: "Cargo",
+  wms: "Motion WMS",
   documents: "Documents",
   tasks: "Tasks",
   partners: "Suppliers",
@@ -324,6 +325,9 @@ export default function ShipmentWorkspacePage() {
         )}
         {tab === "timeline" && <ShipmentTimeline job={job} onDelivered={onDelivered} onNotify={openRail} />}
         {tab === "cargo" && <CargoTab job={job} quote={quoteQ.data ?? null} loading={quoteQ.isLoading} />}
+        {tab === "wms" && (
+          <ShipmentWms job={job} commodity={quoteQ.data?.commodity ?? null} packing={quoteQ.data?.packing_list_items ?? []} />
+        )}
         {tab === "documents" && <DocumentsTab job={job} docs={docs} required={required} />}
         {tab === "tasks" && (
           <RecordTasks tasks={tasks} defaults={{ job_id: job.id, client_id: job.client_id, title: "" }} empty="No tasks for this shipment." />
@@ -547,7 +551,6 @@ function CargoTab({ job, quote, loading }: { job: Job; quote: QuoteData | null; 
       </div>
       <div className="panel ws-panel jv-extras">
         <PodSection job={job} />
-        <HubsSection job={job} />
         <MasterSection job={job} />
         <ConsolSection job={job} />
         <HousesSection job={job} />
