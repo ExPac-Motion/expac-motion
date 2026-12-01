@@ -210,7 +210,9 @@ export function InvoicesGrid() {
       ) : rows.length === 0 ? (
         <EmptyState>No documents match.</EmptyState>
       ) : (
-        <DataTable tableKey="acc-invoices" columns={cols} rows={rows} rowKey={(d) => d.id} toolsPortal={toolsSlot} onRowClick={(d) => navigate(`/accounting/invoices/${d.id}`)} />
+        <div className="panel jobs-panel">
+          <DataTable tableKey="acc-invoices" columns={cols} rows={rows} rowKey={(d) => d.id} toolsPortal={toolsSlot} onRowClick={(d) => navigate(`/accounting/invoices/${d.id}`)} />
+        </div>
       )}
       {mailing && <EmailFor doc={mailing} onClose={() => setMailing(null)} />}
       {paying && (
@@ -333,7 +335,9 @@ export function DueInvoicingGrid() {
       ) : rows.length === 0 ? (
         <EmptyState>Nothing waiting to be invoiced here.</EmptyState>
       ) : (
-        <DataTable tableKey="acc-due" columns={cols} rows={rows} rowKey={(j) => j.id} toolsPortal={toolsSlot} onRowClick={(j) => navigate(`/jobs/${j.id}?tab=invoicing`)} />
+        <div className="panel jobs-panel">
+          <DataTable tableKey="acc-due" columns={cols} rows={rows} rowKey={(j) => j.id} toolsPortal={toolsSlot} onRowClick={(j) => navigate(`/jobs/${j.id}?tab=invoicing`)} />
+        </div>
       )}
       {tasking && (
         <TaskEditModal
@@ -420,7 +424,9 @@ export function PaymentsGrid() {
       ) : rows.length === 0 ? (
         <EmptyState>No payments recorded yet.</EmptyState>
       ) : (
-        <DataTable tableKey="acc-payments" columns={cols} rows={rows} rowKey={(r) => r.id} toolsPortal={toolsSlot} />
+        <div className="panel jobs-panel">
+          <DataTable tableKey="acc-payments" columns={cols} rows={rows} rowKey={(r) => r.id} toolsPortal={toolsSlot} />
+        </div>
       )}
       {adding && <RecordPaymentModal onClose={() => setAdding(false)} />}
       {allocating && <AllocateModal receipt={allocating} onClose={() => setAllocating(null)} />}
@@ -680,7 +686,9 @@ export function CreditorsGrid() {
       ) : rows.length === 0 ? (
         <EmptyState>Nothing outstanding to suppliers.</EmptyState>
       ) : (
-        <DataTable tableKey="acc-creditors" columns={cols} rows={rows} rowKey={(i) => i.id} toolsPortal={toolsSlot} />
+        <div className="panel jobs-panel">
+          <DataTable tableKey="acc-creditors" columns={cols} rows={rows} rowKey={(i) => i.id} toolsPortal={toolsSlot} />
+        </div>
       )}
       {mailing && (
         <SupplierMailModal

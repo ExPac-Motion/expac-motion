@@ -185,7 +185,9 @@ export default function AgeAnalysisPage() {
               <b>{money(cur, grand)}</b>
             </div>
           </div>
-          <DataTable tableKey={`acc-age-${tab}`} columns={cols} rows={rows} rowKey={(r) => r.key} toolsPortal={toolsSlot} onRowClick={(r) => navigate(r.link)} />
+          <div className="panel jobs-panel">
+            <DataTable tableKey={`acc-age-${tab}`} columns={cols} rows={rows} rowKey={(r) => r.key} toolsPortal={toolsSlot} onRowClick={(r) => navigate(r.link)} />
+          </div>
         </>
       )}
     </>
