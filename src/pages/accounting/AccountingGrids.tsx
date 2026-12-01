@@ -39,6 +39,7 @@ import TaskEditModal from "../ops/TaskEditModal";
 import EmailDocument from "./EmailDocument";
 import AttachmentsModal from "./AttachmentsModal";
 import ZarField from "./ZarField";
+import UploadSupplierInvoice from "./UploadSupplierInvoice";
 import { useInvoiceCustomer } from "./InvoicingTab";
 import { RecordPaymentModal, AllocateModalExport as AllocateModal } from "./LedgerPages";
 import { shipmentStatusSlug, type OpsTaskPatch, type QuoteLine } from "../../lib/types";
@@ -752,6 +753,7 @@ export function CreditorsGrid() {
   const [mailing, setMailing] = useState<CreditorInvoice | null>(null);
   const [tasking, setTasking] = useState<CreditorInvoice | null>(null);
   const [paying, setPaying] = useState<CreditorInvoice | null>(null);
+  const [uploadingInv, setUploadingInv] = useState(false);
   const outstanding = (i: CreditorInvoice) => Number(i.total) - (i.status === "paid" ? Number(i.paid_amount ?? i.total) : 0);
   const name = (i: CreditorInvoice) => dirQ.data?.[`${i.partner_kind}:${i.partner_id}`]?.company ?? PARTNER_LABEL[i.partner_kind];
   const rows = useMemo(() => {
@@ -811,6 +813,11 @@ export function CreditorsGrid() {
         }
         count={q.isLoading ? undefined : `${rows.length} invoice${rows.length === 1 ? "" : "s"}`}
         hint="Invoices suppliers submitted on the Supplier Portal. Approve or query them on the supplier's record › Invoices."
+        primary={
+          <button className="btn" onClick={() => setUploadingInv(true)}>
+            + Upload supplier invoice
+          </button>
+        }
         onToolsSlot={setToolsSlot}
       />
       {q.isLoading ? (
@@ -835,6 +842,7 @@ export function CreditorsGrid() {
         />
       )}
       {paying && <MarkPaidModal inv={paying} onClose={() => setPaying(null)} />}
+      {uploadingInv && <UploadSupplierInvoice onClose={() => setUploadingInv(false)} />}
       {tasking && (
         <TaskEditModal
           task={null}

@@ -5,6 +5,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { SupplierMailModal } from "./AccountingGrids";
+import UploadSupplierInvoice from "./UploadSupplierInvoice";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "../../lib/supabase";
 import { lineBuyTotal, lineTotal } from "../../lib/calc";
@@ -55,6 +56,7 @@ export default function PartnerPayables({ job, quote }: { job: Job; quote: Quote
   ).filter(([, id]) => !!id) as [PartnerKind, string][];
 
   const [asking, setAsking] = useState<{ k: PartnerKind; id: string; name: string } | null>(null);
+  const [uploading, setUploading] = useState<{ k?: PartnerKind; id?: string } | null>(null);
   const emailsQ = useQuery({
     queryKey: ["job_supplier_emails", partners.map((p) => p.join(":")).join(",")],
     enabled: partners.length > 0,
@@ -120,7 +122,12 @@ export default function PartnerPayables({ job, quote }: { job: Job; quote: Quote
 
   return (
     <div className="inv-payables">
-      <h4>Supplier invoices (creditors)</h4>
+      <div className="si-head">
+        <h4 style={{ margin: 0 }}>Supplier invoices (creditors)</h4>
+        <button type="button" className="btn small outline" onClick={() => setUploading({})}>
+          Upload supplier invoice
+        </button>
+      </div>
       {rows.length === 0 ? (
         <p className="hint">No suppliers on this shipment's quote.</p>
       ) : (
@@ -167,6 +174,14 @@ export default function PartnerPayables({ job, quote }: { job: Job; quote: Quote
                           onClick={() => setAsking({ k, id, name })}
                         >
                           Ask for invoice
+                        </button>{" "}
+                        <button
+                          type="button"
+                          className="btn small"
+                          title="Upload the invoice the supplier emailed; Motion AI reads it"
+                          onClick={() => setUploading({ k, id })}
+                        >
+                          Upload invoice
                         </button>
                       </>
                     ) : (
@@ -187,6 +202,9 @@ export default function PartnerPayables({ job, quote }: { job: Job; quote: Quote
         </table>
       )}
       {invQ.error && <p className="hint">Supplier invoices need migration 0251.</p>}
+      {uploading && (
+        <UploadSupplierInvoice kind={uploading.k} partnerId={uploading.id} jobId={job.id} onClose={() => setUploading(null)} />
+      )}
       {asking && (
         <SupplierMailModal
           to={emailsQ.data?.[`${asking.k}:${asking.id}`] ?? ""}

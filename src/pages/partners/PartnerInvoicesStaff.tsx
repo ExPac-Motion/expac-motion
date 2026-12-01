@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import Modal from "../../components/Modal";
 import ZarField from "../accounting/ZarField";
+import UploadSupplierInvoice from "../accounting/UploadSupplierInvoice";
 import { supabase } from "../../lib/supabase";
 import DateInput from "../../components/DateInput";
 import { EmptyState, ErrorNote, Loading } from "../../components/common";
@@ -37,6 +38,7 @@ export default function PartnerInvoicesStaff({
   const { toast, error } = useToast();
   const [querying, setQuerying] = useState<PartnerInvoice | null>(null);
   const [paying, setPaying] = useState<PartnerInvoice | null>(null);
+  const [uploading, setUploading] = useState(false);
   const rows = q.data ?? [];
 
   async function open(path: string | null) {
@@ -59,7 +61,12 @@ export default function PartnerInvoicesStaff({
 
   return (
     <div className="panel">
-      <h3 style={{ marginTop: 0 }}>Invoices from the supplier portal</h3>
+      <div className="si-head">
+        <h3 style={{ margin: 0 }}>Invoices from the supplier</h3>
+        <button type="button" className="btn" onClick={() => setUploading(true)}>
+          Upload supplier invoice
+        </button>
+      </div>
       <StatementCards statement={statementByCurrency(rows)} />
       {rows.length === 0 ? (
         <EmptyState>No invoices submitted on the supplier portal yet.</EmptyState>
@@ -151,6 +158,7 @@ export default function PartnerInvoicesStaff({
       )}
       {querying && <QueryModal inv={querying} onClose={() => setQuerying(null)} />}
       {paying && <PaidModal inv={paying} onClose={() => setPaying(null)} />}
+      {uploading && <UploadSupplierInvoice kind={kind} partnerId={partnerId} onClose={() => setUploading(false)} />}
     </div>
   );
 }
