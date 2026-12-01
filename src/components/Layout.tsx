@@ -149,6 +149,7 @@ const NAV: NavModule[] = [
       { to: "/accounting/creditors", label: "Creditors" },
       { to: "/accounting/age-analysis", label: "Age Analysis" },
       { to: "/accounting/banking", label: "Banking" },
+      { to: "/accounting/accountant", label: "Accountant's Area" },
       { to: "/accounting/budget", label: "Budget & Expenses" },
       { to: "/settings?tab=accounting", label: "Settings" },
     ],

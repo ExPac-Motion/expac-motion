@@ -51,6 +51,7 @@ import AgeAnalysisPage from "./pages/accounting/AgeAnalysisPage";
 import { CreditorsGrid, DueInvoicingGrid, InvoicesGrid, PaymentsGrid } from "./pages/accounting/AccountingGrids";
 import BusinessBudgetPage from "./pages/accounting/BusinessBudgetPage";
 import BankingPage from "./pages/accounting/BankingPage";
+import AccountantsArea from "./pages/accounting/AccountantsArea";
 import { StatementPrintPage, StatementsPage } from "./pages/accounting/LedgerPages";
 import TransportersPage from "./pages/TransportersPage";
 import RateStructureDemoPage from "./pages/partners/RateStructureDemoPage";
@@ -453,6 +454,7 @@ function AppRoutes() {
             <Route path="accounting/creditors" element={<NeedsPerm perm="accounting"><CreditorsGrid /></NeedsPerm>} />
             <Route path="accounting/budget" element={<NeedsPerm perm="accounting"><BusinessBudgetPage /></NeedsPerm>} />
             <Route path="accounting/banking" element={<NeedsPerm perm="accounting"><BankingPage /></NeedsPerm>} />
+            <Route path="accounting/accountant" element={<NeedsPerm perm="accounting"><AccountantsArea /></NeedsPerm>} />
             <Route path="agents/:id" element={<NeedsPerm perm="suppliers"><AgentsPage /></NeedsPerm>} />
             <Route path="transporters" element={<NeedsPerm perm="suppliers"><TransportersPage /></NeedsPerm>} />
             <Route path="transporters/:id" element={<NeedsPerm perm="suppliers"><TransportersPage /></NeedsPerm>} />
