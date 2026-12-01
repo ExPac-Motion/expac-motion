@@ -1081,6 +1081,10 @@ export interface Contact {
   company: string;
   /** Shippers only (0142): the customer this shipper belongs to. */
   client_id?: string | null;
+  /** Suppliers (0268): the credit the supplier gives ExPac, and its payment terms. */
+  credit_limit?: number | null;
+  credit_currency?: string | null;
+  payment_terms_days?: number | null;
   contact: string | null;
   email: string | null;
   phone: string | null;

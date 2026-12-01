@@ -61,6 +61,8 @@ import PartnerMailModal from "./partners/PartnerMailModal";
 import PartnerLoginAccess from "./partners/PartnerLoginAccess";
 import PartnerInvoicesStaff from "./partners/PartnerInvoicesStaff";
 import PartnerComplianceStaff from "./partners/PartnerComplianceStaff";
+import SupplierAccountCard, { useSupplierAccount } from "./partners/SupplierAccount";
+import { money } from "../lib/arDocuments";
 import PartnerContactsTab from "./partners/PartnerContactsTab";
 import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
 import BackButton from "../components/BackButton";
@@ -1219,6 +1221,13 @@ function ContactRecord({
     }
   }
 
+  // Supplier account (0268): what ExPac owes against the credit limit.
+  const account = useSupplierAccount(
+    (isPartner ? kind : "agent") as PartnerKind,
+    isPartner ? record.id : "",
+    record.credit_limit,
+    record.credit_currency,
+  );
   const owner = clients.find((c) => c.id === record.client_id);
 
   return (
@@ -1281,7 +1290,7 @@ function ContactRecord({
             </span>
           )}
         </div>
-        <div className="ws-tiles">
+        <div className={`ws-tiles${isPartner ? " ws-tiles-5" : ""}`}>
           <div className="ws-tile">
             <span className="k">Contact person</span>
             <b>{record.contact || "—"}</b>
@@ -1316,6 +1325,19 @@ function ContactRecord({
               <span className="k">Since</span>
               <b>{new Date(record.created_at).toLocaleDateString("en-GB")}</b>
             </div>
+          )}
+          {isPartner && (
+            <button className="ws-tile" onClick={() => setTab("invoices")} title="Account and invoices">
+              <span className="k">Credit limit</span>
+              <b>{record.credit_limit != null ? money(record.credit_currency || "ZAR", Number(record.credit_limit)) : "Not set"}</b>
+              <span className="muted">
+                {account.data?.available != null
+                  ? `${money(account.data.currency, account.data.available)} available`
+                  : record.payment_terms_days != null
+                    ? `${record.payment_terms_days} days terms`
+                    : "set it under Overview › Account"}
+              </span>
+            </button>
           )}
         </div>
       </div>
@@ -1418,6 +1440,18 @@ function ContactRecord({
                 <span className="v">{new Date(record.created_at).toLocaleDateString("en-GB")}</span>
               </div>
             </div>
+            {isPartner && (
+              <SupplierAccountCard
+                kind={kind as PartnerKind}
+                partnerId={record.id}
+                limit={record.credit_limit}
+                currency={record.credit_currency}
+                termsDays={record.payment_terms_days}
+                readOnly={!!mirror}
+                onSave={(p) => patch(p, "Credit limit saved")}
+                onOpenInvoices={() => setTab("invoices")}
+              />
+            )}
           </div>
         )}
 

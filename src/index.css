@@ -15926,3 +15926,55 @@ td.vault-part-paid input {
   white-space: nowrap;
   cursor: default;
 }
+
+/* ---------- Supplier record: Credit limit tile + Account card (0268) ---------- */
+.ws-tiles.ws-tiles-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.jv-cards:has(.sa-card) {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@media (max-width: 1100px) {
+  .ws-tiles.ws-tiles-5,
+  .jv-cards:has(.sa-card) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.sa-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.sa-head h4 {
+  margin: 0;
+}
+.sa-meter {
+  height: 6px;
+  border-radius: 100px;
+  background: var(--night-tint);
+  overflow: hidden;
+  margin: 6px 0;
+}
+.sa-meter span {
+  display: block;
+  height: 100%;
+  background: var(--green);
+}
+.sa-meter span.hot {
+  background: var(--orange);
+}
+button.sa-link {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  cursor: pointer;
+}
+button.sa-link:hover .v b {
+  text-decoration: underline;
+}
+.sa-edit {
+  display: grid;
+  gap: 6px;
+}
