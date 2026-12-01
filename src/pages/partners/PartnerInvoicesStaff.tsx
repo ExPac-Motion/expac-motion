@@ -5,6 +5,8 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import Modal from "../../components/Modal";
+import ZarField from "../accounting/ZarField";
+import { supabase } from "../../lib/supabase";
 import DateInput from "../../components/DateInput";
 import { EmptyState, ErrorNote, Loading } from "../../components/common";
 import { useToast } from "../../components/Toast";
@@ -197,6 +199,7 @@ function PaidModal({ inv, onClose }: { inv: PartnerInvoice; onClose: () => void 
   const [amount, setAmount] = useState(String(inv.total));
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [ref, setRef] = useState("");
+  const [zar, setZar] = useState("");
   return (
     <Modal title={`Mark ${inv.invoice_no} paid`} onClose={onClose}>
       <div className="field">
@@ -211,6 +214,7 @@ function PaidModal({ inv, onClose }: { inv: PartnerInvoice; onClose: () => void 
         <label>Payment reference</label>
         <input value={ref} onChange={(e) => setRef(e.target.value)} placeholder="e.g. bank transfer reference" />
       </div>
+      <ZarField label="Paid from the ZAR account" currency={inv.currency} amount={Number(amount) || 0} date={date} value={zar} onChange={setZar} />
       <div className="ps-actions">
         <button type="button" className="btn outline" onClick={onClose}>
           Cancel
@@ -223,7 +227,13 @@ function PaidModal({ inv, onClose }: { inv: PartnerInvoice; onClose: () => void 
             act.mutate(
               { id: inv.id, action: "paid", amount: Number(amount), paidAt: date, ref: ref.trim() },
               {
-                onSuccess: () => {
+                onSuccess: async () => {
+                  // ZAR that left the bank (0267).
+                  if (inv.currency !== "ZAR" && Number(zar) > 0)
+                    await supabase
+                      .from("partner_invoices")
+                      .update({ paid_amount_zar: Number(zar), paid_fx_rate: Number((Number(zar) / Number(amount)).toFixed(6)) })
+                      .eq("id", inv.id);
                   toast("Marked paid, supplier told");
                   onClose();
                 },

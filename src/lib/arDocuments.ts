@@ -323,6 +323,9 @@ export interface CustomerDeposit {
   bank_reference: string | null;
   notes: string | null;
   applied_amount: number;
+  /** ZAR that reached the bank for a foreign deposit (0267). */
+  amount_zar?: number | null;
+  fx_rate?: number | null;
   status: "HELD" | "PARTLY_APPLIED" | "APPLIED" | "REFUNDED";
   created_at: string;
 }

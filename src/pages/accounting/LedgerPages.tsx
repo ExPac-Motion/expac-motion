@@ -22,6 +22,7 @@ import {
   type Receipt,
 } from "../../lib/arLedger";
 import StatementView from "./StatementView";
+import ZarField from "./ZarField";
 
 const today = () => new Date().toISOString().slice(0, 10);
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -47,6 +48,7 @@ export function RecordPaymentModal({
   const [ref, setRef] = useState("");
   const [method, setMethod] = useState("EFT");
   const [notes, setNotes] = useState("");
+  const [zar, setZar] = useState("");
   const [alloc, setAlloc] = useState<Record<string, string>>(
     initial?.documentId && initial.amount ? { [initial.documentId]: initial.amount.toFixed(2) } : {},
   );
@@ -90,7 +92,7 @@ export function RecordPaymentModal({
             disabled={record.isPending || !customerId || !(amt > 0) || !date || allocated > amt}
             onClick={async () => {
               try {
-                await record.mutateAsync({
+                const rid = await record.mutateAsync({
                   customer_id: customerId,
                   currency,
                   amount: amt,
@@ -102,6 +104,12 @@ export function RecordPaymentModal({
                     .map((o) => ({ document_id: o.id, amount: Number(alloc[o.id]) || 0 }))
                     .filter((a) => a.amount > 0),
                 });
+                // ZAR that reached the bank (0267): the bank and books are in ZAR.
+                if (currency !== "ZAR" && Number(zar) > 0)
+                  await supabase
+                    .from("ar_receipts")
+                    .update({ amount_zar: Number(zar), fx_rate: Number((Number(zar) / amt).toFixed(6)) })
+                    .eq("id", rid);
                 toast("Payment recorded");
                 onClose();
               } catch (e) {
@@ -156,6 +164,8 @@ export function RecordPaymentModal({
           <label>Date received</label>
           <DateInput value={date} onChange={(v) => setDate(v || null)} />
         </div>
+        <ZarField currency={currency} amount={amt} date={date} value={zar} onChange={setZar} />
+
         <div className="field">
           <label>Bank reference</label>
           <input value={ref} onChange={(e) => setRef(e.target.value)} />
