@@ -1,0 +1,80 @@
+-- =====================================================================
+-- 0273 Supplier Portal: more shipment details for the grids
+-- =====================================================================
+-- partner_shipments() (re-emitted from 0244) also returns created_on,
+-- carrier, shipping line, voyage, house no., container type, seal no. and
+-- the delivered date, so the Supplier Portal's Shipments and Live Tracking
+-- grids can offer them under Table settings. Transporters still don't get
+-- the carrier / vessel / MAWB details (as before).
+--
+-- Run in the Supabase SQL editor after 0272. Self-contained & idempotent.
+-- =====================================================================
+
+create or replace function public.partner_shipments()
+returns jsonb language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(x order by x ->> 'sort'), '[]'::jsonb)
+  from (
+    select jsonb_build_object(
+      'id', j.id,
+      'sort', case when j.ops_completed_at is null and btrim(coalesce(j.shipment_status, '')) <> 'Delivered' then '0' else '1' end
+              || coalesce(j.eta::text, j.etd::text, '9999'),
+      'reference', j.reference,
+      'shipment_kind', j.shipment_kind,
+      'master_reference', (select m.reference from public.jobs m where m.id = j.master_job_id),
+      'mode', j.mode,
+      'origin', j.origin,
+      'destination', j.destination,
+      'incoterms', q.incoterms,
+      'shipment_status', j.shipment_status,
+      'ready_date', q.request_ready_date,
+      'etd', j.etd,
+      'eta', j.eta,
+      'delivery_date', j.provisional_delivery_date,
+      'awb_mbl', case when public.my_partner_kind() = 'transporter' then null else j.awb_mbl end,
+      'container_no', j.container_no,
+      'created_at', j.created_at,
+      'container_type', j.container_type,
+      'seal_no', j.seal_no,
+      'house_no', j.house_no,
+      'delivered_at', j.pod_delivered_at,
+      'carrier_name', case when public.my_partner_kind() = 'transporter' then null else j.carrier_name end,
+      'shipping_line', case when public.my_partner_kind() = 'transporter' then null else j.shipping_line end,
+      'voyage_no', case when public.my_partner_kind() = 'transporter' then null else j.voyage_no end,
+      'vessel_name', case when public.my_partner_kind() = 'transporter' then null else j.vessel_name end,
+      'tracking', (select jsonb_build_object('vessel_lat', t.vessel_lat, 'vessel_lon', t.vessel_lon, 'position_at', t.position_at,
+                                             'pol_lat', t.pol_lat, 'pol_lon', t.pol_lon, 'pod_lat', t.pod_lat, 'pod_lon', t.pod_lon,
+                                             'status', t.tracking_status)
+                     from public.job_tracking t where t.job_id = coalesce(j.master_job_id, j.id)
+                     order by t.synced_at desc nulls last limit 1),
+      'completed', j.ops_completed_at is not null or btrim(coalesce(j.shipment_status, '')) = 'Delivered',
+      'unread', (select count(*) from public.job_partner_messages m
+                  where m.job_id = j.id and m.partner_id = public.my_partner_id()
+                    and m.direction = 'out' and m.read_at is null),
+      -- What this partner still has to do.
+      'action', case public.my_partner_kind()
+        when 'agent' then
+          case when btrim(coalesce(j.shipment_status, '')) in ('', 'Created')
+                 then 'Confirm the booking'
+               when j.awb_mbl is null or j.etd is null
+                 then 'Booking details missing'
+          end
+        when 'transporter' then
+          case when btrim(coalesce(j.shipment_status, '')) = 'Delivered' and j.pod_delivered_at is null
+                 then 'Upload the POD'
+               when btrim(coalesce(j.shipment_status, '')) = 'Released'
+                 then 'Ready for delivery'
+          end
+        when 'destination_agent' then
+          case when btrim(coalesce(j.shipment_status, '')) = 'Delivered' and j.pod_delivered_at is null
+                 then 'Upload the POD'
+          end
+      end
+    ) as x
+    from public.jobs j
+    left join public.quotes q on q.id = j.quote_id
+    where j.id in (select public.partner_job_ids())
+      and (j.ops_completed_at is null or j.ops_completed_at > now() - interval '60 days')
+  ) s;
+$$;
+
+notify pgrst, 'reload schema';

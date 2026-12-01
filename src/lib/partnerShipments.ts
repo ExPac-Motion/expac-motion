@@ -27,6 +27,15 @@ export interface PartnerShipmentRow {
   awb_mbl: string | null;
   container_no: string | null;
   vessel_name?: string | null;
+  /** 0273: more details for the grids (carrier / line / voyage are hidden from transporters). */
+  created_at?: string | null;
+  container_type?: string | null;
+  seal_no?: string | null;
+  house_no?: string | null;
+  delivered_at?: string | null;
+  carrier_name?: string | null;
+  shipping_line?: string | null;
+  voyage_no?: string | null;
   /** Latest position (0244), for the dashboard map. */
   tracking?: {
     vessel_lat: number | null;
