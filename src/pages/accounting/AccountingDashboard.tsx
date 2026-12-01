@@ -12,7 +12,7 @@ import { shouldHave, useBankAccounts, useBankMovements } from "../../lib/banking
 import { useQuery } from "@tanstack/react-query";
 import { zarRate } from "./ZarField";
 
-const IN_TRANSIT = new Set(["Departed", "In Transit", "Clearance Started", "Arrived", "Unloaded", "Customs", "Detained", "Released", "On-Delivery"]);
+const IN_TRANSIT = new Set(["Departed", "In Transit", "Clearance Started", "Arrived", "Unloaded", "Destination Received", "Customs", "Detained", "Released", "On-Delivery"]);
 const thisMonth = () => new Date().toISOString().slice(0, 7);
 type ByCur = Record<string, number>;
 const add = (m: ByCur, c: string, v: number) => ((m[c] = (m[c] ?? 0) + v), m);

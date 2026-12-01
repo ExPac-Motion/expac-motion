@@ -1044,6 +1044,10 @@ button.ref-link {
   background: hsl(50, 55%, 86%) !important;
   color: hsl(48, 55%, 28%);
 }
+.job-status.is-destination-received {
+  background: var(--amber-tint) !important;
+  color: var(--amber-ink);
+}
 .job-status.is-customs {
   background: hsl(28, 75%, 90%) !important;
   color: hsl(25, 65%, 34%);

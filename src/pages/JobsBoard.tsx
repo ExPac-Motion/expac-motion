@@ -64,6 +64,7 @@ import { ALL_STEPS } from "../lib/steps";
 import { saveShipmentPod } from "../lib/pod";
 import { useQueryClient } from "@tanstack/react-query";
 import { useWmsConsols } from "../lib/wms";
+import { useHubSync, wmsLeg, WMS_LEG_TONE, type HubSyncRow } from "../lib/wmsSync";
 import { houseLabel, houseNo, masterLabel } from "./wms/WmsConsols";
 import { consolModeFor } from "./wms/houseFromShipment";
 import { getShipmentDocumentUrl } from "../lib/db";
@@ -509,6 +510,13 @@ export default function JobsBoard({ mode }: { mode: BoardMode }) {
     () => new Map((trackingQ.data ?? []).map((t) => [t.job_id, t])),
     [trackingQ.data],
   );
+  // Motion WMS hubs per shipment, for the WMS status column (0278).
+  const hubSyncQ = useHubSync();
+  const hubsByJob = useMemo(() => {
+    const m = new Map<string, HubSyncRow[]>();
+    for (const h of hubSyncQ.data ?? []) m.set(h.job_id, [...(m.get(h.job_id) ?? []), h]);
+    return m;
+  }, [hubSyncQ.data]);
   const openTaskJobIds = useMemo(
     () =>
       new Set(
@@ -675,7 +683,7 @@ export default function JobsBoard({ mode }: { mode: BoardMode }) {
   }
   // Every timeline status by its full name, in timeline order. On All
   // Shipments a step named differently per mode is listed once per name
-  // (Received at CFS / Received at airline / Received at hub ...) and
+  // (Received at Origin CFS / Received at Destination CFS ...) and
   // filters just those shipments. Plus any older status still on a
   // shipment here (e.g. In Transit) so it can be found.
   const tabRows = stageRows.filter((x) => matchesModeTab(x.mode, modeTab));
@@ -1051,6 +1059,22 @@ export default function JobsBoard({ mode }: { mode: BoardMode }) {
         ),
       },
       {
+        key: "wms_status",
+        header: "WMS Status",
+        width: 190,
+        sortValue: (j) => wmsLeg(j.shipment_status, hubsByJob.get(j.id) ?? [])?.label ?? "",
+        render: (j) => {
+          const leg = wmsLeg(j.shipment_status, hubsByJob.get(j.id) ?? []);
+          if (!leg) return <span className="hint">No hub</span>;
+          return (
+            <span className={`badge ${WMS_LEG_TONE[leg.label]}`} style={{ whiteSpace: "nowrap" }} title={leg.hub ?? undefined}>
+              {leg.label}
+              {leg.hub ? `, ${leg.hub}` : ""}
+            </span>
+          );
+        },
+      },
+      {
         key: "notes",
         header: "Notes",
         width: 220,
@@ -1256,7 +1280,7 @@ export default function JobsBoard({ mode }: { mode: BoardMode }) {
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sel, mode, modeTab, unreadJobIds, openTaskJobIds, mailedToday, sentTodayQ.isLoading, quoteById, partnerNames],
+    [sel, mode, modeTab, unreadJobIds, openTaskJobIds, mailedToday, sentTodayQ.isLoading, quoteById, partnerNames, hubsByJob],
   );
 
   return (
