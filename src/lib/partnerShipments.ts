@@ -164,7 +164,7 @@ export interface PartnerShipment {
 export const PARTNER_STATUSES: Record<PartnerKind, string[]> = {
   agent: ["Booked", "Collected", "Received", "Loaded", "Departed"],
   transporter: ["Collected", "On-Delivery", "Delivered"],
-  destination_agent: ["Arrived", "Unloaded", "On-Delivery", "Delivered"],
+  destination_agent: ["Arrived", "Unloaded", "Destination Received", "On-Delivery", "Delivered"],
   clearing_agent: [],
 };
 
