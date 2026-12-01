@@ -116,6 +116,11 @@ const ROW_ICON = {
       <path d="M22 6l-10 7L2 6" />
     </svg>
   ),
+  attach: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M21.4 11.1l-9.2 9.2a6 6 0 01-8.5-8.5l9.2-9.2a4 4 0 015.7 5.7l-9.2 9.2a2 2 0 01-2.8-2.8l8.5-8.5" />
+    </svg>
+  ),
   pay: (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
       <rect x="2" y="6" width="20" height="12" rx="2" />
@@ -173,6 +178,9 @@ export function RowActions({
   payTitle = "Record payment",
   onPdf,
   pdfTitle = "Download PDF",
+  onAttach,
+  attachTitle = "Attachments",
+  attachCount = 0,
   onView,
   onEdit,
   editTitle,
@@ -208,6 +216,11 @@ export function RowActions({
   /** Accounting: download the row's stored PDF. */
   onPdf?: () => void;
   pdfTitle?: string;
+  /** Accounting: attach documents to this row (proof of payment, supplier invoice ...). */
+  onAttach?: () => void;
+  attachTitle?: string;
+  /** How many are attached already (badges the paperclip). */
+  attachCount?: number;
   /** Each icon is omitted when its handler isn't passed (e.g. config lists
    *  that are view + edit only, or a sent campaign that can't be edited). */
   onView?: () => void;
@@ -266,6 +279,15 @@ export function RowActions({
       {onPay && (
         <button className="row-icon-btn" title={payTitle} onClick={stop(onPay)}>
           {ROW_ICON.pay}
+        </button>
+      )}
+      {onAttach && (
+        <button
+          className={`row-icon-btn${attachCount ? " has-open-task" : ""}`}
+          title={attachCount ? `${attachTitle} (${attachCount})` : attachTitle}
+          onClick={stop(onAttach)}
+        >
+          {ROW_ICON.attach}
         </button>
       )}
       {onPdf && (

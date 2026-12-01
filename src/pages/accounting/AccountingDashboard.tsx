@@ -128,7 +128,7 @@ export default function AccountingDashboard() {
               <b>{show(d.overdue).length ? show(d.overdue) : "Nil"}</b>
             </Link>
             <Link to="/accounting/invoices" className="ad-kpi">
-              <span>Invoiced this month (less credits)</span>
+              <span title="Tax invoices less credit notes">Invoiced this month</span>
               <b>{show(d.invoiced).length ? show(d.invoiced) : "Nil"}</b>
             </Link>
             <Link to="/accounting/payments" className="ad-kpi">

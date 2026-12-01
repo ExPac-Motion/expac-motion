@@ -7,7 +7,7 @@ import { useToast } from "../../components/Toast";
 import { formatDate } from "../../lib/format";
 import { sendMail, SUPPORT_BCC } from "../../lib/mail";
 import { useAccountingSettings } from "../../lib/accounting";
-import { AR_TYPE_LABEL, documentPdfUrl, money, type ArDocument } from "../../lib/arDocuments";
+import { AR_TYPE_LABEL, documentPdfUrl, markEmailed, money, type ArDocument } from "../../lib/arDocuments";
 import { makeAndStorePdf } from "./finalise";
 import type { InvoiceCustomer } from "./InvoicingTab";
 
@@ -75,6 +75,7 @@ export default function EmailDocument({
         html: `<div style="font-family:Aptos,Calibri,Arial,sans-serif;font-size:11pt;white-space:pre-line">${esc(body)}</div>`,
         attachments: [{ filename: `${doc.doc_number ?? "document"}.pdf`, content }],
       });
+      await markEmailed(doc.id, list.join(", ")).catch(() => undefined);
       toast(`Sent to ${list.join(", ")}`);
       onSent?.();
       onClose();

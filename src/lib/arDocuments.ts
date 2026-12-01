@@ -39,6 +39,9 @@ export interface ArDocument {
   finalised_by: string | null;
   sage_document_id: string | null;
   pdf_path: string | null;
+  /** Emailed to the customer from Motion (0265): the grid's "Printed" tick. */
+  emailed_at?: string | null;
+  emailed_to?: string | null;
   created_at: string;
   updated_at: string;
   customer?: { company: string } | null;
@@ -404,4 +407,101 @@ export async function uncredited(invoiceId: string): Promise<number> {
   const { data, error } = await supabase.rpc("ar_uncredited", { p_invoice: invoiceId });
   if (error) fail(error);
   return Number(data ?? 0);
+}
+
+/* ---------- Emailed flag + attachments (0265) ---------- */
+
+/** Record that the document was emailed to the customer (the "Printed" tick). */
+export async function markEmailed(id: string, to: string): Promise<void> {
+  await supabase.rpc("mark_ar_document_emailed", { p_id: id, p_to: to });
+}
+
+export interface ArAttachment {
+  id: string;
+  document_id: string;
+  kind: "proof_of_payment" | "supplier_invoice" | "correspondence" | "other";
+  file_name: string;
+  storage_path: string;
+  size_bytes: number | null;
+  note: string | null;
+  created_at: string;
+}
+
+export const ATTACHMENT_KIND_LABEL: Record<ArAttachment["kind"], string> = {
+  proof_of_payment: "Proof of payment",
+  supplier_invoice: "Supplier invoice",
+  correspondence: "Correspondence",
+  other: "Other",
+};
+
+/** Attachments per document, for the grid's paperclip count. */
+export function useAttachmentCounts() {
+  return useQuery({
+    queryKey: ["ar_attachment_counts"],
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("ar_document_attachments").select("document_id");
+      if (error) return new Map<string, number>();
+      const m = new Map<string, number>();
+      for (const r of (data ?? []) as { document_id: string }[]) m.set(r.document_id, (m.get(r.document_id) ?? 0) + 1);
+      return m;
+    },
+  });
+}
+
+export function useDocAttachments(docId: string | undefined) {
+  return useQuery({
+    queryKey: ["ar_attachments", docId],
+    enabled: !!docId,
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("ar_document_attachments")
+        .select("*")
+        .eq("document_id", docId)
+        .order("created_at", { ascending: false });
+      if (error) fail(error);
+      return (data ?? []) as ArAttachment[];
+    },
+  });
+}
+
+export function useUploadAttachment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { docId: string; file: File; kind: ArAttachment["kind"]; note?: string }) => {
+      const safe = v.file.name.replace(/[^\w.\- ]+/g, "_");
+      const path = `attachments/${v.docId}/${Date.now()}-${safe}`;
+      const { error } = await supabase.storage.from("ar-documents").upload(path, v.file, { upsert: false, contentType: v.file.type || undefined });
+      if (error) fail(error);
+      const { error: e2 } = await supabase.from("ar_document_attachments").insert({
+        document_id: v.docId,
+        kind: v.kind,
+        file_name: v.file.name,
+        storage_path: path,
+        size_bytes: v.file.size,
+        note: v.note?.trim() || null,
+      });
+      if (e2) fail(e2);
+    },
+    onSuccess: (_d, v) => {
+      qc.invalidateQueries({ queryKey: ["ar_attachments", v.docId] });
+      qc.invalidateQueries({ queryKey: ["ar_attachment_counts"] });
+    },
+  });
+}
+
+export function useDeleteAttachment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (a: ArAttachment) => {
+      await supabase.storage.from("ar-documents").remove([a.storage_path]);
+      const { error } = await supabase.from("ar_document_attachments").delete().eq("id", a.id);
+      if (error) fail(error);
+    },
+    onSuccess: (_d, a) => {
+      qc.invalidateQueries({ queryKey: ["ar_attachments", a.document_id] });
+      qc.invalidateQueries({ queryKey: ["ar_attachment_counts"] });
+    },
+  });
 }

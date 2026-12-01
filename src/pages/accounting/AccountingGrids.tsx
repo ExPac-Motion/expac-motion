@@ -22,12 +22,12 @@ import {
   documentPdfUrl,
   money,
   useArDocuments,
+  useAttachmentCounts,
   type ArDocument,
   type ArStatus,
 } from "../../lib/arDocuments";
 import {
   daysPastDue,
-  PAYMENT_STATUS_LABEL,
   useCreditorInvoices,
   useOpenItems,
   useReceipts,
@@ -36,6 +36,7 @@ import {
 } from "../../lib/arLedger";
 import TaskEditModal from "../ops/TaskEditModal";
 import EmailDocument from "./EmailDocument";
+import AttachmentsModal from "./AttachmentsModal";
 import { useInvoiceCustomer } from "./InvoicingTab";
 import { RecordPaymentModal, AllocateModalExport as AllocateModal } from "./LedgerPages";
 import type { OpsTaskPatch } from "../../lib/types";
@@ -72,6 +73,8 @@ export function InvoicesGrid() {
   const [mailing, setMailing] = useState<ArDocument | null>(null);
   const [tasking, setTasking] = useState<ArDocument | null>(null);
   const [paying, setPaying] = useState<ArDocument | null>(null);
+  const [attaching, setAttaching] = useState<ArDocument | null>(null);
+  const attachQ = useAttachmentCounts();
 
   const openById = useMemo(() => new Map((openQ.data ?? []).map((o) => [o.id, o])), [openQ.data]);
   const openTaskJobs = useMemo(
@@ -102,68 +105,101 @@ export function InvoicesGrid() {
     }
   }
 
+  /** Paid / Overdue / Partially Paid / Unpaid, as the customer would see it. */
+  const payState = (d: ArDocument): { label: string; cls: string } => {
+    if (d.status === "DRAFT") return { label: "Draft", cls: "is-draft" };
+    if (d.doc_type === "CREDIT_NOTE") return { label: "Credit note", cls: "is-credited" };
+    if (d.doc_type === "DEPOSIT_REQUEST") return d.status === "APPLIED" ? { label: "Applied", cls: "pay-paid" } : { label: "Deposit request", cls: "" };
+    if (d.status === "CREDITED") return { label: "Credited", cls: "is-credited" };
+    const o = openById.get(d.id);
+    if (!o || Number(o.outstanding) <= 0.004) return { label: "Paid", cls: "pay-paid" };
+    if (daysPastDue(d.due_date) > 0) return { label: "Overdue", cls: "pay-overdue" };
+    if (Number(o.paid) + Number(o.deposit_applied) + Number(o.credited) > 0) return { label: "Partially Paid", cls: "pay-part_paid" };
+    return { label: "Unpaid", cls: "pay-unpaid" };
+  };
+  const amountDue = (d: ArDocument) => {
+    const o = openById.get(d.id);
+    return o ? Math.max(0, Number(o.outstanding)) : d.status === "DRAFT" ? Number(d.total) : 0;
+  };
+
   const cols: DataColumn<ArDocument>[] = [
     {
       key: "actions",
       fixed: true,
-      width: 190,
+      width: 215,
       header: <RowActionsHead />,
       render: (d) => {
-        const o = openById.get(d.id);
         const final = d.status !== "DRAFT";
         return (
           <RowActions
             onMail={final ? () => setMailing(d) : undefined}
-            mailTitle="Email to the customer"
+            mailTitle={d.emailed_at ? "Email to the customer again" : "Email to the customer"}
             onTask={() => setTasking(d)}
             taskOpen={!!d.job_id && openTaskJobs.has(d.job_id)}
-            onPay={o && Number(o.outstanding) > 0 ? () => setPaying(d) : undefined}
+            onPay={d.doc_type === "TAX_INVOICE" && final && amountDue(d) > 0 ? () => setPaying(d) : undefined}
             payTitle="Record payment"
+            onAttach={() => setAttaching(d)}
+            attachCount={attachQ.data?.get(d.id) ?? 0}
+            attachTitle="Attachments (proof of payment, supplier invoice …)"
             onPdf={final ? () => void pdf(d) : undefined}
             onView={() => navigate(`/accounting/invoices/${d.id}`)}
           />
         );
       },
     },
-    { key: "number", header: "Number", width: 130, sortValue: (d) => d.doc_number ?? "", render: (d) => <b>{d.doc_number ?? "Draft"}</b> },
-    { key: "type", header: "Type", width: 130, sortValue: (d) => d.doc_type, render: (d) => AR_TYPE_LABEL[d.doc_type] },
-    { key: "customer", header: "Customer", width: 220, sortValue: (d) => d.customer?.company ?? "", render: (d) => d.customer?.company ?? "-" },
-    { key: "shipment", header: "Shipment", width: 120, sortValue: (d) => d.job?.reference ?? "", render: (d) => d.job?.reference ?? "-" },
-    { key: "ref", header: "Customer ref", width: 130, defaultHidden: true, render: (d) => d.customer_reference ?? "-" },
-    { key: "date", header: "Date", width: 105, sortValue: (d) => d.issue_date, render: (d) => formatDate(d.issue_date) },
-    { key: "due", header: "Due", width: 105, sortValue: (d) => d.due_date ?? "", render: (d) => (d.due_date ? formatDate(d.due_date) : "-") },
+    { key: "customer", header: "Customer", width: 230, sortValue: (d) => d.customer?.company ?? "", render: (d) => d.customer?.company ?? "-" },
+    { key: "number", header: "Doc. No", width: 120, sortValue: (d) => d.doc_number ?? "", render: (d) => <b>{d.doc_number ?? "Draft"}</b> },
+    { key: "ref", header: "Cust. Ref.", width: 130, sortValue: (d) => d.customer_reference ?? "", render: (d) => d.customer_reference ?? "-" },
+    { key: "date", header: "Date", width: 100, sortValue: (d) => d.issue_date, render: (d) => formatDate(d.issue_date) },
+    { key: "due", header: "Due Date", width: 100, sortValue: (d) => d.due_date ?? "", render: (d) => (d.due_date ? formatDate(d.due_date) : "-") },
+    { key: "total", header: "Total Amount", width: 135, sortValue: (d) => Number(d.total), render: (d) => money(d.currency, Number(d.total)) },
     {
-      key: "overdue",
-      header: "Overdue",
-      width: 85,
-      sortValue: (d) => daysPastDue(d.due_date),
-      render: (d) => <Overdue due={d.due_date} open={Number(openById.get(d.id)?.outstanding ?? 0) > 0} />,
-    },
-    { key: "cur", header: "Cur", width: 60, render: (d) => d.currency },
-    { key: "total", header: "Total", width: 130, sortValue: (d) => Number(d.total), render: (d) => money(d.currency, Number(d.total)) },
-    {
-      key: "outstanding",
-      header: "Outstanding",
-      width: 130,
-      sortValue: (d) => Number(openById.get(d.id)?.outstanding ?? 0),
-      render: (d) => {
-        const o = openById.get(d.id);
-        return o ? <b>{money(d.currency, Number(o.outstanding))}</b> : "-";
-      },
+      key: "amount_due",
+      header: "Amount Due",
+      width: 135,
+      sortValue: (d) => amountDue(d),
+      render: (d) => (amountDue(d) > 0 ? <b>{money(d.currency, amountDue(d))}</b> : money(d.currency, 0)),
     },
     {
-      key: "payment",
-      header: "Payment",
-      width: 105,
-      render: (d) => {
-        const o = openById.get(d.id);
-        return o ? <span className={`inv-status pay-${o.payment_status.toLowerCase()}`}>{PAYMENT_STATUS_LABEL[o.payment_status]}</span> : "-";
-      },
+      key: "printed",
+      header: "Printed",
+      width: 80,
+      sortValue: (d) => (d.emailed_at ? 1 : 0),
+      render: (d) =>
+        d.emailed_at ? (
+          <span className="inv-printed" title={`Emailed ${formatDate(d.emailed_at.slice(0, 10))}${d.emailed_to ? ` to ${d.emailed_to}` : ""}`}>
+            ✓
+          </span>
+        ) : (
+          <span className="hint">-</span>
+        ),
     },
     {
       key: "status",
       header: "Status",
-      width: 115,
+      width: 120,
+      sortValue: (d) => payState(d).label,
+      render: (d) => {
+        const s = payState(d);
+        return <span className={`inv-status ${s.cls}`}>{s.label}</span>;
+      },
+    },
+    { key: "type", header: "Type", width: 130, defaultHidden: true, sortValue: (d) => d.doc_type, render: (d) => AR_TYPE_LABEL[d.doc_type] },
+    { key: "shipment", header: "Shipment", width: 120, defaultHidden: true, sortValue: (d) => d.job?.reference ?? "", render: (d) => d.job?.reference ?? "-" },
+    { key: "cur", header: "Cur", width: 60, defaultHidden: true, render: (d) => d.currency },
+    {
+      key: "overdue",
+      header: "Days overdue",
+      width: 100,
+      defaultHidden: true,
+      sortValue: (d) => daysPastDue(d.due_date),
+      render: (d) => <Overdue due={d.due_date} open={amountDue(d) > 0 && d.status !== "DRAFT"} />,
+    },
+    {
+      key: "doc_status",
+      header: "Document status",
+      width: 125,
+      defaultHidden: true,
       sortValue: (d) => d.status,
       render: (d) => <span className={`inv-status is-${d.status.toLowerCase()}`}>{AR_STATUS_LABEL[d.status]}</span>,
     },
@@ -210,9 +246,12 @@ export function InvoicesGrid() {
       ) : rows.length === 0 ? (
         <EmptyState>No documents match.</EmptyState>
       ) : (
-        <DataTable tableKey="acc-invoices" columns={cols} rows={rows} rowKey={(d) => d.id} toolsPortal={toolsSlot} onRowClick={(d) => navigate(`/accounting/invoices/${d.id}`)} />
+        <div className="panel jobs-panel">
+          <DataTable tableKey="acc-invoices" columns={cols} rows={rows} rowKey={(d) => d.id} toolsPortal={toolsSlot} onRowClick={(d) => navigate(`/accounting/invoices/${d.id}`)} />
+        </div>
       )}
       {mailing && <EmailFor doc={mailing} onClose={() => setMailing(null)} />}
+      {attaching && <AttachmentsModal doc={attaching} onClose={() => setAttaching(null)} />}
       {paying && (
         <RecordPaymentModal
           initial={{
@@ -333,7 +372,9 @@ export function DueInvoicingGrid() {
       ) : rows.length === 0 ? (
         <EmptyState>Nothing waiting to be invoiced here.</EmptyState>
       ) : (
-        <DataTable tableKey="acc-due" columns={cols} rows={rows} rowKey={(j) => j.id} toolsPortal={toolsSlot} onRowClick={(j) => navigate(`/jobs/${j.id}?tab=invoicing`)} />
+        <div className="panel jobs-panel">
+          <DataTable tableKey="acc-due" columns={cols} rows={rows} rowKey={(j) => j.id} toolsPortal={toolsSlot} onRowClick={(j) => navigate(`/jobs/${j.id}?tab=invoicing`)} />
+        </div>
       )}
       {tasking && (
         <TaskEditModal
@@ -420,7 +461,9 @@ export function PaymentsGrid() {
       ) : rows.length === 0 ? (
         <EmptyState>No payments recorded yet.</EmptyState>
       ) : (
-        <DataTable tableKey="acc-payments" columns={cols} rows={rows} rowKey={(r) => r.id} toolsPortal={toolsSlot} />
+        <div className="panel jobs-panel">
+          <DataTable tableKey="acc-payments" columns={cols} rows={rows} rowKey={(r) => r.id} toolsPortal={toolsSlot} />
+        </div>
       )}
       {adding && <RecordPaymentModal onClose={() => setAdding(false)} />}
       {allocating && <AllocateModal receipt={allocating} onClose={() => setAllocating(null)} />}
@@ -680,7 +723,9 @@ export function CreditorsGrid() {
       ) : rows.length === 0 ? (
         <EmptyState>Nothing outstanding to suppliers.</EmptyState>
       ) : (
-        <DataTable tableKey="acc-creditors" columns={cols} rows={rows} rowKey={(i) => i.id} toolsPortal={toolsSlot} />
+        <div className="panel jobs-panel">
+          <DataTable tableKey="acc-creditors" columns={cols} rows={rows} rowKey={(i) => i.id} toolsPortal={toolsSlot} />
+        </div>
       )}
       {mailing && (
         <SupplierMailModal

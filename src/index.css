@@ -15717,3 +15717,73 @@ td.vault-part-paid input {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+/* ---------- Dashboard: one line per value, no wrapping ---------- */
+.ad-kpis {
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+}
+@media (min-width: 1500px) {
+  .ad-kpis {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+}
+.ad-kpi span,
+.ad-kpi b,
+.ad-kpi b > div {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ad-kpi b {
+  font-size: 1.05rem;
+}
+.ad-age ul {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.ad-age li span,
+.ad-age li b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ad-age li {
+  grid-template-columns: 10px minmax(0, 1fr);
+  column-gap: 4px;
+  align-items: center;
+}
+.ad-age li b {
+  grid-column: 1 / -1;
+  font-variant-numeric: tabular-nums;
+}
+.ad-grid table td {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 240px;
+}
+
+/* ---------- Invoices grid: Printed tick, Overdue, attachments ---------- */
+.inv-printed {
+  color: var(--green-dark);
+  font-weight: 800;
+  font-size: 1.05rem;
+}
+.inv-status.pay-overdue {
+  background: var(--orange-tint);
+  color: var(--orange-ink);
+}
+.att-upload {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.att-upload input {
+  flex: 1;
+  min-width: 200px;
+}
+.att-upload .btn.disabled {
+  opacity: 0.6;
+  pointer-events: none;
+}
