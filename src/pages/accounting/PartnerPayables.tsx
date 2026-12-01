@@ -1,0 +1,165 @@
+// Shipment › Invoicing: the creditors side of the job. Each partner on the
+// job (agent, transporter, clearing agent, destination agent) with what
+// ExPac expects to pay them (their buy lines on the quote), the invoices
+// they submitted on the partner portal (0251) and what is still outstanding.
+import { Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "../../lib/supabase";
+import { lineBuyTotal, lineTotal } from "../../lib/calc";
+import { codeSource, PARTNER_LABEL } from "../../lib/tariff";
+import { INVOICE_STATUS_LABEL, type PartnerInvoiceStatus } from "../../lib/partnerInvoices";
+import { money } from "../../lib/arDocuments";
+import type { Job, PartnerKind, Quote } from "../../lib/types";
+
+interface JobPartnerInvoice {
+  id: string;
+  partner_kind: PartnerKind;
+  partner_id: string;
+  invoice_no: string;
+  invoice_date: string;
+  currency: string;
+  total: number;
+  status: PartnerInvoiceStatus;
+  paid_amount: number | null;
+}
+
+const KIND_TABLE: Record<PartnerKind, string> = {
+  agent: "agents",
+  transporter: "transporters",
+  clearing_agent: "clearing_agents",
+  destination_agent: "destination_agents",
+};
+const KIND_PATH: Record<PartnerKind, string> = {
+  agent: "/agents",
+  transporter: "/transporters",
+  clearing_agent: "/clearing-agents",
+  destination_agent: "/destination-agents",
+};
+
+const fmtCurs = (m: Record<string, number>) =>
+  Object.entries(m)
+    .filter(([, v]) => Math.abs(v) > 0.004)
+    .map(([c, v]) => money(c, v))
+    .join(" + ") || "-";
+
+export default function PartnerPayables({ job, quote }: { job: Job; quote: Quote | null }) {
+  const partners = (
+    [
+      ["agent", quote?.agent_id],
+      ["transporter", quote?.transporter_id],
+      ["clearing_agent", quote?.clearing_agent_id],
+      ["destination_agent", quote?.destination_agent_id],
+    ] as [PartnerKind, string | null | undefined][]
+  ).filter(([, id]) => !!id) as [PartnerKind, string][];
+
+  const namesQ = useQuery({
+    queryKey: ["job_partner_names", partners.map((p) => p.join(":")).join(",")],
+    enabled: partners.length > 0,
+    queryFn: async () => {
+      const out: Record<string, string> = {};
+      await Promise.all(
+        partners.map(async ([k, id]) => {
+          const { data } = await supabase.from(KIND_TABLE[k]).select("company").eq("id", id).maybeSingle();
+          out[`${k}:${id}`] = (data as { company?: string } | null)?.company ?? PARTNER_LABEL[k];
+        }),
+      );
+      return out;
+    },
+  });
+
+  const invQ = useQuery({
+    queryKey: ["job_partner_invoices", job.id],
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("partner_invoices")
+        .select("id, partner_kind, partner_id, invoice_no, invoice_date, currency, total, status, paid_amount")
+        .eq("job_id", job.id)
+        .order("invoice_date");
+      if (error) throw new Error(error.message);
+      return (data ?? []) as JobPartnerInvoice[];
+    },
+  });
+
+  // Expected per partner: the buy lines that partner prices, in their currency.
+  const expected = (kind: PartnerKind) => {
+    const m: Record<string, number> = {};
+    for (const l of quote?.quote_lines ?? []) {
+      if (codeSource(l.code, l.category) !== kind || lineTotal(l) === 0) continue;
+      const v = lineBuyTotal(l);
+      if (!v) continue;
+      m[l.cur] = (m[l.cur] ?? 0) + v;
+    }
+    return m;
+  };
+
+  const invoices = invQ.data ?? [];
+  // Partners who invoiced but aren't on the quote (e.g. clearing agent from the customs file).
+  const extra = invoices
+    .filter((i) => !partners.some(([k, id]) => k === i.partner_kind && id === i.partner_id))
+    .map((i) => [i.partner_kind, i.partner_id] as [PartnerKind, string])
+    .filter((p, idx, all) => all.findIndex((x) => x[0] === p[0] && x[1] === p[1]) === idx);
+  const rows = [...partners, ...extra];
+
+  return (
+    <div className="inv-payables">
+      <h4>Partner invoices (creditors)</h4>
+      {rows.length === 0 ? (
+        <p className="hint">No partners on this shipment's quote.</p>
+      ) : (
+        <table className="charge-table inv-list">
+          <thead>
+            <tr>
+              <th>Partner</th>
+              <th>Expected (buy)</th>
+              <th>Invoices</th>
+              <th>Invoiced</th>
+              <th>Paid</th>
+              <th>Outstanding</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(([k, id]) => {
+              const mine = invoices.filter((i) => i.partner_kind === k && i.partner_id === id);
+              const inv: Record<string, number> = {};
+              const paid: Record<string, number> = {};
+              const open: Record<string, number> = {};
+              for (const i of mine) {
+                inv[i.currency] = (inv[i.currency] ?? 0) + Number(i.total);
+                const p = i.status === "paid" ? Number(i.paid_amount ?? i.total) : 0;
+                paid[i.currency] = (paid[i.currency] ?? 0) + p;
+                open[i.currency] = (open[i.currency] ?? 0) + (Number(i.total) - p);
+              }
+              const name = namesQ.data?.[`${k}:${id}`] ?? PARTNER_LABEL[k];
+              const owed = Object.values(open).some((v) => v > 0.004);
+              return (
+                <tr key={`${k}:${id}`}>
+                  <td>
+                    <Link to={`${KIND_PATH[k]}/${id}?tab=invoices`}>{name}</Link>
+                    <div className="hint">{PARTNER_LABEL[k]}</div>
+                  </td>
+                  <td>{fmtCurs(expected(k))}</td>
+                  <td>
+                    {mine.length === 0 ? (
+                      <span className="inv-status is-draft">Awaiting invoice</span>
+                    ) : (
+                      mine.map((i) => (
+                        <div key={i.id}>
+                          {i.invoice_no} <span className={`pi-status is-${i.status}`}>{INVOICE_STATUS_LABEL[i.status]}</span>
+                        </div>
+                      ))
+                    )}
+                  </td>
+                  <td>{fmtCurs(inv)}</td>
+                  <td>{fmtCurs(paid)}</td>
+                  <td>{owed ? <b>{fmtCurs(open)}</b> : mine.length ? "Settled" : "-"}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      {invQ.error && <p className="hint">Partner invoices need migration 0251.</p>}
+    </div>
+  );
+}

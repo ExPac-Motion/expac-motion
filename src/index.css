@@ -15171,3 +15171,49 @@ button.pt-kpi {
   transform: rotate(-20deg);
   pointer-events: none;
 }
+
+/* ---------- Accounting: deposits, credit notes, creditors (0260) ---------- */
+.inv-tab-head .btn.outline {
+  margin-left: 0;
+}
+.inv-tab-head h3 {
+  margin-right: auto !important;
+}
+.inv-deposits {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--green-tint);
+}
+.inv-dep-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.inv-dep-row span {
+  flex: 1;
+}
+.inv-dep-row input {
+  max-width: 140px;
+}
+.inv-pcts {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+}
+.inv-payables {
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.inv-payables h4,
+.panel > h4 {
+  margin: 14px 0 8px;
+}
+.inv-tab-head .btn {
+  margin-left: 0;
+}

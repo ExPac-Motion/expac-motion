@@ -46,6 +46,7 @@ import SuppliersPage from "./pages/SuppliersPage";
 import AgentsPage from "./pages/AgentsPage";
 import InvoicesPage, { InvoiceDetailPage } from "./pages/accounting/InvoicesPage";
 import InvoicePrintPage from "./pages/accounting/InvoicePrintPage";
+import DueInvoicingPage from "./pages/accounting/DueInvoicingPage";
 import TransportersPage from "./pages/TransportersPage";
 import RateStructureDemoPage from "./pages/partners/RateStructureDemoPage";
 import TierSheetsPage from "./pages/rates/TierSheetsPage";
@@ -436,6 +437,7 @@ function AppRoutes() {
             <Route path="suppliers" element={<NeedsPerm perm="suppliers"><SuppliersPage /></NeedsPerm>} />
             <Route path="suppliers/:id" element={<NeedsPerm perm="suppliers"><SuppliersPage /></NeedsPerm>} />
             <Route path="agents" element={<NeedsPerm perm="suppliers"><AgentsPage /></NeedsPerm>} />
+            <Route path="accounting" element={<NeedsPerm perm="accounting"><DueInvoicingPage /></NeedsPerm>} />
             <Route path="accounting/invoices" element={<NeedsPerm perm="accounting"><InvoicesPage /></NeedsPerm>} />
             <Route path="accounting/invoices/:id" element={<NeedsPerm perm="accounting"><InvoiceDetailPage /></NeedsPerm>} />
             <Route path="agents/:id" element={<NeedsPerm perm="suppliers"><AgentsPage /></NeedsPerm>} />

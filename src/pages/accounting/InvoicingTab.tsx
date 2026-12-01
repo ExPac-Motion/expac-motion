@@ -1,9 +1,12 @@
-// Shipment › Invoicing (0259): quoted vs invoiced for the job, its
-// documents, and Create tax invoice. Accounting logins only.
+// Shipment › Invoicing (0259 / 0260): quoted vs invoiced for the job, its
+// documents (deposit requests, tax invoices, credit notes), deposits held,
+// and the partner invoices still due on the creditors side. Accounting
+// logins only.
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { EmptyState, ErrorNote, Loading } from "../../components/common";
+import { useToast } from "../../components/Toast";
 import { formatDate } from "../../lib/format";
 import { lineTotalIncl } from "../../lib/calc";
 import { supabase } from "../../lib/supabase";
@@ -11,12 +14,17 @@ import { useCan } from "../../lib/hooks";
 import {
   AR_STATUS_LABEL,
   AR_TYPE_LABEL,
+  DEPOSIT_STATUS_LABEL,
   money,
-  useArDocument,
   useArDocuments,
+  useDeleteDeposit,
+  useJobDeposits,
   type ArDocument,
 } from "../../lib/arDocuments";
 import InvoiceEditor from "./InvoiceEditor";
+import EditDraft from "./EditDraft";
+import { DepositRequestModal, RecordDepositModal } from "./DepositModals";
+import PartnerPayables from "./PartnerPayables";
 import type { Job, Quote } from "../../lib/types";
 
 export interface InvoiceCustomer {
@@ -43,17 +51,14 @@ export function useInvoiceCustomer(id: string | null | undefined) {
   });
 }
 
-function EditDraft({ doc, job, quote, customer, onClose }: { doc: ArDocument; job: Job; quote: Quote | null; customer: InvoiceCustomer | null; onClose: () => void }) {
-  const q = useArDocument(doc.id);
-  if (!q.data) return null;
-  return <InvoiceEditor job={job} quote={quote} customer={customer} existing={{ doc: q.data.doc, lines: q.data.lines }} onClose={onClose} />;
-}
-
 export default function InvoicingTab({ job, quote }: { job: Job; quote: Quote | null }) {
   const can = useCan();
   const docsQ = useArDocuments({ jobId: job.id });
+  const depsQ = useJobDeposits(job.id);
+  const delDep = useDeleteDeposit();
   const customerQ = useInvoiceCustomer(job.client_id);
-  const [creating, setCreating] = useState(false);
+  const { error } = useToast();
+  const [modal, setModal] = useState<"invoice" | "deposit_request" | "record_deposit" | null>(null);
   const [editing, setEditing] = useState<ArDocument | null>(null);
 
   if (!can("accounting"))
@@ -72,22 +77,30 @@ export default function InvoicingTab({ job, quote }: { job: Job; quote: Quote | 
     );
 
   const docs = docsQ.data ?? [];
+  const deposits = depsQ.data ?? [];
   const quoted = (quote?.quote_lines ?? []).reduce((s, l) => s + lineTotalIncl(l), 0);
   const invoiced = docs
     .filter((d) => d.status !== "DRAFT" && d.doc_type !== "DEPOSIT_REQUEST")
     .reduce((s, d) => s + (d.doc_type === "CREDIT_NOTE" ? -1 : 1) * Number(d.total_zar), 0);
   const customer = customerQ.data ?? null;
+  const noCustomer = !job.client_id;
 
   return (
     <div className="panel">
       <div className="inv-tab-head">
         <h3 style={{ margin: 0 }}>Invoicing</h3>
+        <button type="button" className="btn outline" disabled={noCustomer} onClick={() => setModal("deposit_request")}>
+          Deposit request
+        </button>
+        <button type="button" className="btn outline" disabled={noCustomer} onClick={() => setModal("record_deposit")}>
+          Record deposit received
+        </button>
         <button
           type="button"
           className="btn"
-          disabled={!job.client_id}
-          title={job.client_id ? undefined : "This shipment has no customer"}
-          onClick={() => setCreating(true)}
+          disabled={noCustomer}
+          title={noCustomer ? "This shipment has no customer" : undefined}
+          onClick={() => setModal("invoice")}
         >
           + Create tax invoice
         </button>
@@ -98,7 +111,7 @@ export default function InvoicingTab({ job, quote }: { job: Job; quote: Quote | 
           <b>{money("ZAR", quoted)}</b>
         </div>
         <div>
-          <span>Invoiced (final, ZAR)</span>
+          <span>Invoiced (final, less credit notes, ZAR)</span>
           <b>{money("ZAR", invoiced)}</b>
         </div>
         <div className={quoted - invoiced > 1 ? "warn" : undefined}>
@@ -107,6 +120,7 @@ export default function InvoicingTab({ job, quote }: { job: Job; quote: Quote | 
         </div>
       </div>
 
+      <h4>Customer documents (debtors)</h4>
       {docs.length === 0 ? (
         <EmptyState>No invoices for this shipment yet.</EmptyState>
       ) : (
@@ -118,6 +132,7 @@ export default function InvoicingTab({ job, quote }: { job: Job; quote: Quote | 
               <th>Date</th>
               <th>Due</th>
               <th>Total</th>
+              <th>Balance</th>
               <th>Status</th>
               <th />
             </tr>
@@ -132,6 +147,7 @@ export default function InvoicingTab({ job, quote }: { job: Job; quote: Quote | 
                 <td>{formatDate(d.issue_date)}</td>
                 <td>{d.due_date ? formatDate(d.due_date) : "-"}</td>
                 <td>{money(d.currency, Number(d.total))}</td>
+                <td>{d.doc_type === "TAX_INVOICE" ? money(d.currency, Number(d.balance_due)) : "-"}</td>
                 <td>
                   <span className={`inv-status is-${d.status.toLowerCase()}`}>{AR_STATUS_LABEL[d.status]}</span>
                 </td>
@@ -148,7 +164,63 @@ export default function InvoicingTab({ job, quote }: { job: Job; quote: Quote | 
         </table>
       )}
 
-      {creating && <InvoiceEditor job={job} quote={quote} customer={customer} onClose={() => setCreating(false)} />}
+      {deposits.length > 0 && (
+        <>
+          <h4>Deposits received</h4>
+          <table className="charge-table inv-list">
+            <thead>
+              <tr>
+                <th>Received</th>
+                <th>Amount</th>
+                <th>Used</th>
+                <th>Bank reference</th>
+                <th>Status</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {deposits.map((d) => (
+                <tr key={d.id}>
+                  <td>{formatDate(d.received_date)}</td>
+                  <td>{money(d.currency, Number(d.amount))}</td>
+                  <td>{money(d.currency, Number(d.applied_amount))}</td>
+                  <td>{d.bank_reference || "-"}</td>
+                  <td>{DEPOSIT_STATUS_LABEL[d.status]}</td>
+                  <td style={{ textAlign: "right" }}>
+                    {Number(d.applied_amount) === 0 && (
+                      <button
+                        type="button"
+                        className="row-icon-btn"
+                        title="Delete this deposit (recorded in error)"
+                        onClick={async () => {
+                          if (!window.confirm("Delete this deposit record?")) return;
+                          try {
+                            await delDep.mutateAsync(d.id);
+                          } catch (e) {
+                            error(e instanceof Error ? e.message : "Could not delete");
+                          }
+                        }}
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+
+      <PartnerPayables job={job} quote={quote} />
+
+      {modal === "invoice" && <InvoiceEditor job={job} quote={quote} customer={customer} onClose={() => setModal(null)} />}
+      {modal === "deposit_request" && job.client_id && (
+        <DepositRequestModal job={job} customerId={job.client_id} quotedZar={quoted} onClose={() => setModal(null)} />
+      )}
+      {modal === "record_deposit" && job.client_id && (
+        <RecordDepositModal job={job} customerId={job.client_id} requests={docs} onClose={() => setModal(null)} />
+      )}
       {editing && <EditDraft doc={editing} job={job} quote={quote} customer={customer} onClose={() => setEditing(null)} />}
     </div>
   );

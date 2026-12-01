@@ -17,10 +17,12 @@ import {
   useArDocuments,
   useDeleteDraft,
   type ArAudit,
+  type ArDocument,
   type ArStatus,
 } from "../../lib/arDocuments";
 import { finaliseAndStore, makeAndStorePdf } from "./finalise";
-import InvoiceEditor from "./InvoiceEditor";
+import EditDraft from "./EditDraft";
+import CreditNoteEditor from "./CreditNoteEditor";
 import { useInvoiceCustomer } from "./InvoicingTab";
 import type { Job, Quote } from "../../lib/types";
 import { useQuote } from "../../lib/hooks";
@@ -132,6 +134,8 @@ function auditLabel(a: ArAudit): string {
     delete: "Draft deleted",
     finalise: "Finalised",
     pdf_stored: "PDF stored",
+    deposit_applied: "Deposit applied",
+    credited: "Credit note issued against it",
     line_insert: "Line added",
     line_update: "Line changed",
     line_delete: "Line removed",
@@ -147,7 +151,19 @@ export function InvoiceDetailPage() {
   const { toast, error } = useToast();
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [crediting, setCrediting] = useState(false);
   const doc = q.data?.doc;
+  // Credit notes against this invoice, or the invoice a credit note credits.
+  const relatedQ = useQuery({
+    queryKey: ["ar_related", id, doc?.related_doc_id],
+    enabled: !!doc,
+    queryFn: async () => {
+      const filter = doc?.related_doc_id ? `id.eq.${doc.related_doc_id},related_doc_id.eq.${id}` : `related_doc_id.eq.${id}`;
+      const { data, error: e } = await supabase.from("ar_documents").select("*").or(filter).order("created_at");
+      if (e) throw new Error(e.message);
+      return (data ?? []) as ArDocument[];
+    },
+  });
   const customerQ = useInvoiceCustomer(doc?.customer_id);
   const quoteQ = useQuote(doc?.quote_id ?? undefined);
   const jobQ = useQuery({
@@ -204,6 +220,11 @@ export function InvoiceDetailPage() {
             {doc.status !== "DRAFT" && (
               <button className="btn outline" onClick={openPdf}>
                 {doc.pdf_path ? "Download PDF" : "Make the PDF"}
+              </button>
+            )}
+            {doc.doc_type === "TAX_INVOICE" && (doc.status === "FINAL" || doc.status === "PART_CREDITED") && (
+              <button className="btn outline" onClick={() => setCrediting(true)}>
+                Create credit note
               </button>
             )}
             {doc.status === "DRAFT" && (
@@ -351,18 +372,46 @@ export function InvoiceDetailPage() {
               ))}
             </ul>
           )}
-          <p className="hint">Finalised documents can't be changed by anyone. Corrections are credit notes (coming in Phase C).</p>
+          {(relatedQ.data ?? []).length > 0 && (
+            <>
+              <h4>Related documents</h4>
+              <ul>
+                {(relatedQ.data ?? []).map((r) => (
+                  <li key={r.id}>
+                    <Link to={`/accounting/invoices/${r.id}`}>
+                      {AR_TYPE_LABEL[r.doc_type]} {r.doc_number ?? "(draft)"}
+                    </Link>
+                    <span className="hint">
+                      {money(r.currency, Number(r.total))} · {AR_STATUS_LABEL[r.status]}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <p className="hint">Finalised documents can't be changed by anyone. Corrections are credit notes.</p>
         </div>
       </div>
       {editing && jobQ.data && (
-        <InvoiceEditor
+        <EditDraft
+          doc={doc}
           job={jobQ.data}
           quote={(quoteQ.data as Quote | undefined) ?? null}
           customer={customerQ.data ?? null}
-          existing={{ doc, lines }}
           onClose={() => {
             setEditing(false);
             void q.refetch();
+          }}
+        />
+      )}
+      {crediting && (
+        <CreditNoteEditor
+          invoice={doc}
+          invoiceLines={lines}
+          onClose={() => {
+            setCrediting(false);
+            void q.refetch();
+            void relatedQ.refetch();
           }}
         />
       )}

@@ -119,14 +119,6 @@ const NAV: NavModule[] = [
     ],
   },
   {
-    to: "/accounting/invoices",
-    label: "Accounting",
-    children: [
-      { to: "/accounting/invoices", label: "Invoices" },
-      { to: "/settings?tab=accounting", label: "Settings" },
-    ],
-  },
-  {
     to: "/crm",
     label: "Sales CRM",
     children: [
@@ -143,6 +135,15 @@ const NAV: NavModule[] = [
       { to: "/crm?tab=followups", label: "Workflows" },
       { to: "/crm?tab=forms", label: "Forms" },
       { to: "/crm?tab=media", label: "Media" },
+    ],
+  },
+  {
+    to: "/accounting",
+    label: "Accounting",
+    children: [
+      { to: "/accounting", label: "Due for invoicing" },
+      { to: "/accounting/invoices", label: "Invoices" },
+      { to: "/settings?tab=accounting", label: "Settings" },
     ],
   },
 ];
@@ -229,7 +230,7 @@ export default function Layout() {
     "/clients": "customers",
     "/agents": "suppliers",
     "/rates": "rates",
-    "/accounting/invoices": "accounting",
+    "/accounting": "accounting",
   };
   nav = nav.filter((m) => !AREA[m.to] || can(AREA[m.to]));
   // Sales CRM: Dashboard / Trends need "crm", Inbox "inbox", every other tab "leads".
