@@ -108,7 +108,7 @@ export interface ClientFile {
 
 export const SALUTATIONS = ["Mr", "Mrs", "Ms", "Miss", "Dr", "Prof", "Adv"];
 export const CUSTOMER_SEGMENTS = ["Importer", "Exporter", "Importer & Exporter", "Retail / E-commerce", "Manufacturer", "Freight forwarder", "Government / NGO", "Private individual"];
-export const NETWORK_GROUPS = ["Direct", "Agent network", "WCA", "Referral", "Partner"];
+export const NETWORK_GROUPS = ["Direct", "Agent network", "WCA", "Referral", "Supplier Network"];
 export const CUSTOMER_ROLES = ["Owner / Director", "Buyer / Procurement", "Logistics", "Finance / Accounts", "Operations", "Other"];
 export const DOCUMENT_KINDS = ["Company registration", "VAT certificate", "Customs client code (SARS)", "Credit application", "Trading terms signed", "ID / Passport", "Bank confirmation", "Other"];
 export const PERMIT_KINDS = ["Import permit (ITAC)", "Export permit", "SABS / NRCS certificate", "Phytosanitary", "Veterinary", "Dangerous goods", "Letter of authority", "Other"];
