@@ -23,6 +23,8 @@ import {
 import { finaliseAndStore, makeAndStorePdf } from "./finalise";
 import EditDraft from "./EditDraft";
 import CreditNoteEditor from "./CreditNoteEditor";
+import EmailDocument from "./EmailDocument";
+import { PAYMENT_STATUS_LABEL, useOpenItems, type OpenItem } from "../../lib/arLedger";
 import { useInvoiceCustomer } from "./InvoicingTab";
 import type { Job, Quote } from "../../lib/types";
 import { useQuote } from "../../lib/hooks";
@@ -31,6 +33,8 @@ const STATUSES: (ArStatus | "all")[] = ["all", "DRAFT", "FINAL", "PART_CREDITED"
 
 export default function InvoicesPage() {
   const q = useArDocuments();
+  const openQ = useOpenItems();
+  const openById = useMemo(() => new Map((openQ.data ?? []).map((o) => [o.id, o])), [openQ.data]);
   const [status, setStatus] = useState<ArStatus | "all">("all");
   const [cur, setCur] = useState("all");
   const [search, setSearch] = useState("");
@@ -91,7 +95,7 @@ export default function InvoicesPage() {
                     <th>Date</th>
                     <th>Due</th>
                     <th>Total</th>
-                    <th>Balance</th>
+                    <th>Outstanding</th>
                     <th>Status</th>
                     <th>Sage</th>
                   </tr>
@@ -110,7 +114,16 @@ export default function InvoicesPage() {
                       <td>{formatDate(d.issue_date)}</td>
                       <td>{d.due_date ? formatDate(d.due_date) : "-"}</td>
                       <td>{money(d.currency, Number(d.total))}</td>
-                      <td>{money(d.currency, Number(d.balance_due))}</td>
+                      <td>
+                        {openById.get(d.id) ? (
+                          <>
+                            {money(d.currency, Number(openById.get(d.id)?.outstanding))}{" "}
+                            <span className="hint">{PAYMENT_STATUS_LABEL[openById.get(d.id)!.payment_status]}</span>
+                          </>
+                        ) : (
+                          "-"
+                        )}
+                      </td>
                       <td>
                         <span className={`inv-status is-${d.status.toLowerCase()}`}>{AR_STATUS_LABEL[d.status]}</span>
                       </td>
@@ -134,6 +147,7 @@ function auditLabel(a: ArAudit): string {
     delete: "Draft deleted",
     finalise: "Finalised",
     pdf_stored: "PDF stored",
+    payment: "Payment allocated",
     deposit_applied: "Deposit applied",
     credited: "Credit note issued against it",
     line_insert: "Line added",
@@ -152,7 +166,18 @@ export function InvoiceDetailPage() {
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const [crediting, setCrediting] = useState(false);
+  const [emailing, setEmailing] = useState(false);
   const doc = q.data?.doc;
+  // What the invoice still owes, and the payments allocated to it (0261).
+  const openQ = useQuery({
+    queryKey: ["ar_open_item", id],
+    enabled: doc?.doc_type === "TAX_INVOICE" && doc?.status !== "DRAFT",
+    retry: false,
+    queryFn: async () => {
+      const { data } = await supabase.from("ar_open_items").select("*").eq("id", id).maybeSingle();
+      return data as OpenItem | null;
+    },
+  });
   // Credit notes against this invoice, or the invoice a credit note credits.
   const relatedQ = useQuery({
     queryKey: ["ar_related", id, doc?.related_doc_id],
@@ -222,6 +247,11 @@ export function InvoiceDetailPage() {
                 {doc.pdf_path ? "Download PDF" : "Make the PDF"}
               </button>
             )}
+            {doc.status !== "DRAFT" && (
+              <button className="btn outline" onClick={() => setEmailing(true)}>
+                Email
+              </button>
+            )}
             {doc.doc_type === "TAX_INVOICE" && (doc.status === "FINAL" || doc.status === "PART_CREDITED") && (
               <button className="btn outline" onClick={() => setCrediting(true)}>
                 Create credit note
@@ -289,7 +319,19 @@ export function InvoiceDetailPage() {
             <div>
               <div className="k">Status</div>
               <span className={`inv-status is-${doc.status.toLowerCase()}`}>{AR_STATUS_LABEL[doc.status]}</span>
+              {openQ.data && (
+                <span className={`inv-status pay-${openQ.data.payment_status.toLowerCase()}`} style={{ marginLeft: 6 }}>
+                  {PAYMENT_STATUS_LABEL[openQ.data.payment_status]}
+                </span>
+              )}
             </div>
+            {openQ.data && (
+              <div>
+                <div className="k">Paid / outstanding</div>
+                {money(doc.currency, Number(openQ.data.paid) + Number(openQ.data.deposit_applied))} /{" "}
+                <b>{money(doc.currency, Number(openQ.data.outstanding))}</b>
+              </div>
+            )}
             <div>
               <div className="k">Currency / rate</div>
               {doc.currency} {doc.currency !== "ZAR" ? `@ ${Number(doc.exchange_rate).toFixed(4)}` : ""}
@@ -402,6 +444,15 @@ export function InvoiceDetailPage() {
             setEditing(false);
             void q.refetch();
           }}
+        />
+      )}
+      {emailing && (
+        <EmailDocument
+          doc={doc}
+          customer={customerQ.data ?? null}
+          jobRef={doc.job?.reference ?? null}
+          onClose={() => setEmailing(false)}
+          onSent={() => void q.refetch()}
         />
       )}
       {crediting && (

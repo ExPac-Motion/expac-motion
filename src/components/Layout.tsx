@@ -143,6 +143,9 @@ const NAV: NavModule[] = [
     children: [
       { to: "/accounting", label: "Due for invoicing" },
       { to: "/accounting/invoices", label: "Invoices" },
+      { to: "/accounting/payments", label: "Payments" },
+      { to: "/accounting/statements", label: "Statements" },
+      { to: "/accounting/creditors", label: "Creditors" },
       { to: "/settings?tab=accounting", label: "Settings" },
     ],
   },

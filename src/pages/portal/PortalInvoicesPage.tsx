@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import DataTable, { type DataColumn } from "../../components/DataTable";
 import { EmptyState, ErrorNote, Loading, PageHeader, PageTools } from "../../components/common";
 import { AccountSummary, InvoiceTable, StatementButton } from "../../components/SageAccount";
+import PortalMotionAccount from "./PortalMotionAccount";
 import { useToast } from "../../components/Toast";
 import { useMyDocumentsAll, useMyJobs } from "../../lib/hooks";
 import { getMyDocumentUrl } from "../../lib/db";
@@ -110,6 +111,8 @@ export default function PortalInvoicesPage() {
         primary={account ? <StatementButton /> : undefined}
         onToolsSlot={setToolsSlot}
       />
+
+      <PortalMotionAccount />
 
       {invQ.isLoading || accountQ.isLoading ? (
         <div className="panel">

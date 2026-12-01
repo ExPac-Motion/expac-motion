@@ -15217,3 +15217,87 @@ button.pt-kpi {
 .inv-tab-head .btn {
   margin-left: 0;
 }
+
+/* ---------- Accounting: statements, payments, creditors (0261) ---------- */
+.st-summary {
+  display: grid;
+  grid-template-columns: minmax(200px, 260px) 1fr;
+  gap: 18px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.st-balance {
+  display: grid;
+  gap: 2px;
+}
+.st-balance span:first-child {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.st-balance b {
+  font-size: 1.6rem;
+}
+.st-ageing {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 12px;
+  font-size: 0.85rem;
+}
+.st-ageing li {
+  display: grid;
+  gap: 2px;
+  border-left: 3px solid var(--green);
+  padding-left: 8px;
+}
+.st-ageing li span {
+  color: var(--muted);
+}
+.st-ageing li.late {
+  border-left-color: var(--orange);
+}
+.st-late {
+  color: var(--orange-ink);
+  font-weight: 600;
+}
+.st-view h4 {
+  margin: 16px 0 6px;
+}
+.inv-status.pay-paid {
+  background: var(--green-tint);
+  color: #3f6b12;
+}
+.inv-status.pay-part_paid {
+  background: var(--blue-tint);
+  color: var(--blue-ink);
+}
+.inv-status.pay-unpaid {
+  background: var(--amber-tint);
+  color: var(--amber-ink);
+}
+.cr-group {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+}
+.cr-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+@media (max-width: 720px) {
+  .st-summary {
+    grid-template-columns: 1fr;
+  }
+  .st-ageing {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

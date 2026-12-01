@@ -1,0 +1,122 @@
+// Email a finalised document (0261) from Motion to the customer's billing
+// email, with the stored PDF attached and the template from Settings ›
+// Accounting. Logged on the shipment like other Motion mail (jobId).
+import { useState } from "react";
+import Modal from "../../components/Modal";
+import { useToast } from "../../components/Toast";
+import { formatDate } from "../../lib/format";
+import { sendMail, SUPPORT_BCC } from "../../lib/mail";
+import { useAccountingSettings } from "../../lib/accounting";
+import { AR_TYPE_LABEL, documentPdfUrl, money, type ArDocument } from "../../lib/arDocuments";
+import { makeAndStorePdf } from "./finalise";
+import type { InvoiceCustomer } from "./InvoicingTab";
+
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] as string);
+
+async function pdfBase64(path: string): Promise<string> {
+  const res = await fetch(await documentPdfUrl(path));
+  if (!res.ok) throw new Error("Could not read the stored PDF");
+  const buf = new Uint8Array(await res.arrayBuffer());
+  let bin = "";
+  for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+export default function EmailDocument({
+  doc,
+  customer,
+  jobRef,
+  onClose,
+  onSent,
+}: {
+  doc: ArDocument;
+  customer: InvoiceCustomer | null;
+  jobRef: string | null;
+  onClose: () => void;
+  onSent?: () => void;
+}) {
+  const settings = useAccountingSettings().data;
+  const { toast, error } = useToast();
+  const merge = (t: string) =>
+    t
+      .replace(/\{\{doc_type\}\}/g, AR_TYPE_LABEL[doc.doc_type])
+      .replace(/\{\{doc_number\}\}/g, doc.doc_number ?? "")
+      .replace(/\{\{job\}\}/g, jobRef ?? "")
+      .replace(/\{\{customer\}\}/g, customer?.company ?? "")
+      .replace(/\{\{contact\}\}/g, customer?.bill_to_name || customer?.company || "")
+      .replace(/\{\{total\}\}/g, money(doc.currency, Number(doc.balance_due || doc.total)))
+      .replace(/\{\{due_date\}\}/g, doc.due_date ? formatDate(doc.due_date) : "");
+  const [to, setTo] = useState(customer?.billing_email || customer?.email || "");
+  const [subject, setSubject] = useState(merge(settings?.email_subject || "{{doc_type}} {{doc_number}} from ExPac Forwarding"));
+  const [body, setBody] = useState(
+    merge(
+      settings?.email_body ||
+        "Dear {{contact}},\n\nPlease find attached {{doc_type}} {{doc_number}} for shipment {{job}}, amount {{total}}, due {{due_date}}.\n\nKind regards,\nExPac Forwarding",
+    ),
+  );
+  const [busy, setBusy] = useState(false);
+
+  async function send() {
+    const list = to
+      .split(/[,;\s]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (!list.length) return error("Add the customer's email address");
+    setBusy(true);
+    try {
+      const path = doc.pdf_path ?? (await makeAndStorePdf(doc.id));
+      const content = await pdfBase64(path);
+      await sendMail({
+        jobId: doc.job_id ?? undefined,
+        to: list,
+        bcc: SUPPORT_BCC,
+        subject,
+        text: body,
+        html: `<div style="font-family:Aptos,Calibri,Arial,sans-serif;font-size:11pt;white-space:pre-line">${esc(body)}</div>`,
+        attachments: [{ filename: `${doc.doc_number ?? "document"}.pdf`, content }],
+      });
+      toast(`Sent to ${list.join(", ")}`);
+      onSent?.();
+      onClose();
+    } catch (e) {
+      error(e instanceof Error ? e.message : "Could not send");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal
+      wide
+      title={`Email ${doc.doc_number}`}
+      onClose={onClose}
+      footer={
+        <>
+          <span className="hint" style={{ marginRight: "auto" }}>
+            {doc.doc_number}.pdf attached
+          </span>
+          <button type="button" className="btn outline" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="button" className="btn" disabled={busy} onClick={send}>
+            {busy ? "Sending…" : "Send"}
+          </button>
+        </>
+      }
+    >
+      <div className="field">
+        <label>To</label>
+        <input value={to} onChange={(e) => setTo(e.target.value)} placeholder="billing@customer.co.za" />
+        {!customer?.billing_email && <span className="hint">No billing email on the customer; add it under Other Details.</span>}
+      </div>
+      <div className="field">
+        <label>Subject</label>
+        <input value={subject} onChange={(e) => setSubject(e.target.value)} />
+      </div>
+      <div className="field">
+        <label>Message</label>
+        <textarea rows={8} value={body} onChange={(e) => setBody(e.target.value)} />
+      </div>
+    </Modal>
+  );
+}
