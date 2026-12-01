@@ -146,6 +146,7 @@ const NAV: NavModule[] = [
       { to: "/accounting/payments", label: "Payments" },
       { to: "/accounting/statements", label: "Statements" },
       { to: "/accounting/creditors", label: "Creditors" },
+      { to: "/accounting/budget", label: "Budget & Expenses" },
       { to: "/settings?tab=accounting", label: "Settings" },
     ],
   },
