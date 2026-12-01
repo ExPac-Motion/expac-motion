@@ -15917,3 +15917,12 @@ td.vault-part-paid input {
     grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
   }
 }
+
+/* Status pill as plain text (accounting grids), same colours as the Active Shipments select. */
+.job-status-pill {
+  display: inline-block;
+  padding: 3px 12px;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: default;
+}
