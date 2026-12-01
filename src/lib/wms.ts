@@ -39,6 +39,8 @@ export interface WmsWarehouse {
    *  matched against a shipment's origin or destination. */
   match_codes?: string[];
   match_side?: "origin" | "destination";
+  /** Inbound / Outbound (0280): goods not in a warehouse; no charges, never a hub. */
+  in_transit?: boolean;
   created_at: string;
 }
 export type WmsWarehouseInput = Omit<WmsWarehouse, "id" | "created_at">;

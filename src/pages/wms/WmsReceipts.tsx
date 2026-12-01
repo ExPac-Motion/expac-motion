@@ -533,7 +533,7 @@ export function ReceiptEditModal({
   const movesQ = useWmsMoves();
   const save = useWmsMutation((v: { id?: string; values: WmsReceiptInput }) => wmsDb.saveReceipt(v.id, v.values));
 
-  const firstWh = lk.warehouses.find((w) => w.active)?.id ?? lk.warehouses[0]?.id ?? "";
+  const firstWh = lk.warehouses.find((w) => w.active && !w.in_transit)?.id ?? lk.warehouses[0]?.id ?? "";
   const [houseId, setHouseId] = useState<string | null>(defaults?.house_id ?? null);
   const [houseTouched, setHouseTouched] = useState(!!defaults?.house_id);
   const [f, setF] = useState<WmsReceiptInput>(() =>
@@ -645,11 +645,24 @@ export function ReceiptEditModal({
               disabled={locked}
               onChange={(e) => setF((p) => ({ ...p, warehouse_id: e.target.value, location_id: null }))}
             >
-              {lk.warehouses.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.code}, {w.name}
-                </option>
-              ))}
+              {lk.warehouses
+                .filter((w) => !w.in_transit)
+                .map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.code}, {w.name}
+                  </option>
+                ))}
+              {lk.warehouses.some((w) => w.in_transit) && (
+                <optgroup label="Not yet in a warehouse">
+                  {lk.warehouses
+                    .filter((w) => w.in_transit)
+                    .map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.name}
+                      </option>
+                    ))}
+                </optgroup>
+              )}
             </select>
           </div>
           <div className="field">
