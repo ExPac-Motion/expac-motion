@@ -56,7 +56,7 @@ export function HubsSection({ job }: { job: Job }) {
     () => [...(hubsQ.data ?? [])].sort((a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || a.position - b.position),
     [hubsQ.data],
   );
-  const free = (whQ.data ?? []).filter((w) => w.active && !hubs.some((h) => h.warehouse_id === w.id));
+  const free = (whQ.data ?? []).filter((w) => w.active && !w.in_transit && !hubs.some((h) => h.warehouse_id === w.id));
   const busy = add.isPending || setRole.isPending || remove.isPending || receive.isPending || release.isPending;
   if (!can("warehouse")) return null;
 

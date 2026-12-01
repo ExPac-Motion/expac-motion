@@ -53,6 +53,15 @@ export function useWmsLookups() {
 
 /** Receipt status; while goods are still held, says which warehouse. */
 export function ReceiptStatusBadge({ status, warehouse }: { status: ReceiptStatus; warehouse?: string | null }) {
+  // Inbound / Outbound (0280): not in a warehouse, so say just that.
+  const transit = (warehouse ?? "").trim().toLowerCase();
+  if (status !== "released" && (transit === "inbound" || transit === "outbound")) {
+    return (
+      <span className={`badge ${transit === "inbound" ? "sent" : "completed"}`} style={{ whiteSpace: "nowrap" }}>
+        {transit === "inbound" ? "Inbound" : "Outbound"}
+      </span>
+    );
+  }
   const cls = status === "released" ? "completed" : status === "part_released" ? "sent" : "open";
   const where = status !== "released" && warehouse && warehouse !== "—" ? `, ${warehouse}` : "";
   return (
