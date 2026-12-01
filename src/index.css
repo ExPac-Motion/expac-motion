@@ -16189,3 +16189,10 @@ button.sa-link:hover .v b {
 .ad-kpi.warn b span {
   color: var(--orange-ink);
 }
+/* Tile values: readable but calm (smaller, regular weight). */
+.ad-kpi b,
+.ad-kpi b span,
+.ad-kpi b > div {
+  font-size: 1rem;
+  font-weight: 600;
+}
