@@ -13,6 +13,7 @@ import DateInput from "../../components/DateInput";
 import TrackingMap from "../../components/TrackingMap";
 import TimelineProgress from "../../components/TimelineProgress";
 import DataTable, { type DataColumn } from "../../components/DataTable";
+import { extraShipmentColumns } from "./shipmentExtraColumns";
 import { EmptyState, ErrorNote, Loading, PageHeader, PageTools, RowActions, SearchInput } from "../../components/common";
 import { useToast } from "../../components/Toast";
 import { packingRow, packingTotals, volumetricFactor } from "../../lib/calc";
@@ -241,7 +242,7 @@ export default function PartnerShipments({
             tableKey={`partner-jobs-${view}`}
             className="table--compact"
             toolsPortal={toolsSlot}
-            columns={columns}
+            columns={[...columns, ...extraShipmentColumns(columns.map((c) => c.key))]}
             rows={rows}
             rowKey={(r) => r.id}
             onRowClick={(r) => setOpenId(r.id)}

@@ -9,6 +9,7 @@
  */
 import { useMemo, useState } from "react";
 import DataTable, { type DataColumn } from "../../components/DataTable";
+import { extraShipmentColumns } from "./shipmentExtraColumns";
 import FleetMap, { type FleetPoint } from "../../components/FleetMap";
 import Modal from "../../components/Modal";
 import { EmptyState, ErrorNote, Loading, PageHeader, PageTools, SearchInput } from "../../components/common";
@@ -377,7 +378,7 @@ export function PartnerTracking({
             tableKey="partner-tracking"
             className="table--compact"
             toolsPortal={toolsSlot}
-            columns={columns}
+            columns={[...columns, ...extraShipmentColumns(columns.map((c) => c.key))]}
             rows={rows}
             rowKey={(r) => r.id}
             onRowClick={(r) => onOpen(r.id)}
