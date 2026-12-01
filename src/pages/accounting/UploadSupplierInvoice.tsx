@@ -1,0 +1,316 @@
+// Upload a supplier's invoice (PDF / photo): Motion AI reads it, Motion
+// matches it to one of that supplier's shipments (shipment no., MAWB / MBL,
+// HAWB / HBL, container, PO), compares it with what ExPac expected to pay,
+// and saving puts it on the shipment as the supplier's invoice.
+import { useEffect, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import Modal from "../../components/Modal";
+import DateInput from "../../components/DateInput";
+import { Loading } from "../../components/common";
+import { useToast } from "../../components/Toast";
+import { formatDate } from "../../lib/format";
+import { useAgents, useClearingAgents, useDestinationAgents, useTransporters } from "../../lib/hooks";
+import { PARTNER_LABEL } from "../../lib/tariff";
+import { money } from "../../lib/arDocuments";
+import {
+  SUPPLIER_INVOICE_ACCEPT,
+  expectedBuy,
+  matchJobs,
+  readSupplierInvoice,
+  saveSupplierInvoice,
+  supplierJobs,
+  type SupplierInvoiceRead,
+} from "../../lib/supplierInvoiceUpload";
+import type { PartnerKind } from "../../lib/types";
+
+const today = () => new Date().toISOString().slice(0, 10);
+const words = (s: string) =>
+  new Set(
+    s
+      .toLowerCase()
+      .replace(/\b(co|ltd|limited|pty|cc|inc|logistics|shipping|freight|international|group|the)\b/g, " ")
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length > 2),
+  );
+
+export default function UploadSupplierInvoice({
+  kind: fixedKind,
+  partnerId: fixedId,
+  jobId: fixedJob,
+  onClose,
+}: {
+  kind?: PartnerKind;
+  partnerId?: string;
+  jobId?: string;
+  onClose: () => void;
+}) {
+  const qc = useQueryClient();
+  const { toast, error } = useToast();
+  const agents = useAgents().data ?? [];
+  const transporters = useTransporters().data ?? [];
+  const clearing = useClearingAgents().data ?? [];
+  const dest = useDestinationAgents().data ?? [];
+  const suppliers = useMemo(
+    () => [
+      ...agents.map((a) => ({ kind: "agent" as PartnerKind, id: a.id, company: a.company })),
+      ...transporters.map((a) => ({ kind: "transporter" as PartnerKind, id: a.id, company: a.company })),
+      ...clearing.map((a) => ({ kind: "clearing_agent" as PartnerKind, id: a.id, company: a.company })),
+      ...dest.map((a) => ({ kind: "destination_agent" as PartnerKind, id: a.id, company: a.company })),
+    ],
+    [agents, transporters, clearing, dest],
+  );
+
+  const [file, setFile] = useState<File | null>(null);
+  const [reading, setReading] = useState(false);
+  const [read, setRead] = useState<SupplierInvoiceRead | null>(null);
+  const [supplier, setSupplier] = useState(fixedKind && fixedId ? `${fixedKind}:${fixedId}` : "");
+  const [jobId, setJobId] = useState(fixedJob ?? "");
+  const [f, setF] = useState({ invoice_no: "", invoice_date: today(), due_date: "", currency: "USD", amount_excl: "", vat: "", total: "" });
+  const [status, setStatus] = useState<"approved" | "submitted">("approved");
+  const [saving, setSaving] = useState(false);
+  const [kind, partnerId] = (supplier.split(":") as [PartnerKind, string]) ?? [];
+
+  async function onFile(fl: File | null) {
+    if (!fl) return;
+    setFile(fl);
+    setReading(true);
+    try {
+      const r = await readSupplierInvoice(fl);
+      setRead(r);
+      setF({
+        invoice_no: r.invoice_no || "",
+        invoice_date: r.invoice_date || today(),
+        due_date: r.due_date || "",
+        currency: (r.currency || "USD").toUpperCase(),
+        amount_excl: r.amount_excl != null ? String(r.amount_excl) : "",
+        vat: r.vat != null ? String(r.vat) : "0",
+        total: r.total != null ? String(r.total) : "",
+      });
+      // Suggest the supplier from the name on the invoice.
+      if (!supplier && r.supplier_name) {
+        const want = words(r.supplier_name);
+        let best = { key: "", score: 0 };
+        for (const s of suppliers) {
+          const have = words(s.company);
+          const score = [...want].filter((w) => have.has(w)).length;
+          if (score > best.score) best = { key: `${s.kind}:${s.id}`, score };
+        }
+        if (best.key) setSupplier(best.key);
+      }
+    } catch (e) {
+      error(e instanceof Error ? e.message : "Could not read the invoice");
+    } finally {
+      setReading(false);
+    }
+  }
+
+  const jobsQ = useQuery({
+    queryKey: ["supplier_jobs", supplier],
+    enabled: !!kind && !!partnerId,
+    queryFn: () => supplierJobs(kind, partnerId),
+  });
+  const matches = useMemo(() => matchJobs(read?.references ?? [], jobsQ.data ?? []), [read, jobsQ.data]);
+  useEffect(() => {
+    if (!jobId && matches[0] && matches[0].score >= 60) setJobId(matches[0].job.id);
+  }, [matches, jobId]);
+  const job = (jobsQ.data ?? []).find((j) => j.id === jobId);
+  const expQ = useQuery({
+    queryKey: ["supplier_expected", job?.quote_id, kind],
+    enabled: !!job,
+    queryFn: () => expectedBuy(job?.quote_id ?? null, kind),
+  });
+  const expected = expQ.data?.[f.currency];
+  const diff = expected != null && Number(f.amount_excl) ? Number(f.amount_excl) - expected : null;
+
+  async function save() {
+    if (!file || !kind || !partnerId || !jobId) return;
+    if (!f.invoice_no.trim() || !(Number(f.total) > 0)) return error("Invoice number and total are required");
+    setSaving(true);
+    try {
+      await saveSupplierInvoice({
+        kind,
+        partnerId,
+        jobId,
+        file,
+        invoice_no: f.invoice_no,
+        invoice_date: f.invoice_date || today(),
+        due_date: f.due_date || null,
+        currency: f.currency,
+        amount_excl: Number(f.amount_excl) || Number(f.total) - (Number(f.vat) || 0),
+        vat: Number(f.vat) || 0,
+        total: Number(f.total),
+        status,
+      });
+      for (const k of ["job_partner_invoices", "creditor_invoices", "staff_partner_invoices", "supplier_account", "shipment_documents"])
+        qc.invalidateQueries({ queryKey: [k] });
+      toast(`Invoice ${f.invoice_no} saved on ${job?.reference ?? "the shipment"}`);
+      onClose();
+    } catch (e) {
+      error(e instanceof Error ? e.message : "Could not save");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const set = (k: keyof typeof f, v: string) => setF({ ...f, [k]: v });
+  return (
+    <Modal
+      wide
+      title="Upload supplier invoice"
+      onClose={onClose}
+      footer={
+        read ? (
+          <>
+            <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)} style={{ width: "auto", marginRight: "auto" }}>
+              <option value="approved">Save as Approved</option>
+              <option value="submitted">Save as Submitted (check first)</option>
+            </select>
+            <button type="button" className="btn outline" onClick={onClose}>
+              Cancel
+            </button>
+            <button type="button" className="btn" disabled={saving || !jobId || !supplier} onClick={save}>
+              {saving ? "Saving…" : "Save invoice"}
+            </button>
+          </>
+        ) : undefined
+      }
+    >
+      {!read ? (
+        <div className="si-drop">
+          {reading ? (
+            <Loading label={`Motion AI is reading ${file?.name ?? "the invoice"}…`} />
+          ) : (
+            <>
+              <p>Upload the supplier's invoice (PDF or photo). Motion AI reads it and finds the shipment.</p>
+              <label className="btn">
+                Choose file
+                <input type="file" hidden accept={SUPPLIER_INVOICE_ACCEPT} onChange={(e) => void onFile(e.target.files?.[0] ?? null)} />
+              </label>
+            </>
+          )}
+        </div>
+      ) : (
+        <>
+          <p className="hint" style={{ marginTop: 0 }}>
+            Read from <b>{file?.name}</b>
+            {read.supplier_name ? ` · issued by ${read.supplier_name}` : ""}. Check everything against the invoice before saving.
+          </p>
+          {read.warnings.length > 0 && (
+            <ul className="si-warn">
+              {read.warnings.map((w, i) => (
+                <li key={i}>{w}</li>
+              ))}
+            </ul>
+          )}
+          <div className="pb-grid">
+            <div className="field wide">
+              <label>Supplier</label>
+              <select value={supplier} disabled={!!(fixedKind && fixedId)} onChange={(e) => (setSupplier(e.target.value), setJobId(fixedJob ?? ""))}>
+                <option value="">— pick the supplier —</option>
+                {suppliers.map((s) => (
+                  <option key={`${s.kind}:${s.id}`} value={`${s.kind}:${s.id}`}>
+                    {s.company} · {PARTNER_LABEL[s.kind]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field wide">
+              <label>Shipment</label>
+              {jobsQ.isLoading ? (
+                <span className="hint">Loading the supplier's shipments…</span>
+              ) : (
+                <select value={jobId} onChange={(e) => setJobId(e.target.value)} disabled={!supplier}>
+                  <option value="">— pick the shipment —</option>
+                  {matches.length > 0 && (
+                    <optgroup label="Matched from the invoice">
+                      {matches.map((m) => (
+                        <option key={m.job.id} value={m.job.id}>
+                          {m.job.reference} · {m.job.customer ?? ""} · matched on {m.reason}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  <optgroup label="All this supplier's shipments">
+                    {(jobsQ.data ?? [])
+                      .filter((j) => !matches.some((m) => m.job.id === j.id))
+                      .map((j) => (
+                        <option key={j.id} value={j.id}>
+                          {j.reference} · {j.customer ?? ""} · {j.shipment_status ?? ""}
+                        </option>
+                      ))}
+                  </optgroup>
+                </select>
+              )}
+              {supplier && !jobsQ.isLoading && matches.length === 0 && (
+                <span className="hint">No reference on the invoice matched; pick the shipment.</span>
+              )}
+            </div>
+            <div className="field">
+              <label>Invoice no.</label>
+              <input value={f.invoice_no} onChange={(e) => set("invoice_no", e.target.value)} />
+            </div>
+            <div className="field">
+              <label>Invoice date</label>
+              <DateInput value={f.invoice_date} onChange={(v) => set("invoice_date", v || today())} />
+            </div>
+            <div className="field">
+              <label>Due date</label>
+              <DateInput value={f.due_date || null} onChange={(v) => set("due_date", v || "")} />
+            </div>
+            <div className="field">
+              <label>Currency</label>
+              <select value={f.currency} onChange={(e) => set("currency", e.target.value)}>
+                {["USD", "ZAR", "EUR", "CNY", "GBP"].map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label>Amount excl. VAT</label>
+              <input type="number" step="0.01" value={f.amount_excl} onChange={(e) => set("amount_excl", e.target.value)} />
+            </div>
+            <div className="field">
+              <label>VAT</label>
+              <input type="number" step="0.01" value={f.vat} onChange={(e) => set("vat", e.target.value)} />
+            </div>
+            <div className="field">
+              <label>Total</label>
+              <input type="number" step="0.01" value={f.total} onChange={(e) => set("total", e.target.value)} />
+            </div>
+          </div>
+          {job && (
+            <div className={`si-compare${diff != null && Math.abs(diff) > 0.5 ? " off" : ""}`}>
+              <b>{job.reference}</b> · {job.customer ?? ""} {job.eta ? `· ETA ${formatDate(job.eta)}` : ""}
+              <div>
+                Expected from {kind ? PARTNER_LABEL[kind].toLowerCase() : "supplier"} buy lines:{" "}
+                <b>{expected != null ? money(f.currency, expected) : expQ.isLoading ? "…" : `nothing in ${f.currency}`}</b>
+                {diff != null && Math.abs(diff) > 0.5 && (
+                  <span>
+                    {" "}
+                    · invoice is {diff > 0 ? "more" : "less"} by <b>{money(f.currency, Math.abs(diff))}</b>
+                  </span>
+                )}
+                {diff != null && Math.abs(diff) <= 0.5 && <span> · matches</span>}
+              </div>
+            </div>
+          )}
+          {read.lines.length > 0 && (
+            <details className="si-lines">
+              <summary>{read.lines.length} charge line{read.lines.length === 1 ? "" : "s"} on the invoice</summary>
+              <table className="charge-table inv-list">
+                <tbody>
+                  {read.lines.map((l, i) => (
+                    <tr key={i}>
+                      <td>{l.description}</td>
+                      <td>{l.amount != null ? money(f.currency, l.amount) : ""}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </details>
+          )}
+        </>
+      )}
+    </Modal>
+  );
+}

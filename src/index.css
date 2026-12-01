@@ -15978,3 +15978,47 @@ button.sa-link:hover .v b {
   display: grid;
   gap: 6px;
 }
+
+/* ---------- Upload supplier invoice ---------- */
+.si-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.si-drop {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 30px 16px;
+  border: 2px dashed var(--line);
+  border-radius: 12px;
+  text-align: center;
+}
+.si-warn {
+  margin: 0 0 10px;
+  padding: 8px 12px 8px 26px;
+  border-radius: 10px;
+  background: var(--amber-tint);
+  color: var(--amber-ink);
+}
+.si-compare {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--green-tint);
+  display: grid;
+  gap: 4px;
+}
+.si-compare.off {
+  background: var(--orange-tint);
+  color: var(--orange-ink);
+}
+.si-lines {
+  margin-top: 10px;
+}
+.si-lines summary {
+  cursor: pointer;
+  color: var(--teal-ink);
+}
