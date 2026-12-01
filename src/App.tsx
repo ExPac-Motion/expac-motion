@@ -47,6 +47,7 @@ import AgentsPage from "./pages/AgentsPage";
 import InvoicesPage, { InvoiceDetailPage } from "./pages/accounting/InvoicesPage";
 import InvoicePrintPage from "./pages/accounting/InvoicePrintPage";
 import DueInvoicingPage from "./pages/accounting/DueInvoicingPage";
+import { CreditorsPage, PaymentsPage, StatementPrintPage, StatementsPage } from "./pages/accounting/LedgerPages";
 import TransportersPage from "./pages/TransportersPage";
 import RateStructureDemoPage from "./pages/partners/RateStructureDemoPage";
 import TierSheetsPage from "./pages/rates/TierSheetsPage";
@@ -400,6 +401,7 @@ function AppRoutes() {
           <Route element={<RequireAuth />}>
             <Route path="quotes/:id/print" element={<QuotePrintPage />} />
             <Route path="accounting/documents/:id/print" element={<InvoicePrintPage />} />
+            <Route path="accounting/statements/:id/print" element={<StatementPrintPage />} />
             <Route path="portal/quotes/:id/print" element={<PortalQuotePrintPage />} />
             <Route path="quotes/:id/rfq" element={<RfqPrintPage />} />
             <Route
@@ -440,6 +442,9 @@ function AppRoutes() {
             <Route path="accounting" element={<NeedsPerm perm="accounting"><DueInvoicingPage /></NeedsPerm>} />
             <Route path="accounting/invoices" element={<NeedsPerm perm="accounting"><InvoicesPage /></NeedsPerm>} />
             <Route path="accounting/invoices/:id" element={<NeedsPerm perm="accounting"><InvoiceDetailPage /></NeedsPerm>} />
+            <Route path="accounting/payments" element={<NeedsPerm perm="accounting"><PaymentsPage /></NeedsPerm>} />
+            <Route path="accounting/statements" element={<NeedsPerm perm="accounting"><StatementsPage /></NeedsPerm>} />
+            <Route path="accounting/creditors" element={<NeedsPerm perm="accounting"><CreditorsPage /></NeedsPerm>} />
             <Route path="agents/:id" element={<NeedsPerm perm="suppliers"><AgentsPage /></NeedsPerm>} />
             <Route path="transporters" element={<NeedsPerm perm="suppliers"><TransportersPage /></NeedsPerm>} />
             <Route path="transporters/:id" element={<NeedsPerm perm="suppliers"><TransportersPage /></NeedsPerm>} />
