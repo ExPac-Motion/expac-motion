@@ -9,11 +9,21 @@ import { useJobs } from "../../lib/hooks";
 import { AR_TYPE_LABEL, money, useArDocuments } from "../../lib/arDocuments";
 import { AGE_BUCKETS, ageBucket, daysPastDue, useCreditorInvoices, useOpenItems, useReceipts } from "../../lib/arLedger";
 import { shouldHave, useBankAccounts, useBankMovements } from "../../lib/banking";
+import { useQuery } from "@tanstack/react-query";
+import { zarRate } from "./ZarField";
 
 const IN_TRANSIT = new Set(["Departed", "In Transit", "Clearance Started", "Arrived", "Unloaded", "Customs", "Detained", "Released", "On-Delivery"]);
 const thisMonth = () => new Date().toISOString().slice(0, 7);
 type ByCur = Record<string, number>;
 const add = (m: ByCur, c: string, v: number) => ((m[c] = (m[c] ?? 0) + v), m);
+/** One ZAR (house currency) figure; the billing currencies on hover. */
+const houseTile = (zar: number, m: ByCur) => {
+  const parts = Object.entries(m).filter(([, v]) => Math.abs(v) > 0.004);
+  if (!parts.length) return <span>Nil</span>;
+  return (
+    <span title={parts.map(([c, v]) => money(c, v)).join(" + ")}>{money("ZAR", zar)}</span>
+  );
+};
 const show = (m: ByCur) =>
   Object.entries(m)
     .filter(([, v]) => Math.abs(v) > 0.004)
@@ -47,6 +57,11 @@ export default function AccountingDashboard() {
   const openQ = useOpenItems();
   const docsQ = useArDocuments();
   const recQ = useReceipts();
+  const docRate = useMemo(() => new Map((docsQ.data ?? []).map((x) => [x.id, Number(x.exchange_rate) || 1])), [docsQ.data]);
+  const ratesQ = useQuery({
+    queryKey: ["age_rates_today"],
+    queryFn: async () => ({ USD: await zarRate("USD", new Date().toISOString().slice(0, 10)), EUR: await zarRate("EUR", new Date().toISOString().slice(0, 10)), ZAR: 1 }) as Record<string, number>,
+  });
   const credQ = useCreditorInvoices();
   const jobsQ = useJobs();
   const bankQ = useBankAccounts();
@@ -60,15 +75,20 @@ export default function AccountingDashboard() {
     const debtors: ByCur = {};
     const overdue: ByCur = {};
     const debtAge: Record<string, number[]> = {};
+    const z = { debtors: 0, overdue: 0, invoiced: 0, received: 0, creditors: 0, credOverdue: 0 };
     const perCustomer = new Map<string, { name: string; cur: string; open: number; overdue: number }>();
     const names = new Map((docsQ.data ?? []).map((x) => [x.customer_id, x.customer?.company ?? "Customer"]));
     for (const o of openQ.data ?? []) {
       const v = Number(o.outstanding);
       if (v <= 0) continue;
+      const vz = o.currency === "ZAR" ? v : v * (docRate.get(o.id) ?? 0);
       add(debtors, o.currency, v);
       const late = daysPastDue(o.due_date);
       if (late > 0) add(overdue, o.currency, v);
-      (debtAge[o.currency] ??= [0, 0, 0, 0, 0])[ageBucket(late)] += v;
+      z.debtors += vz;
+      if (late > 0) z.overdue += vz;
+      // Ageing in ZAR, the house currency: foreign invoices at their locked rate.
+      (debtAge.ZAR ??= [0, 0, 0, 0, 0])[ageBucket(late)] += o.currency === "ZAR" ? v : v * (docRate.get(o.id) ?? 0);
       const k = `${o.customer_id}|${o.currency}`;
       const c = perCustomer.get(k) ?? { name: names.get(o.customer_id) ?? "Customer", cur: o.currency, open: 0, overdue: 0 };
       c.open += v;
@@ -79,10 +99,16 @@ export default function AccountingDashboard() {
     for (const x of docsQ.data ?? []) {
       if (x.status === "DRAFT" || !x.issue_date.startsWith(m)) continue;
       if (x.doc_type === "TAX_INVOICE") add(invoiced, x.currency, Number(x.total));
+      if (x.doc_type === "TAX_INVOICE") z.invoiced += Number(x.total_zar);
+      if (x.doc_type === "CREDIT_NOTE") z.invoiced -= Number(x.total_zar);
       if (x.doc_type === "CREDIT_NOTE") add(invoiced, x.currency, -Number(x.total));
     }
     const received: ByCur = {};
-    for (const r of recQ.data ?? []) if (r.received_date.startsWith(m)) add(received, r.currency, Number(r.amount));
+    for (const r of recQ.data ?? [])
+      if (r.received_date.startsWith(m)) {
+        add(received, r.currency, Number(r.amount));
+        z.received += r.currency === "ZAR" ? Number(r.amount) : Number(r.amount_zar ?? Number(r.amount) * (ratesQ.data?.[r.currency] ?? 0));
+      }
     const creditors: ByCur = {};
     const credOverdue: ByCur = {};
     const credAge: Record<string, number[]> = {};
@@ -93,12 +119,17 @@ export default function AccountingDashboard() {
       const due = i.due_date ?? i.invoice_date;
       const late = daysPastDue(due);
       if (late > 0) add(credOverdue, i.currency, v);
-      (credAge[i.currency] ??= [0, 0, 0, 0, 0])[ageBucket(late)] += v;
+      const cz = i.currency === "ZAR" ? v : v * (ratesQ.data?.[i.currency] ?? 0);
+      z.creditors += cz;
+      if (late > 0) z.credOverdue += cz;
+      // Ageing in ZAR, the house currency: unpaid foreign supplier invoices at today's rate.
+      (credAge.ZAR ??= [0, 0, 0, 0, 0])[ageBucket(late)] += i.currency === "ZAR" ? v : v * (ratesQ.data?.[i.currency] ?? 0);
     }
     const docs = docsQ.data ?? [];
     const invoicedJobs = new Set(docs.filter((x) => x.doc_type === "TAX_INVOICE" && (x.status === "FINAL" || x.status === "PART_CREDITED")).map((x) => x.job_id));
     const due = (jobsQ.data ?? []).filter((j) => j.client_id && !invoicedJobs.has(j.id));
     return {
+      z,
       debtors,
       overdue,
       debtAge,
@@ -114,7 +145,7 @@ export default function AccountingDashboard() {
       recentDocs: docs.filter((x) => x.status !== "DRAFT").slice(0, 6),
       recentPay: (recQ.data ?? []).slice(0, 6),
     };
-  }, [openQ.data, docsQ.data, recQ.data, credQ.data, jobsQ.data]);
+  }, [openQ.data, docsQ.data, recQ.data, credQ.data, jobsQ.data, docRate, ratesQ.data]);
 
   const loading = openQ.isLoading || docsQ.isLoading || recQ.isLoading || credQ.isLoading;
   return (
@@ -133,32 +164,32 @@ export default function AccountingDashboard() {
             )}
             <Link to="/accounting/age-analysis" className="ad-kpi">
               <span>Debtors outstanding</span>
-              <b>{show(d.debtors).length ? show(d.debtors) : "Nil"}</b>
+              <b>{houseTile(d.z.debtors, d.debtors)}</b>
             </Link>
             <Link to="/accounting/age-analysis" className={`ad-kpi${Object.keys(d.overdue).length ? " warn" : ""}`}>
               <span>Debtors overdue</span>
-              <b>{show(d.overdue).length ? show(d.overdue) : "Nil"}</b>
+              <b>{houseTile(d.z.overdue, d.overdue)}</b>
             </Link>
             <Link to="/accounting/invoices" className="ad-kpi">
               <span title="Tax invoices less credit notes">Invoiced this month</span>
-              <b>{show(d.invoiced).length ? show(d.invoiced) : "Nil"}</b>
+              <b>{houseTile(d.z.invoiced, d.invoiced)}</b>
             </Link>
             <Link to="/accounting/payments" className="ad-kpi">
               <span>Received this month</span>
-              <b>{show(d.received).length ? show(d.received) : "Nil"}</b>
+              <b>{houseTile(d.z.received, d.received)}</b>
             </Link>
             <Link to="/accounting/creditors" className="ad-kpi">
               <span>Creditors outstanding</span>
-              <b>{show(d.creditors).length ? show(d.creditors) : "Nil"}</b>
+              <b>{houseTile(d.z.creditors, d.creditors)}</b>
             </Link>
             <Link to="/accounting/creditors" className={`ad-kpi${Object.keys(d.credOverdue).length ? " warn" : ""}`}>
               <span>Creditors overdue</span>
-              <b>{show(d.credOverdue).length ? show(d.credOverdue) : "Nil"}</b>
+              <b>{houseTile(d.z.credOverdue, d.credOverdue)}</b>
             </Link>
             <Link to="/accounting/due" className={`ad-kpi${d.dueDelivered ? " warn" : ""}`}>
               <span>Due for invoicing</span>
-              <b>
-                {d.dueTransit} in transit · {d.dueDelivered} delivered
+              <b title={`${d.dueTransit} in transit, ${d.dueDelivered} delivered`}>
+                {d.dueTransit + d.dueDelivered} ({d.dueDelivered} delivered)
               </b>
             </Link>
             <Link to="/accounting/invoices" className="ad-kpi">
@@ -178,7 +209,7 @@ export default function AccountingDashboard() {
               ) : (
                 Object.entries(d.debtAge).map(([cur, b]) => (
                   <div key={cur}>
-                    <div className="ad-cur">{cur}</div>
+                    <div className="ad-cur">{cur === "ZAR" ? "ZAR · house currency, all billing currencies" : cur}</div>
                     <AgeBar buckets={b} cur={cur} />
                   </div>
                 ))
@@ -194,7 +225,7 @@ export default function AccountingDashboard() {
               ) : (
                 Object.entries(d.credAge).map(([cur, b]) => (
                   <div key={cur}>
-                    <div className="ad-cur">{cur}</div>
+                    <div className="ad-cur">{cur === "ZAR" ? "ZAR · house currency, all billing currencies" : cur}</div>
                     <AgeBar buckets={b} cur={cur} />
                   </div>
                 ))

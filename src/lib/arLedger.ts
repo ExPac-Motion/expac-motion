@@ -34,6 +34,8 @@ export interface Receipt {
   created_at: string;
   customer?: { company: string } | null;
   allocations?: { id: string; document_id: string; amount: number }[];
+  /** ZAR that reached the bank for a foreign payment (0267). */
+  amount_zar?: number | null;
 }
 
 export interface StatementLine {
