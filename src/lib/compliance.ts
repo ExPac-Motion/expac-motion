@@ -306,7 +306,7 @@ img{height:40px}</style></head><body>
 ${legalHtml(doc.body)}${form}
 <div class="sig"><div><b>Company</b>${esc(company)}</div><div><b>Accepted by</b>${esc(a.signer_name)}${a.signer_title ? ", " + esc(a.signer_title) : ""}</div>
 <div><b>Date</b>${esc(new Date(a.accepted_at).toLocaleString())}</div><div><b>Signature</b><span class="s">${esc(a.signature)}</span></div>
-<div style="color:#667;margin-top:8px">Accepted electronically in the ExPac Partner Portal.</div></div>
+<div style="color:#667;margin-top:8px">Accepted electronically in the ExPac Supplier Portal.</div></div>
 <script>window.onload=function(){window.print()}</script></body></html>`);
   w.document.close();
 }

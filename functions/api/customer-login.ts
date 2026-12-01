@@ -101,7 +101,7 @@ export async function onRequestPost({ request, env }) {
   let created = false;
   if (prof) {
     if (["admin", "user", "partner"].includes(prof.role)) {
-      return json({ error: "That email already belongs to an ExPac staff or partner login" }, 409);
+      return json({ error: "That email already belongs to an ExPac staff or supplier login" }, 409);
     }
     if (prof.client_id && prof.client_id !== clientId) {
       return json({ error: "That email is already linked to another customer" }, 409);

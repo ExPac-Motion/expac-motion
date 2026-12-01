@@ -577,7 +577,7 @@ export function CreditorsPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Accounting" title="Creditors (partner invoices)" />
+      <PageHeader eyebrow="Accounting" title="Creditors (supplier invoices)" />
       {q.isLoading ? (
         <Loading />
       ) : q.error ? (
@@ -589,10 +589,10 @@ export function CreditorsPage() {
               <input type="checkbox" checked={showPaid} onChange={(e) => setShowPaid(e.target.checked)} />
               <span>Include paid invoices</span>
             </label>
-            <span className="hint">Invoices partners submitted on the partner portal. Approve, query or pay them on the partner's record.</span>
+            <span className="hint">Invoices suppliers submitted on the supplier portal. Approve, query or pay them on the supplier's record.</span>
           </div>
           {groups.length === 0 ? (
-            <EmptyState>Nothing outstanding to partners.</EmptyState>
+            <EmptyState>Nothing outstanding to suppliers.</EmptyState>
           ) : (
             groups.map((g) => (
               <div key={`${g.kind}:${g.id}`} className="cr-group">

@@ -75,7 +75,7 @@ export default function PartnersTab({
     return (
       <div className="panel">
         <EmptyState>
-          No partners on this shipment yet. Set the agent, transporter, clearing agent or destination agent on its quotation.
+          No suppliers on this shipment yet. Set the agent, transporter, clearing agent or destination agent on its quotation.
         </EmptyState>
       </div>
     );
@@ -169,8 +169,8 @@ function PartnerThread({
           `<p>Good day${partner.contact ? ` ${esc(partner.contact)}` : ""},</p>` +
           `<p>ExPac sent you a message about shipment <b>${esc(job.reference)}</b>:</p>` +
           `<p style="white-space:pre-wrap">${esc(body)}</p>` +
-          `<p>${partner.hasLogin ? "Reply, update the shipment or upload documents on the ExPac Partner Portal." : "Please reply to this email."}</p>` +
-          (partner.hasLogin ? `<p>${emailButtonHtml(link, "Open the Partner Portal")}</p>` : "") +
+          `<p>${partner.hasLogin ? "Reply, update the shipment or upload documents on the ExPac Supplier Portal." : "Please reply to this email."}</p>` +
+          (partner.hasLogin ? `<p>${emailButtonHtml(link, "Open the Supplier Portal")}</p>` : "") +
           (settings?.mail_signature_html?.trim() || "<p>Kind regards,<br>ExPac</p>");
         try {
           await sendMail({
@@ -203,13 +203,13 @@ function PartnerThread({
             {partner.company} <span className="hint">· {PARTNER_LABEL[partner.kind]}</span>
           </h3>
           <Link className="btn outline small" to={`${PARTNER_PATH[partner.kind]}/${partner.id}`}>
-            Open partner
+            Open supplier
           </Link>
         </div>
         {!partner.hasLogin && (
           <p className="spt-note">
-            {partner.company} has no Partner Portal login, so they only see your messages by email. Set up their login on the
-            partner's record (Portal access).
+            {partner.company} has no Supplier Portal login, so they only see your messages by email. Set up their login on the
+            supplier's record (Portal access).
           </p>
         )}
         <div className="ps-msgs spt-msgs">
@@ -232,7 +232,7 @@ function PartnerThread({
             onChange={(e) => {
               if (!e.target.value) return;
               setDraft(
-                `Please upload the ${e.target.value} for ${job.reference}${partner.hasLogin ? " on the ExPac Partner Portal (Shipments)" : " by reply to this email"}.`,
+                `Please upload the ${e.target.value} for ${job.reference}${partner.hasLogin ? " on the ExPac Supplier Portal (Shipments)" : " by reply to this email"}.`,
               );
             }}
             aria-label="Request a document"

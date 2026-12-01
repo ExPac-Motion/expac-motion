@@ -84,10 +84,10 @@ async function callerIsAdmin(env, authHeader) {
 
 export async function onRequestPost({ request, env }) {
   if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY || !env.SUPABASE_SERVICE_ROLE_KEY) {
-    return json({ error: "Partner logins aren't configured on this site" }, 500);
+    return json({ error: "Supplier logins aren't configured on this site" }, 500);
   }
   if (!(await callerIsAdmin(env, request.headers.get("authorization")))) {
-    return json({ error: "Only an ExPac admin can create partner logins" }, 403);
+    return json({ error: "Only an ExPac admin can create supplier logins" }, 403);
   }
 
   const body = await request.json().catch(() => ({}));
@@ -96,10 +96,10 @@ export async function onRequestPost({ request, env }) {
   const email = String(body.email || "").trim().toLowerCase();
   const company = String(body.company || "").trim();
   if (!KINDS.includes(kind) || !/^[0-9a-f-]{36}$/i.test(partnerId)) {
-    return json({ error: "Unknown partner" }, 400);
+    return json({ error: "Unknown supplier" }, 400);
   }
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
-    return json({ error: "Enter the partner's email address" }, 400);
+    return json({ error: "Enter the supplier's email address" }, 400);
   }
 
   const password = generatePassword();
@@ -119,7 +119,7 @@ export async function onRequestPost({ request, env }) {
       return json({ error: "That email already belongs to an ExPac staff or customer login" }, 409);
     }
     if (prof.partner_id && (prof.partner_id !== partnerId || prof.partner_kind !== kind)) {
-      return json({ error: "That email is already linked to another partner" }, 409);
+      return json({ error: "That email is already linked to another supplier" }, 409);
     }
     const r = await fetch(`${env.SUPABASE_URL}/auth/v1/admin/users/${prof.id}`, {
       method: "PUT",

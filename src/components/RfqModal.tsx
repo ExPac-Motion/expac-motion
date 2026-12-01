@@ -245,7 +245,7 @@ export default function RfqModal({
           );
           setProgress(`Sending to ${who}…`);
           const ctx: MergeContext = {
-            name: r.contact?.split(/\s+/)[0] || r.company || "Partner",
+            name: r.contact?.split(/\s+/)[0] || r.company || "Supplier",
             company: r.company ?? "",
             quoteReference: quote.reference,
             shipmentNumber: quote.reference,

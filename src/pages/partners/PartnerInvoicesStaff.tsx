@@ -51,16 +51,16 @@ export default function PartnerInvoicesStaff({
     return (
       <div className="panel">
         <ErrorNote error={q.error} />
-        <p className="hint">Partner invoices need migration 0251 in Supabase.</p>
+        <p className="hint">Supplier invoices need migration 0251 in Supabase.</p>
       </div>
     );
 
   return (
     <div className="panel">
-      <h3 style={{ marginTop: 0 }}>Invoices from the partner portal</h3>
+      <h3 style={{ marginTop: 0 }}>Invoices from the supplier portal</h3>
       <StatementCards statement={statementByCurrency(rows)} />
       {rows.length === 0 ? (
-        <EmptyState>No invoices submitted on the partner portal yet.</EmptyState>
+        <EmptyState>No invoices submitted on the supplier portal yet.</EmptyState>
       ) : (
         <div style={{ overflowX: "auto" }}>
           <table className="customs-table pi-table">
@@ -106,7 +106,7 @@ export default function PartnerInvoicesStaff({
                   <td>
                     <span className={`pi-status is-${i.status}`}>{INVOICE_STATUS_LABEL[i.status]}</span>
                     {i.status === "queried" && i.query_note && <div className="pi-query">{i.query_note}</div>}
-                    {i.reply_note && i.status === "submitted" && <div className="hint">Partner: {i.reply_note}</div>}
+                    {i.reply_note && i.status === "submitted" && <div className="hint">Supplier: {i.reply_note}</div>}
                     {i.status === "paid" && (
                       <div className="hint">
                         {formatDate(i.paid_at)}
@@ -125,7 +125,7 @@ export default function PartnerInvoicesStaff({
                             onClick={() =>
                               act.mutate(
                                 { id: i.id, action: "approve" },
-                                { onSuccess: () => toast("Approved, partner told"), onError: (e) => error(e.message) },
+                                { onSuccess: () => toast("Approved, supplier told"), onError: (e) => error(e.message) },
                               )
                             }
                           >
@@ -160,7 +160,7 @@ function QueryModal({ inv, onClose }: { inv: PartnerInvoice; onClose: () => void
   return (
     <Modal title={`Query invoice ${inv.invoice_no}`} onClose={onClose}>
       <div className="field">
-        <label>What needs fixing (the partner sees this)</label>
+        <label>What needs fixing (the supplier sees this)</label>
         <textarea rows={3} autoFocus value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
       <div className="ps-actions">
@@ -176,7 +176,7 @@ function QueryModal({ inv, onClose }: { inv: PartnerInvoice; onClose: () => void
               { id: inv.id, action: "query", note: note.trim() },
               {
                 onSuccess: () => {
-                  toast("Query sent to the partner");
+                  toast("Query sent to the supplier");
                   onClose();
                 },
                 onError: (e) => error(e.message),
@@ -224,7 +224,7 @@ function PaidModal({ inv, onClose }: { inv: PartnerInvoice; onClose: () => void 
               { id: inv.id, action: "paid", amount: Number(amount), paidAt: date, ref: ref.trim() },
               {
                 onSuccess: () => {
-                  toast("Marked paid, partner told");
+                  toast("Marked paid, supplier told");
                   onClose();
                 },
                 onError: (e) => error(e.message),

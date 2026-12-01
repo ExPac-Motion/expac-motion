@@ -103,14 +103,14 @@ export default function PartnerPayables({ job, quote }: { job: Job; quote: Quote
 
   return (
     <div className="inv-payables">
-      <h4>Partner invoices (creditors)</h4>
+      <h4>Supplier invoices (creditors)</h4>
       {rows.length === 0 ? (
-        <p className="hint">No partners on this shipment's quote.</p>
+        <p className="hint">No suppliers on this shipment's quote.</p>
       ) : (
         <table className="charge-table inv-list">
           <thead>
             <tr>
-              <th>Partner</th>
+              <th>Supplier</th>
               <th>Expected (buy)</th>
               <th>Invoices</th>
               <th>Invoiced</th>
@@ -159,7 +159,7 @@ export default function PartnerPayables({ job, quote }: { job: Job; quote: Quote
           </tbody>
         </table>
       )}
-      {invQ.error && <p className="hint">Partner invoices need migration 0251.</p>}
+      {invQ.error && <p className="hint">Supplier invoices need migration 0251.</p>}
     </div>
   );
 }

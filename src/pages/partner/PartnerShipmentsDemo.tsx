@@ -144,7 +144,7 @@ export default function PartnerShipmentsDemo() {
       </header>
       <main className="main">
         <p className="hint ph-who">
-          ExPac Partner Portal · Agent · <b>Demo Logistics Co. Ltd</b>
+          ExPac Supplier Portal · Agent · <b>Demo Logistics Co. Ltd</b>
         </p>
         {v === "dashboard" ? (
           <PartnerDashboard kind={kind} onOpen={() => undefined} onTab={() => undefined} demoRows={ROWS} demoRfqs={RFQS} />

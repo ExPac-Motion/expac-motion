@@ -187,7 +187,7 @@ export function CoverageView({ value }: { value: Coverage }) {
       {empty ? (
         <p className="muted">
           No coverage set yet, Edit to add the modes, countries and ports this
-          partner handles.
+          supplier handles.
         </p>
       ) : (
         <div className="cov-grid">

@@ -1298,8 +1298,8 @@ export default function JobsBoard({ mode }: { mode: BoardMode }) {
             className={partnerPick ? "status-pick-on" : undefined}
             style={{ width: 125 }}
           >
-            <option value="">All partners</option>
-            {partnerPick && !pickName && <option value={partnerPick}>Selected partner</option>}
+            <option value="">All suppliers</option>
+            {partnerPick && !pickName && <option value={partnerPick}>Selected supplier</option>}
             {partnerOpts.map((g) => (
               <optgroup key={g.kind} label={PARTNER_LABEL[g.kind]}>
                 {g.items.map((p) => (
@@ -1407,7 +1407,7 @@ export default function JobsBoard({ mode }: { mode: BoardMode }) {
               : statusPick
               ? `No shipments with status ${statusPick === "__none" ? "not set" : `"${pickOpt?.label ?? statusPick}"`} in this view.`
               : partnerPick
-              ? `No shipments for ${pickName || "that partner"} in this view.`
+              ? `No shipments for ${pickName || "that supplier"} in this view.`
               : recordFilter
               ? "Nothing matches that filter, every shipment in this view has one."
               : modeTab !== "All" && stageRows.length > 0
@@ -1834,7 +1834,7 @@ export function DocumentsSection({ job }: { job: Job }) {
                 {doc.from_client && <span className="badge sent" style={{ marginLeft: 6 }}>From customer</span>}
                 {doc.from_partner_kind && (
                   <span className="badge sent" style={{ marginLeft: 6 }}>
-                    From {PARTNER_LABEL[doc.from_partner_kind].toLowerCase()} (partner portal)
+                    From {PARTNER_LABEL[doc.from_partner_kind].toLowerCase()} (supplier portal)
                   </span>
                 )}
               </button>
@@ -1870,10 +1870,10 @@ export function DocumentsSection({ job }: { job: Job }) {
                   <button
                     type="button"
                     className={`btn outline small${sharedWithPartner(doc) ? " on" : ""}`}
-                    title="Partners see Commercial Invoice, Packing List, MAWB / HAWB / MBL / HBL, Manifest and Cargo Photos by default; click to override for this document"
+                    title="Suppliers see Commercial Invoice, Packing List, MAWB / HAWB / MBL / HBL, Manifest and Cargo Photos by default; click to override for this document"
                     onClick={() => onTogglePartner(doc)}
                   >
-                    {sharedWithPartner(doc) ? "Partner can see" : "Hidden from partner"}
+                    {sharedWithPartner(doc) ? "Supplier can see" : "Hidden from supplier"}
                   </button>
                 )}
                 <button

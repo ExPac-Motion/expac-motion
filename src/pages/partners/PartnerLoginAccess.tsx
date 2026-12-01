@@ -53,7 +53,7 @@ async function generatePartnerLogin(input: {
     error?: string;
   };
   if (!res.ok || !raw.password) {
-    if (res.status === 404) throw new Error("Partner logins run on the deployed site (no API here in dev).");
+    if (res.status === 404) throw new Error("Supplier logins run on the deployed site (no API here in dev).");
     throw new Error(raw.error || `Login service returned ${res.status}`);
   }
   return { email: raw.email ?? input.email, password: raw.password, created: !!raw.created };
@@ -86,7 +86,7 @@ export default function PartnerLoginAccess({
 
   async function onGenerate(addr: string = to.trim()) {
     if (!EMAIL_RE.test(addr)) {
-      error("Enter the partner's email address");
+      error("Enter the supplier's email address");
       return;
     }
     const has = (usersQ.data ?? []).some((u) => (u.email ?? "").toLowerCase() === addr.toLowerCase());
@@ -94,7 +94,7 @@ export default function PartnerLoginAccess({
       !window.confirm(
         has
           ? `Set a new password for ${addr}? Their current password stops working.`
-          : `Create a partner login for ${addr} with a generated password?`,
+          : `Create a supplier login for ${addr} with a generated password?`,
       )
     )
       return;
@@ -103,7 +103,7 @@ export default function PartnerLoginAccess({
       const r = await generatePartnerLogin({ kind, partnerId, email: addr, company });
       setMadeLogin({ email: r.email, password: r.password });
       qc.invalidateQueries({ queryKey: ["partner_users"] });
-      toast(r.created ? "Partner login created" : "New password set");
+      toast(r.created ? "Supplier login created" : "New password set");
     } catch (e) {
       error(e instanceof Error ? e.message : "Could not create the login");
     } finally {
@@ -115,7 +115,7 @@ export default function PartnerLoginAccess({
 
   async function onCreate(addr: string = to.trim()) {
     if (!EMAIL_RE.test(addr)) {
-      error("Enter the partner's email address");
+      error("Enter the supplier's email address");
       return;
     }
     try {
@@ -134,9 +134,9 @@ export default function PartnerLoginAccess({
       await sendMail({
         to: [i.email],
         bcc: SUPPORT_BCC,
-        subject: `ExPac partner portal: keep your rates up to date`,
-        text: `Good day,\n\nExPac has set up a partner portal login for ${company}. Use the link below to create your login, then add or update your rate sheets, we'll use them when quoting.\n\n${url}\n\nPlease sign up with this email address (${i.email}).\n\nKind regards`,
-        html: `<p>Good day,</p><p>ExPac has set up a partner portal login for <strong>${company}</strong>. Use the link below to create your login, then add or update your rate sheets, we'll use them when quoting.</p><p><a href="${url}">Create your partner login</a></p><p>Please sign up with this email address (${i.email}).</p><p>Kind regards</p>`,
+        subject: `ExPac supplier portal: keep your rates up to date`,
+        text: `Good day,\n\nExPac has set up a supplier portal login for ${company}. Use the link below to create your login, then add or update your rate sheets, we'll use them when quoting.\n\n${url}\n\nPlease sign up with this email address (${i.email}).\n\nKind regards`,
+        html: `<p>Good day,</p><p>ExPac has set up a supplier portal login for <strong>${company}</strong>. Use the link below to create your login, then add or update your rate sheets, we'll use them when quoting.</p><p><a href="${url}">Create your supplier login</a></p><p>Please sign up with this email address (${i.email}).</p><p>Kind regards</p>`,
         fromName: settings?.mail_sender_name || undefined,
         replyTo: settings?.mail_reply_to || undefined,
       });
@@ -151,7 +151,7 @@ export default function PartnerLoginAccess({
   type PartnerUserRow = NonNullable<typeof usersQ.data>[number];
   async function toggleAccess(u: PartnerUserRow) {
     const enable = u.role !== "partner";
-    if (!enable && !window.confirm(`Switch off ${u.email}'s partner login?`)) return;
+    if (!enable && !window.confirm(`Switch off ${u.email}'s supplier login?`)) return;
     try {
       await setAccess.mutateAsync({ profileId: u.id, enabled: enable });
       toast(enable ? "Access restored" : "Access switched off");
@@ -185,7 +185,7 @@ export default function PartnerLoginAccess({
     if (!name) return error("Enter the contact's name");
     if (!addr || !EMAIL_RE.test(addr)) return error("Enter the contact's email address");
     if (low(addr) === primary || contacts.some((c) => low(c.email) === low(addr)))
-      return error("That email is already a contact on this partner");
+      return error("That email is already a contact on this supplier");
     addContact.mutate(
       {
         partner_kind: kind,
@@ -212,8 +212,8 @@ export default function PartnerLoginAccess({
   if (usersQ.isError || invitesQ.isError) {
     return (
       <section className="rs-wrap">
-        <h3>Partner Login</h3>
-        <p className="hint">Partner logins need migration 0121 in Supabase.</p>
+        <h3>Supplier Login</h3>
+        <p className="hint">Supplier logins need migration 0121 in Supabase.</p>
       </section>
     );
   }
@@ -221,10 +221,10 @@ export default function PartnerLoginAccess({
   return (
     <section className="rs-wrap">
       <div className="rs-head">
-        <h3>Partner Login</h3>
+        <h3>Supplier Login</h3>
       </div>
       <p className="hint" style={{ marginTop: 0 }}>
-        A partner login sees and edits only {company}'s own rate sheets, never your tier sheets,
+        A supplier login sees and edits only {company}'s own rate sheets, never your tier sheets,
         sell rates, margins, customers or quotes. Every change shows in each sheet's History.
       </p>
 
@@ -308,7 +308,7 @@ export default function PartnerLoginAccess({
       </span>
       <div className="cr-portal-contacts">
         <div className="cr-portal-contacts-head">
-          <b>Other contacts with partner login</b>
+          <b>Other contacts with supplier login</b>
           {!adding && (
             <button type="button" className="btn outline btn-sm" onClick={() => setAdding(true)}>
               + Add contact
@@ -451,7 +451,7 @@ export default function PartnerLoginAccess({
             ✕
           </button>
           <span className="hint" style={{ flexBasis: "100%" }}>
-            Shown once only, copy it now. Sign in as the partner in a private / incognito window,
+            Shown once only, copy it now. Sign in as the supplier in a private / incognito window,
             or you'll be signed out of ExPac here.
           </span>
         </div>

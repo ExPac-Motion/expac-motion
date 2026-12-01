@@ -64,7 +64,7 @@ function Editor({ draft, onClose }: { draft: Draft; onClose: () => void }) {
           <input value={d.title} onChange={(e) => set("title", e.target.value)} />
         </div>
         <div className="field">
-          <label>Short description (shown to partners)</label>
+          <label>Short description (shown to suppliers)</label>
           <input value={d.summary ?? ""} onChange={(e) => set("summary", e.target.value)} />
         </div>
       </div>
@@ -88,7 +88,7 @@ function Editor({ draft, onClose }: { draft: Draft; onClose: () => void }) {
       <label className="pc-agree">
         <input type="checkbox" checked={d.blocks_portal} onChange={(e) => set("blocks_portal", e.target.checked)} />
         <span>
-          <b>Required before the partner sees shipments</b> (their portal shows nothing about customers or shipments
+          <b>Required before the supplier sees shipments</b> (their portal shows nothing about customers or shipments
           until they accept it)
         </span>
       </label>
@@ -126,8 +126,8 @@ export default function ComplianceSettingsTab() {
   async function onPublish(d: ComplianceDocument) {
     const replaces = rows.some((r) => r.kind === d.kind && r.published_at);
     const msg = replaces
-      ? `Publish ${d.title} version ${d.version}? Every partner will be asked to accept it again.${d.blocks_portal ? " Their shipments are hidden until they do." : ""}`
-      : `Publish ${d.title} version ${d.version}? Partners will be asked to accept it.${d.blocks_portal ? " Their shipments are hidden until they do." : ""}`;
+      ? `Publish ${d.title} version ${d.version}? Every supplier will be asked to accept it again.${d.blocks_portal ? " Their shipments are hidden until they do." : ""}`
+      : `Publish ${d.title} version ${d.version}? Suppliers will be asked to accept it.${d.blocks_portal ? " Their shipments are hidden until they do." : ""}`;
     if (!window.confirm(msg)) return;
     try {
       await publish.mutateAsync(d.id);
@@ -152,11 +152,11 @@ export default function ComplianceSettingsTab() {
 
   return (
     <div className="panel">
-      <h3 style={{ marginTop: 0 }}>Partner compliance documents</h3>
+      <h3 style={{ marginTop: 0 }}>Supplier compliance documents</h3>
       <p className="hint" style={{ marginTop: 0 }}>
-        The documents partners accept on the partner portal (click-to-accept with name, title and typed signature).
-        Edit a draft, then publish it. A published version can't be changed: create a new version, and every partner is
-        asked to accept it again. See who accepted what on each partner's record › Compliance.
+        The documents suppliers accept on the supplier portal (click-to-accept with name, title and typed signature).
+        Edit a draft, then publish it. A published version can't be changed: create a new version, and every supplier is
+        asked to accept it again. See who accepted what on each supplier's record › Compliance.
       </p>
       {COMPLIANCE_KINDS.map((kind) => {
         const versions = rows.filter((r) => r.kind === kind);

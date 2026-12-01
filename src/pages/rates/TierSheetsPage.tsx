@@ -741,8 +741,8 @@ function SheetEditor({
               )}
               <span className="hint">
                 {pid
-                  ? "Buy rates set to this partner follow this rate sheet live."
-                  : "Pick a partner to buy these charges from."}
+                  ? "Buy rates set to this supplier follow this rate sheet live."
+                  : "Pick a supplier to buy these charges from."}
               </span>
             </div>
           );
@@ -812,8 +812,8 @@ function SheetEditor({
                           : !d[partnerIdKey(l.source as PartnerKind)]
                             ? `Pick a ${PARTNER_LABEL[l.source as PartnerKind].toLowerCase()} above`
                             : !partnerSheet
-                              ? "Pick the partner's rate sheet above"
-                              : "No rate for this code on the partner's sheet";
+                              ? "Pick the supplier's rate sheet above"
+                              : "No rate for this code on the supplier's sheet";
                       const rows = [
                         <tr key={item.code}>
                           <td>
@@ -856,7 +856,7 @@ function SheetEditor({
                               disabled={!r.sellOnly && l.source !== "manual"}
                               title={
                                 !r.sellOnly && l.source !== "manual"
-                                  ? "The partner's currency (from their rate sheet)"
+                                  ? "The supplier's currency (from their rate sheet)"
                                   : undefined
                               }
                               onChange={(e) =>
@@ -1016,7 +1016,7 @@ function SheetEditor({
         );
       })}
       <p className="hint">
-        Buy rates from a partner are read-only here and follow that partner's rate sheet as it
+        Buy rates from a supplier are read-only here and follow that supplier's rate sheet as it
         changes. Set a line to Manual to type your own buy. Margin uses the tier margin unless you
         change it on a line. Sell-only codes take a Sell (R). Codes left blank aren't loaded onto
         quotes.
@@ -1058,7 +1058,7 @@ function NewRouteModal({
       <form onSubmit={submit}>
         {duplicateOf && (
           <p className="hint" style={{ marginTop: 0 }}>
-            Copies the linked partners and every line's buy source, buy, margin and sell onto a
+            Copies the linked suppliers and every line's buy source, buy, margin and sell onto a
             new trade route.
           </p>
         )}

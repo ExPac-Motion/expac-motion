@@ -197,7 +197,7 @@ export default function TradeRoutesList({ tabs }: { tabs: ReactNode }) {
         kind,
         partners: [...byId.entries()].map(([id, v]) => ({
           id,
-          name: name(partnerList[kind], id) || "Unknown partner",
+          name: name(partnerList[kind], id) || "Unknown supplier",
           tiers: [...v.tiers],
           sheets: v.sheets,
         })),
@@ -360,8 +360,8 @@ export default function TradeRoutesList({ tabs }: { tabs: ReactNode }) {
       },
       {
         key: "linked",
-        header: "Partner Sheets",
-        label: "Partner sheets linked",
+        header: "Supplier Sheets",
+        label: "Supplier sheets linked",
         width: 120,
         sortValue: linkedCount,
         render: (s) => `${linkedCount(s)} / 4`,
@@ -417,7 +417,7 @@ export default function TradeRoutesList({ tabs }: { tabs: ReactNode }) {
           <SearchInput
             value={search}
             onChange={setSearch}
-            placeholder="Search route, port, partner…"
+            placeholder="Search route, port, supplier…"
           />
         }
         filters={
@@ -555,11 +555,11 @@ export default function TradeRoutesList({ tabs }: { tabs: ReactNode }) {
           <div className="route-partners">
             <div className="route-partners-head">
               <strong>
-                Partners on {filters.route}
+                Suppliers on {filters.route}
                 {originCountry && (
                   <span className="muted" style={{ fontWeight: 400 }}>
                     {" "}
-                    · incl. partner rate sheets from {originCountry}
+                    · incl. supplier rate sheets from {originCountry}
                   </span>
                 )}
               </strong>
