@@ -198,7 +198,7 @@ export function InvoiceDetailPage() {
             </div>
             <div>
               <div className="k">Shipment</div>
-              {doc.job_id ? <Link to={`/jobs/${doc.job_id}`}>{doc.job?.reference}</Link> : "-"}
+              {doc.job_id ? <Link className="ref-link" to={`/jobs/${doc.job_id}`}>{doc.job?.reference}</Link> : "-"}
             </div>
             <div>
               <div className="k">Date / due</div>
