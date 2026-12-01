@@ -8,6 +8,7 @@ import { formatDate } from "../../lib/format";
 import { useJobs } from "../../lib/hooks";
 import { AR_TYPE_LABEL, money, useArDocuments } from "../../lib/arDocuments";
 import { AGE_BUCKETS, ageBucket, daysPastDue, useCreditorInvoices, useOpenItems, useReceipts } from "../../lib/arLedger";
+import { shouldHave, useBankAccounts, useBankMovements } from "../../lib/banking";
 
 const IN_TRANSIT = new Set(["Departed", "In Transit", "Clearance Started", "Arrived", "Unloaded", "Customs", "Detained", "Released", "On-Delivery"]);
 const thisMonth = () => new Date().toISOString().slice(0, 7);
@@ -48,6 +49,11 @@ export default function AccountingDashboard() {
   const recQ = useReceipts();
   const credQ = useCreditorInvoices();
   const jobsQ = useJobs();
+  const bankQ = useBankAccounts();
+  const bankAccounts = (bankQ.data ?? []).filter((a) => a.active);
+  const bankMovQ = useBankMovements(bankAccounts);
+  const bank: ByCur = {};
+  for (const a of bankAccounts) add(bank, a.currency, shouldHave(a, bankMovQ.data?.[a.id]));
 
   const d = useMemo(() => {
     const m = thisMonth();
@@ -119,6 +125,12 @@ export default function AccountingDashboard() {
       ) : (
         <div className="ad-wrap">
           <div className="ad-kpis">
+            {bankAccounts.length > 0 && (
+              <Link to="/accounting/banking" className="ad-kpi bank">
+                <span>Should have in the bank</span>
+                <b>{show(bank).length ? show(bank) : "Nil"}</b>
+              </Link>
+            )}
             <Link to="/accounting/age-analysis" className="ad-kpi">
               <span>Debtors outstanding</span>
               <b>{show(d.debtors).length ? show(d.debtors) : "Nil"}</b>
@@ -166,7 +178,7 @@ export default function AccountingDashboard() {
               ) : (
                 Object.entries(d.debtAge).map(([cur, b]) => (
                   <div key={cur}>
-                    <div className="hint">{cur}</div>
+                    <div className="ad-cur">{cur}</div>
                     <AgeBar buckets={b} cur={cur} />
                   </div>
                 ))
@@ -182,7 +194,7 @@ export default function AccountingDashboard() {
               ) : (
                 Object.entries(d.credAge).map(([cur, b]) => (
                   <div key={cur}>
-                    <div className="hint">{cur}</div>
+                    <div className="ad-cur">{cur}</div>
                     <AgeBar buckets={b} cur={cur} />
                   </div>
                 ))
