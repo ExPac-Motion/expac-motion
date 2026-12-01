@@ -14,6 +14,7 @@ import { formatDate } from "../../lib/format";
 import { supabase } from "../../lib/supabase";
 import { useJobs, useOpsTasks } from "../../lib/hooks";
 import { sendMail, SUPPORT_BCC } from "../../lib/mail";
+import { lineNet, lineTotalIncl } from "../../lib/calc";
 import { PARTNER_LABEL } from "../../lib/tariff";
 import { INVOICE_STATUS_LABEL, useStaffInvoiceAction } from "../../lib/partnerInvoices";
 import {
@@ -39,7 +40,7 @@ import EmailDocument from "./EmailDocument";
 import AttachmentsModal from "./AttachmentsModal";
 import { useInvoiceCustomer } from "./InvoicingTab";
 import { RecordPaymentModal, AllocateModalExport as AllocateModal } from "./LedgerPages";
-import type { OpsTaskPatch } from "../../lib/types";
+import type { OpsTaskPatch, QuoteLine } from "../../lib/types";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -185,7 +186,7 @@ export function InvoicesGrid() {
       },
     },
     { key: "type", header: "Type", width: 130, defaultHidden: true, sortValue: (d) => d.doc_type, render: (d) => AR_TYPE_LABEL[d.doc_type] },
-    { key: "shipment", header: "Shipment", width: 120, defaultHidden: true, sortValue: (d) => d.job?.reference ?? "", render: (d) => d.job?.reference ?? "-" },
+    { key: "shipment", header: "Shipment", width: 120, defaultHidden: true, sortValue: (d) => d.job?.reference ?? "", render: (d) => (d.job?.reference ? <span className="ref-link">{d.job.reference}</span> : "-") },
     { key: "cur", header: "Cur", width: 60, defaultHidden: true, render: (d) => d.currency },
     {
       key: "overdue",
@@ -319,6 +320,30 @@ export function DueInvoicingGrid() {
     };
   }, [jobsQ.data, docsQ.data, view, search]);
 
+  // Quoted value per shipment: its quote's lines (ZAR, as on the quote).
+  const quoteIds = useMemo(() => [...new Set(rows.map((j) => j.quote_id).filter(Boolean))] as string[], [rows]);
+  const quotedQ = useQuery({
+    queryKey: ["due_quoted", quoteIds.join(",")],
+    enabled: quoteIds.length > 0,
+    queryFn: async () => {
+      const out = new Map<string, { excl: number; incl: number }>();
+      for (let i = 0; i < quoteIds.length; i += 150) {
+        const { data } = await supabase
+          .from("quote_lines")
+          .select("quote_id, code, qty, sell, vat_pct")
+          .in("quote_id", quoteIds.slice(i, i + 150));
+        for (const l of (data ?? []) as (QuoteLine & { quote_id: string })[]) {
+          const t = out.get(l.quote_id) ?? { excl: 0, incl: 0 };
+          t.excl += lineNet(l);
+          t.incl += lineTotalIncl(l);
+          out.set(l.quote_id, t);
+        }
+      }
+      return out;
+    },
+  });
+  const quoted = (j: DueRow) => (j.quote_id ? quotedQ.data?.get(j.quote_id) : undefined);
+
   const cols: DataColumn<DueRow>[] = [
     {
       key: "actions",
@@ -336,13 +361,36 @@ export function DueInvoicingGrid() {
         />
       ),
     },
-    { key: "ref", header: "Shipment", width: 120, sortValue: (j) => j.reference, render: (j) => <b>{j.reference}</b> },
+    { key: "ref", header: "Shipment", width: 120, sortValue: (j) => j.reference, render: (j) => <span className="ref-link">{j.reference}</span> },
     { key: "customer", header: "Customer", width: 220, sortValue: (j) => j.client?.company ?? "", render: (j) => j.client?.company ?? "-" },
     { key: "mode", header: "Mode", width: 140, sortValue: (j) => j.mode, render: (j) => j.mode },
     { key: "route", header: "Route", width: 220, render: (j) => `${j.origin ?? "-"} → ${j.destination ?? "-"}` },
     { key: "status", header: "Status", width: 130, sortValue: (j) => j.shipment_status ?? "", render: (j) => j.shipment_status },
     { key: "eta", header: "ETA", width: 105, sortValue: (j) => j.eta ?? "", render: (j) => (j.eta ? formatDate(j.eta) : "-") },
     { key: "po", header: "PO", width: 110, defaultHidden: true, render: (j) => j.po_no ?? "-" },
+    {
+      key: "quoted",
+      header: "Quoted (incl. VAT)",
+      label: "Quoted amount (incl. VAT)",
+      width: 140,
+      sortValue: (j) => quoted(j)?.incl ?? 0,
+      render: (j) => {
+        const q = quoted(j);
+        return q ? <b>{money("ZAR", q.incl)}</b> : <span className="hint">{quotedQ.isLoading ? "…" : "-"}</span>;
+      },
+    },
+    {
+      key: "quoted_excl",
+      header: "Quoted (excl. VAT)",
+      label: "Quoted amount (excl. VAT)",
+      width: 140,
+      defaultHidden: true,
+      sortValue: (j) => quoted(j)?.excl ?? 0,
+      render: (j) => {
+        const q = quoted(j);
+        return q ? money("ZAR", q.excl) : "-";
+      },
+    },
     { key: "etd", header: "ETD", width: 105, defaultHidden: true, sortValue: (j) => j.etd ?? "", render: (j) => (j.etd ? formatDate(j.etd) : "-") },
     { key: "origin", header: "Origin", width: 200, defaultHidden: true, sortValue: (j) => j.origin ?? "", render: (j) => j.origin ?? "-" },
     { key: "destination", header: "Destination", width: 200, defaultHidden: true, sortValue: (j) => j.destination ?? "", render: (j) => j.destination ?? "-" },
@@ -717,7 +765,7 @@ export function CreditorsGrid() {
     { key: "supplier", header: "Supplier", width: 220, sortValue: (i) => name(i), render: (i) => <b>{name(i)}</b> },
     { key: "kind", header: "Type", width: 140, sortValue: (i) => i.partner_kind, render: (i) => PARTNER_LABEL[i.partner_kind] },
     { key: "inv", header: "Invoice", width: 130, sortValue: (i) => i.invoice_no, render: (i) => i.invoice_no },
-    { key: "job", header: "Shipment", width: 120, sortValue: (i) => i.job?.reference ?? "", render: (i) => i.job?.reference ?? "-" },
+    { key: "job", header: "Shipment", width: 120, sortValue: (i) => i.job?.reference ?? "", render: (i) => (i.job?.reference ? <span className="ref-link">{i.job.reference}</span> : "-") },
     { key: "date", header: "Date", width: 105, sortValue: (i) => i.invoice_date, render: (i) => formatDate(i.invoice_date) },
     { key: "due", header: "Due", width: 105, sortValue: (i) => i.due_date ?? "", render: (i) => (i.due_date ? formatDate(i.due_date) : "-") },
     { key: "overdue", header: "Overdue", width: 85, sortValue: (i) => daysPastDue(i.due_date), render: (i) => <Overdue due={i.due_date} open={i.status !== "paid"} /> },
