@@ -320,13 +320,8 @@ export default function ContactsPage({
       values.ports = coverage.ports;
       values.coverage_notes = coverage.coverage_notes.trim() || null;
     }
-    if (kind === "agent") {
-      values.also_clearing_agent = fd.get("also_clearing_agent") === "on";
-    }
-    if (kind === "clearing_agent") {
-      values.also_agent = fd.get("also_agent") === "on";
-      values.also_transporter = fd.get("also_transporter") === "on";
-    }
+    // Any supplier can also be the other two types (0269).
+    for (const f of ALSO_FLAGS[kind] ?? []) values[f.key] = fd.get(f.key) === "on";
     if (kind === "client") {
       values.also_shipper = fd.get("also_shipper") === "on";
     }
@@ -395,11 +390,7 @@ export default function ContactsPage({
       values.ports = row.ports ?? [];
       values.coverage_notes = row.coverage_notes ?? null;
     }
-    if (kind === "agent") values.also_clearing_agent = Boolean(row.also_clearing_agent);
-    if (kind === "clearing_agent") {
-      values.also_agent = Boolean(row.also_agent);
-      values.also_transporter = Boolean(row.also_transporter);
-    }
+    for (const f of ALSO_FLAGS[kind] ?? []) values[f.key] = Boolean(row[f.key]);
     if (kind === "client") values.also_shipper = Boolean(row.also_shipper);
     if (kind === "supplier") values.also_customer = Boolean(row.also_customer);
     try {
@@ -417,8 +408,11 @@ export default function ContactsPage({
   // A mirror row: managed from the other contact book, read-only here.
   function mirrorOf(r: Contact): Kind | null {
     if (kind === "agent" && r.source_clearing_agent_id) return "clearing_agent";
+    if (kind === "agent" && r.source_transporter_id) return "transporter";
     if (kind === "clearing_agent" && r.source_agent_id) return "agent";
+    if (kind === "clearing_agent" && r.source_transporter_id) return "transporter";
     if (kind === "transporter" && r.source_clearing_agent_id) return "clearing_agent";
+    if (kind === "transporter" && r.source_agent_id) return "agent";
     return null;
   }
 
@@ -909,36 +903,12 @@ export default function ContactsPage({
             {isPartner && (
               <CoverageEditor value={coverage} onChange={setCoverage} />
             )}
-            {kind === "agent" && (
-              <label className="check">
-                <input
-                  type="checkbox"
-                  name="also_clearing_agent"
-                  defaultChecked={Boolean(current?.also_clearing_agent)}
-                />
-                Is also Clearing Agent
+            {(ALSO_FLAGS[kind] ?? []).map((f) => (
+              <label key={f.key} className="check">
+                <input type="checkbox" name={f.key} defaultChecked={Boolean(current?.[f.key])} />
+                {f.label}
               </label>
-            )}
-            {kind === "clearing_agent" && (
-              <label className="check">
-                <input
-                  type="checkbox"
-                  name="also_agent"
-                  defaultChecked={Boolean(current?.also_agent)}
-                />
-                Is also Agent
-              </label>
-            )}
-            {kind === "clearing_agent" && (
-              <label className="check">
-                <input
-                  type="checkbox"
-                  name="also_transporter"
-                  defaultChecked={Boolean(current?.also_transporter)}
-                />
-                Is also Transporter
-              </label>
-            )}
+            ))}
             {kind === "client" && (
               <label className="check">
                 <input
@@ -1000,25 +970,7 @@ export default function ContactsPage({
               },
               { key: "address", label: "Address", type: "textarea" },
             ];
-            if (kind === "agent")
-              f.push({
-                key: "also_clearing_agent",
-                label: "Is also Clearing Agent",
-                type: "toggle",
-              });
-            if (kind === "clearing_agent")
-              f.push(
-                {
-                  key: "also_agent",
-                  label: "Is also Agent",
-                  type: "toggle",
-                },
-                {
-                  key: "also_transporter",
-                  label: "Is also Transporter",
-                  type: "toggle",
-                },
-              );
+            for (const a of ALSO_FLAGS[kind] ?? []) f.push({ key: a.key, label: a.label, type: "toggle" });
             if (kind === "client")
               f.push({
                 key: "rate_tier",
@@ -1114,6 +1066,23 @@ function LegacyRateStructures({
 }
 
 type ContactPatch = Partial<ContactValues>;
+
+/** A supplier can be any or all of agent, transporter and clearing agent (0014 / 0247 / 0269):
+ *  each other type it is keeps a linked copy in that list. */
+const ALSO_FLAGS: Partial<Record<Kind, { key: "also_agent" | "also_transporter" | "also_clearing_agent"; label: string; type: Kind }[]>> = {
+  agent: [
+    { key: "also_transporter", label: "Is also Transporter", type: "transporter" },
+    { key: "also_clearing_agent", label: "Is also Clearing Agent", type: "clearing_agent" },
+  ],
+  transporter: [
+    { key: "also_agent", label: "Is also Agent", type: "agent" },
+    { key: "also_clearing_agent", label: "Is also Clearing Agent", type: "clearing_agent" },
+  ],
+  clearing_agent: [
+    { key: "also_agent", label: "Is also Agent", type: "agent" },
+    { key: "also_transporter", label: "Is also Transporter", type: "transporter" },
+  ],
+};
 
 /**
  * Record page for a shipper, agent, transporter, clearing or destination
@@ -1405,36 +1374,17 @@ function ContactRecord({
                   </label>
                 </>
               )}
-              {kind === "agent" && !mirror && (
-                <label className="jv-field">
-                  <span className="k">Also a clearing agent</span>
-                  <input
-                    type="checkbox"
-                    checked={!!record.also_clearing_agent}
-                    onChange={(e) => void patch({ also_clearing_agent: e.target.checked })}
-                  />
-                </label>
-              )}
-              {kind === "clearing_agent" && !mirror && (
-                <label className="jv-field">
-                  <span className="k">Also a forwarding agent</span>
-                  <input
-                    type="checkbox"
-                    checked={!!record.also_agent}
-                    onChange={(e) => void patch({ also_agent: e.target.checked })}
-                  />
-                </label>
-              )}
-              {kind === "clearing_agent" && !mirror && (
-                <label className="jv-field">
-                  <span className="k">Also a transporter</span>
-                  <input
-                    type="checkbox"
-                    checked={!!record.also_transporter}
-                    onChange={(e) => void patch({ also_transporter: e.target.checked })}
-                  />
-                </label>
-              )}
+              {!mirror &&
+                (ALSO_FLAGS[kind] ?? []).map((a) => (
+                  <label key={a.key} className="jv-field">
+                    <span className="k">{a.label.replace("Is also ", "Also a ").toLowerCase().replace(/^also a/, "Also a")}</span>
+                    <input
+                      type="checkbox"
+                      checked={!!record[a.key]}
+                      onChange={(e) => void patch({ [a.key]: e.target.checked })}
+                    />
+                  </label>
+                ))}
               <div className="jv-field">
                 <span className="k">Added</span>
                 <span className="v">{new Date(record.created_at).toLocaleDateString("en-GB")}</span>
