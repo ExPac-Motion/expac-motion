@@ -1,8 +1,8 @@
 // Accounting › Invoices (0259): every customer document with filters, and
 // the read-only document page (PDF, lines, audit timeline, actions).
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { EmptyState, ErrorNote, Loading, PageHeader } from "../../components/common";
+import { ErrorNote, Loading, PageHeader } from "../../components/common";
 import { useToast } from "../../components/Toast";
 import { formatDate, formatDateTime } from "../../lib/format";
 import { useQuery } from "@tanstack/react-query";
@@ -14,131 +14,19 @@ import {
   lineAmounts,
   money,
   useArDocument,
-  useArDocuments,
   useDeleteDraft,
   type ArAudit,
   type ArDocument,
-  type ArStatus,
 } from "../../lib/arDocuments";
 import { finaliseAndStore, makeAndStorePdf } from "./finalise";
 import EditDraft from "./EditDraft";
 import CreditNoteEditor from "./CreditNoteEditor";
 import EmailDocument from "./EmailDocument";
-import { PAYMENT_STATUS_LABEL, useOpenItems, type OpenItem } from "../../lib/arLedger";
+import { PAYMENT_STATUS_LABEL, type OpenItem } from "../../lib/arLedger";
 import { useInvoiceCustomer } from "./InvoicingTab";
 import type { Job, Quote } from "../../lib/types";
 import { useQuote } from "../../lib/hooks";
 
-const STATUSES: (ArStatus | "all")[] = ["all", "DRAFT", "FINAL", "PART_CREDITED", "CREDITED"];
-
-export default function InvoicesPage() {
-  const q = useArDocuments();
-  const openQ = useOpenItems();
-  const openById = useMemo(() => new Map((openQ.data ?? []).map((o) => [o.id, o])), [openQ.data]);
-  const [status, setStatus] = useState<ArStatus | "all">("all");
-  const [cur, setCur] = useState("all");
-  const [search, setSearch] = useState("");
-  const rows = useMemo(() => {
-    const s = search.trim().toLowerCase();
-    return (q.data ?? []).filter(
-      (d) =>
-        (status === "all" || d.status === status) &&
-        (cur === "all" || d.currency === cur) &&
-        (!s ||
-          [d.doc_number, d.customer?.company, d.job?.reference, d.customer_reference]
-            .filter(Boolean)
-            .some((v) => String(v).toLowerCase().includes(s))),
-    );
-  }, [q.data, status, cur, search]);
-
-  return (
-    <>
-      <PageHeader eyebrow="Accounting" title="Invoices" />
-      {q.isLoading ? (
-        <Loading />
-      ) : q.error ? (
-        <div className="panel">
-          <ErrorNote error={q.error} />
-          <p className="hint">Invoices need migration 0259 in Supabase.</p>
-        </div>
-      ) : (
-        <div className="panel">
-          <div className="inv-filters">
-            <input placeholder="Search number, customer, shipment…" value={search} onChange={(e) => setSearch(e.target.value)} />
-            <select value={status} onChange={(e) => setStatus(e.target.value as ArStatus | "all")}>
-              {STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {s === "all" ? "All statuses" : AR_STATUS_LABEL[s]}
-                </option>
-              ))}
-            </select>
-            <select value={cur} onChange={(e) => setCur(e.target.value)}>
-              <option value="all">All currencies</option>
-              <option>ZAR</option>
-              <option>USD</option>
-            </select>
-            <span className="hint">
-              {rows.length} document{rows.length === 1 ? "" : "s"} · create invoices from a shipment's Invoicing tab
-            </span>
-          </div>
-          {rows.length === 0 ? (
-            <EmptyState>No documents yet.</EmptyState>
-          ) : (
-            <div style={{ overflowX: "auto" }}>
-              <table className="charge-table inv-list">
-                <thead>
-                  <tr>
-                    <th>Number</th>
-                    <th>Type</th>
-                    <th>Customer</th>
-                    <th>Shipment</th>
-                    <th>Date</th>
-                    <th>Due</th>
-                    <th>Total</th>
-                    <th>Outstanding</th>
-                    <th>Status</th>
-                    <th>Sage</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((d) => (
-                    <tr key={d.id}>
-                      <td>
-                        <Link to={`/accounting/invoices/${d.id}`}>
-                          <b>{d.doc_number ?? "Draft"}</b>
-                        </Link>
-                      </td>
-                      <td>{AR_TYPE_LABEL[d.doc_type]}</td>
-                      <td>{d.customer?.company ?? "-"}</td>
-                      <td>{d.job_id ? <Link to={`/jobs/${d.job_id}`}>{d.job?.reference}</Link> : "-"}</td>
-                      <td>{formatDate(d.issue_date)}</td>
-                      <td>{d.due_date ? formatDate(d.due_date) : "-"}</td>
-                      <td>{money(d.currency, Number(d.total))}</td>
-                      <td>
-                        {openById.get(d.id) ? (
-                          <>
-                            {money(d.currency, Number(openById.get(d.id)?.outstanding))}{" "}
-                            <span className="hint">{PAYMENT_STATUS_LABEL[openById.get(d.id)!.payment_status]}</span>
-                          </>
-                        ) : (
-                          "-"
-                        )}
-                      </td>
-                      <td>
-                        <span className={`inv-status is-${d.status.toLowerCase()}`}>{AR_STATUS_LABEL[d.status]}</span>
-                      </td>
-                      <td className="hint">{d.sage_document_id ? "Synced" : d.status === "DRAFT" ? "-" : "Not yet"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      )}
-    </>
-  );
-}
 
 function auditLabel(a: ArAudit): string {
   const map: Record<string, string> = {

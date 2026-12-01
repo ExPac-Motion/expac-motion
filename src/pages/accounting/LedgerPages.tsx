@@ -12,15 +12,11 @@ import { formatDate } from "../../lib/format";
 import { supabase } from "../../lib/supabase";
 import { useClients, useCompanySettings } from "../../lib/hooks";
 import { money } from "../../lib/arDocuments";
-import { PARTNER_LABEL } from "../../lib/tariff";
-import { INVOICE_STATUS_LABEL } from "../../lib/partnerInvoices";
 import {
   daysPastDue,
   useAllocateReceipt,
-  useCreditorInvoices,
   useCustomerStatement,
   useOpenItems,
-  useReceipts,
   useRecordReceipt,
   type OpenItem,
   type Receipt,
@@ -32,19 +28,28 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /* ---------------- Payments ---------------- */
 
-function RecordPaymentModal({ onClose }: { onClose: () => void }) {
+export function RecordPaymentModal({
+  onClose,
+  initial,
+}: {
+  onClose: () => void;
+  /** Opened from an invoice row: that customer, currency and invoice. */
+  initial?: { customerId: string; currency: string; documentId?: string; amount?: number };
+}) {
   const clientsQ = useClients();
   const record = useRecordReceipt();
   const { toast, error } = useToast();
-  const [customerId, setCustomerId] = useState("");
+  const [customerId, setCustomerId] = useState(initial?.customerId ?? "");
   const [search, setSearch] = useState("");
-  const [currency, setCurrency] = useState("ZAR");
-  const [amount, setAmount] = useState("");
+  const [currency, setCurrency] = useState(initial?.currency ?? "ZAR");
+  const [amount, setAmount] = useState(initial?.amount ? initial.amount.toFixed(2) : "");
   const [date, setDate] = useState<string | null>(today());
   const [ref, setRef] = useState("");
   const [method, setMethod] = useState("EFT");
   const [notes, setNotes] = useState("");
-  const [alloc, setAlloc] = useState<Record<string, string>>({});
+  const [alloc, setAlloc] = useState<Record<string, string>>(
+    initial?.documentId && initial.amount ? { [initial.documentId]: initial.amount.toFixed(2) } : {},
+  );
   const openQ = useOpenItems(customerId || undefined);
   const open = (openQ.data ?? []).filter((o) => o.currency === currency && Number(o.outstanding) > 0);
   const allocated = round2(open.reduce((s, o) => s + (Number(alloc[o.id]) || 0), 0));
@@ -265,80 +270,6 @@ function AllocateModal({ receipt, onClose }: { receipt: Receipt; onClose: () => 
   );
 }
 
-export function PaymentsPage() {
-  const q = useReceipts();
-  const [adding, setAdding] = useState(false);
-  const [allocating, setAllocating] = useState<Receipt | null>(null);
-  return (
-    <>
-      <PageHeader
-        eyebrow="Accounting"
-        title="Payments received"
-        actions={
-          <button className="btn" onClick={() => setAdding(true)}>
-            + Record payment
-          </button>
-        }
-      />
-      {q.isLoading ? (
-        <Loading />
-      ) : q.error ? (
-        <div className="panel">
-          <ErrorNote error={q.error} />
-          <p className="hint">Payments need migration 0261 in Supabase.</p>
-        </div>
-      ) : (
-        <div className="panel">
-          {(q.data ?? []).length === 0 ? (
-            <EmptyState>No payments recorded yet.</EmptyState>
-          ) : (
-            <table className="charge-table inv-list">
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>Customer</th>
-                  <th>Reference</th>
-                  <th>Amount</th>
-                  <th>Allocated</th>
-                  <th>On account</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {(q.data ?? []).map((r) => {
-                  const used = round2((r.allocations ?? []).reduce((s, a) => s + Number(a.amount), 0));
-                  const left = round2(Number(r.amount) - used);
-                  return (
-                    <tr key={r.id}>
-                      <td>{formatDate(r.received_date)}</td>
-                      <td>{r.customer?.company}</td>
-                      <td>
-                        {r.bank_reference || "-"} <span className="hint">{r.method}</span>
-                      </td>
-                      <td>{money(r.currency, Number(r.amount))}</td>
-                      <td>{money(r.currency, used)}</td>
-                      <td>{left > 0 ? <b>{money(r.currency, left)}</b> : "-"}</td>
-                      <td style={{ textAlign: "right" }}>
-                        {left > 0 && (
-                          <button type="button" className="btn small outline" onClick={() => setAllocating(r)}>
-                            Allocate
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          )}
-        </div>
-      )}
-      {adding && <RecordPaymentModal onClose={() => setAdding(false)} />}
-      {allocating && <AllocateModal receipt={allocating} onClose={() => setAllocating(null)} />}
-    </>
-  );
-}
-
 /* ---------------- Statements ---------------- */
 
 export function StatementsPage() {
@@ -527,123 +458,4 @@ export function StatementPrintPage() {
   );
 }
 
-/* ---------------- Creditors ---------------- */
-
-const KIND_TABLE = { agent: "agents", transporter: "transporters", clearing_agent: "clearing_agents", destination_agent: "destination_agents" } as const;
-const KIND_PATH = { agent: "/agents", transporter: "/transporters", clearing_agent: "/clearing-agents", destination_agent: "/destination-agents" } as const;
-
-export function CreditorsPage() {
-  const q = useCreditorInvoices();
-  const [showPaid, setShowPaid] = useState(false);
-  const ids = useMemo(() => {
-    const m: Record<string, Set<string>> = {};
-    for (const i of q.data ?? []) (m[i.partner_kind] ??= new Set()).add(i.partner_id);
-    return m;
-  }, [q.data]);
-  const namesQ = useQuery({
-    queryKey: ["creditor_names", Object.entries(ids).map(([k, s]) => `${k}:${[...s].join(",")}`).join("|")],
-    enabled: !!q.data,
-    queryFn: async () => {
-      const out: Record<string, string> = {};
-      await Promise.all(
-        Object.entries(ids).map(async ([k, s]) => {
-          const { data } = await supabase.from(KIND_TABLE[k as keyof typeof KIND_TABLE]).select("id, company").in("id", [...s]);
-          for (const r of (data ?? []) as { id: string; company: string }[]) out[`${k}:${r.id}`] = r.company;
-        }),
-      );
-      return out;
-    },
-  });
-
-  const groups = useMemo(() => {
-    const m = new Map<string, { kind: keyof typeof KIND_TABLE; id: string; open: Record<string, number>; overdue: Record<string, number>; rows: NonNullable<typeof q.data> }>();
-    for (const i of q.data ?? []) {
-      const outstanding = Number(i.total) - (i.status === "paid" ? Number(i.paid_amount ?? i.total) : 0);
-      if (!showPaid && outstanding <= 0.004) continue;
-      const k = `${i.partner_kind}:${i.partner_id}`;
-      const g = m.get(k) ?? { kind: i.partner_kind, id: i.partner_id, open: {}, overdue: {}, rows: [] };
-      g.rows.push(i);
-      g.open[i.currency] = (g.open[i.currency] ?? 0) + outstanding;
-      if (daysPastDue(i.due_date) > 0 && outstanding > 0) g.overdue[i.currency] = (g.overdue[i.currency] ?? 0) + outstanding;
-      m.set(k, g);
-    }
-    return [...m.values()];
-  }, [q.data, showPaid]);
-  const fmt = (m: Record<string, number>) =>
-    Object.entries(m)
-      .filter(([, v]) => v > 0.004)
-      .map(([c, v]) => money(c, v))
-      .join(" + ") || "-";
-
-  return (
-    <>
-      <PageHeader eyebrow="Accounting" title="Creditors (supplier invoices)" />
-      {q.isLoading ? (
-        <Loading />
-      ) : q.error ? (
-        <ErrorNote error={q.error} />
-      ) : (
-        <div className="panel">
-          <div className="inv-filters">
-            <label className="pc-agree" style={{ margin: 0 }}>
-              <input type="checkbox" checked={showPaid} onChange={(e) => setShowPaid(e.target.checked)} />
-              <span>Include paid invoices</span>
-            </label>
-            <span className="hint">Invoices suppliers submitted on the supplier portal. Approve, query or pay them on the supplier's record.</span>
-          </div>
-          {groups.length === 0 ? (
-            <EmptyState>Nothing outstanding to suppliers.</EmptyState>
-          ) : (
-            groups.map((g) => (
-              <div key={`${g.kind}:${g.id}`} className="cr-group">
-                <div className="cr-head">
-                  <div>
-                    <Link to={`${KIND_PATH[g.kind]}/${g.id}?tab=invoices`}>
-                      <b>{namesQ.data?.[`${g.kind}:${g.id}`] ?? PARTNER_LABEL[g.kind]}</b>
-                    </Link>
-                    <span className="hint"> · {PARTNER_LABEL[g.kind]}</span>
-                  </div>
-                  <div>
-                    Outstanding <b>{fmt(g.open)}</b>
-                    {Object.keys(g.overdue).length > 0 && <span className="st-late"> · overdue {fmt(g.overdue)}</span>}
-                  </div>
-                </div>
-                <table className="charge-table inv-list">
-                  <thead>
-                    <tr>
-                      <th>Invoice</th>
-                      <th>Shipment</th>
-                      <th>Date</th>
-                      <th>Due</th>
-                      <th>Total</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {g.rows.map((i) => (
-                      <tr key={i.id}>
-                        <td>{i.invoice_no}</td>
-                        <td>
-                          <Link to={`/jobs/${i.job_id}?tab=invoicing`}>{i.job?.reference}</Link>
-                        </td>
-                        <td>{formatDate(i.invoice_date)}</td>
-                        <td>
-                          {i.due_date ? formatDate(i.due_date) : "-"}
-                          {daysPastDue(i.due_date) > 0 && i.status !== "paid" && <span className="st-late"> overdue</span>}
-                        </td>
-                        <td>{money(i.currency, Number(i.total))}</td>
-                        <td>
-                          <span className={`pi-status is-${i.status}`}>{INVOICE_STATUS_LABEL[i.status]}</span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ))
-          )}
-        </div>
-      )}
-    </>
-  );
-}
+export { AllocateModal as AllocateModalExport };

@@ -44,11 +44,13 @@ import HousePrintPage from "./pages/shipments/HousePrintPage";
 import ClientsPage from "./pages/ClientsPage";
 import SuppliersPage from "./pages/SuppliersPage";
 import AgentsPage from "./pages/AgentsPage";
-import InvoicesPage, { InvoiceDetailPage } from "./pages/accounting/InvoicesPage";
+import { InvoiceDetailPage } from "./pages/accounting/InvoicesPage";
 import InvoicePrintPage from "./pages/accounting/InvoicePrintPage";
-import DueInvoicingPage from "./pages/accounting/DueInvoicingPage";
+import AccountingDashboard from "./pages/accounting/AccountingDashboard";
+import AgeAnalysisPage from "./pages/accounting/AgeAnalysisPage";
+import { CreditorsGrid, DueInvoicingGrid, InvoicesGrid, PaymentsGrid } from "./pages/accounting/AccountingGrids";
 import BusinessBudgetPage from "./pages/accounting/BusinessBudgetPage";
-import { CreditorsPage, PaymentsPage, StatementPrintPage, StatementsPage } from "./pages/accounting/LedgerPages";
+import { StatementPrintPage, StatementsPage } from "./pages/accounting/LedgerPages";
 import TransportersPage from "./pages/TransportersPage";
 import RateStructureDemoPage from "./pages/partners/RateStructureDemoPage";
 import TierSheetsPage from "./pages/rates/TierSheetsPage";
@@ -440,12 +442,14 @@ function AppRoutes() {
             <Route path="suppliers" element={<NeedsPerm perm="suppliers"><SuppliersPage /></NeedsPerm>} />
             <Route path="suppliers/:id" element={<NeedsPerm perm="suppliers"><SuppliersPage /></NeedsPerm>} />
             <Route path="agents" element={<NeedsPerm perm="suppliers"><AgentsPage /></NeedsPerm>} />
-            <Route path="accounting" element={<NeedsPerm perm="accounting"><DueInvoicingPage /></NeedsPerm>} />
-            <Route path="accounting/invoices" element={<NeedsPerm perm="accounting"><InvoicesPage /></NeedsPerm>} />
+            <Route path="accounting" element={<NeedsPerm perm="accounting"><AccountingDashboard /></NeedsPerm>} />
+            <Route path="accounting/due" element={<NeedsPerm perm="accounting"><DueInvoicingGrid /></NeedsPerm>} />
+            <Route path="accounting/age-analysis" element={<NeedsPerm perm="accounting"><AgeAnalysisPage /></NeedsPerm>} />
+            <Route path="accounting/invoices" element={<NeedsPerm perm="accounting"><InvoicesGrid /></NeedsPerm>} />
             <Route path="accounting/invoices/:id" element={<NeedsPerm perm="accounting"><InvoiceDetailPage /></NeedsPerm>} />
-            <Route path="accounting/payments" element={<NeedsPerm perm="accounting"><PaymentsPage /></NeedsPerm>} />
+            <Route path="accounting/payments" element={<NeedsPerm perm="accounting"><PaymentsGrid /></NeedsPerm>} />
             <Route path="accounting/statements" element={<NeedsPerm perm="accounting"><StatementsPage /></NeedsPerm>} />
-            <Route path="accounting/creditors" element={<NeedsPerm perm="accounting"><CreditorsPage /></NeedsPerm>} />
+            <Route path="accounting/creditors" element={<NeedsPerm perm="accounting"><CreditorsGrid /></NeedsPerm>} />
             <Route path="accounting/budget" element={<NeedsPerm perm="accounting"><BusinessBudgetPage /></NeedsPerm>} />
             <Route path="agents/:id" element={<NeedsPerm perm="suppliers"><AgentsPage /></NeedsPerm>} />
             <Route path="transporters" element={<NeedsPerm perm="suppliers"><TransportersPage /></NeedsPerm>} />
