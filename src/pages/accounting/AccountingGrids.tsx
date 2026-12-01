@@ -40,7 +40,8 @@ import EmailDocument from "./EmailDocument";
 import AttachmentsModal from "./AttachmentsModal";
 import { useInvoiceCustomer } from "./InvoicingTab";
 import { RecordPaymentModal, AllocateModalExport as AllocateModal } from "./LedgerPages";
-import type { OpsTaskPatch, QuoteLine } from "../../lib/types";
+import { shipmentStatusSlug, type OpsTaskPatch, type QuoteLine } from "../../lib/types";
+import { stepLabel } from "../../lib/steps";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -365,7 +366,17 @@ export function DueInvoicingGrid() {
     { key: "customer", header: "Customer", width: 220, sortValue: (j) => j.client?.company ?? "", render: (j) => j.client?.company ?? "-" },
     { key: "mode", header: "Mode", width: 140, sortValue: (j) => j.mode, render: (j) => j.mode },
     { key: "route", header: "Route", width: 220, render: (j) => `${j.origin ?? "-"} → ${j.destination ?? "-"}` },
-    { key: "status", header: "Status", width: 130, sortValue: (j) => j.shipment_status ?? "", render: (j) => j.shipment_status },
+    {
+      key: "status",
+      header: "Status",
+      width: 140,
+      sortValue: (j) => j.shipment_status ?? "",
+      render: (j) => (
+        <span className={`job-status job-status-pill is-${shipmentStatusSlug(j.shipment_status)}`}>
+          {j.shipment_status ? stepLabel(j.shipment_status, j.mode) : "Not set"}
+        </span>
+      ),
+    },
     { key: "eta", header: "ETA", width: 105, sortValue: (j) => j.eta ?? "", render: (j) => (j.eta ? formatDate(j.eta) : "-") },
     { key: "po", header: "PO", width: 110, defaultHidden: true, render: (j) => j.po_no ?? "-" },
     {
