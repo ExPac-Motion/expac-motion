@@ -2383,7 +2383,7 @@ export async function getShipmentDocumentUrl(
 /* ---------- Customs: clearance files (0230) ---------- */
 
 const CUSTOMS_SELECT =
-  "*, job:jobs(id,reference,mode,shipment_status,shipment_kind,master_job_id,awb_mbl,container_no,vessel_name,carrier_name,eta,etd,origin,destination,po_no, client:clients(id,company)), agent:clearing_agents(id,company,email,contact,phone)";
+  "*, job:jobs(id,reference,mode,shipment_status,shipment_kind,master_job_id,awb_mbl,container_no,vessel_name,carrier_name,eta,etd,origin,destination,po_no,no_customs,no_customs_reason, client:clients(id,company)), agent:clearing_agents(id,company,email,contact,phone)";
 
 /** Open customs files, plus the ones closed in the last 60 days. */
 export async function listCustomsFiles(): Promise<CustomsFile[]> {

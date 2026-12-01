@@ -19,7 +19,7 @@ import { formatDate } from "../../lib/format";
 import { shipmentStatusSlug, type CustomsFile, type CustomsStage, type ShipmentDocument } from "../../lib/types";
 import CustomsFileModal from "./CustomsFileModal";
 
-type View = "open" | "anf" | "docs_pending" | "ready" | "with_agent" | "query" | "release" | "cleared";
+type View = "open" | "anf" | "docs_pending" | "ready" | "with_agent" | "query" | "release" | "cleared" | "not_clearing";
 const VIEWS: { key: View; label: string }[] = [
   { key: "open", label: "All open" },
   { key: "anf", label: "ANF in, not handed over" },
@@ -29,6 +29,7 @@ const VIEWS: { key: View; label: string }[] = [
   { key: "query", label: "Queries" },
   { key: "release", label: "Release to send" },
   { key: "cleared", label: "Cleared" },
+  { key: "not_clearing", label: "Not clearing (removed)" },
 ];
 
 export default function CustomsPage() {
@@ -63,6 +64,8 @@ function inView(f: CustomsFile, v: View): boolean {
       return open && f.stage === "query";
     case "release":
       return f.stage === "cleared" && !f.release_sent_at && (daysBetween(f.cleared_at) ?? 99) <= 30;
+    case "not_clearing":
+      return !!f.job?.no_customs;
     case "cleared":
       return f.stage === "cleared";
   }
