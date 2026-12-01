@@ -1,0 +1,811 @@
+// Accounting › Accountant's Area (0271): invite the accountant (an
+// Accounting-only login), send them a note (with report CSVs attached),
+// management reports (Profit and Loss, Budget report, Profit per shipment),
+// transaction reports, the audit trail and the VAT report. Everything is
+// worked out from Motion's data in ZAR; Sage keeps the books.
+import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { ErrorNote, Loading, PageHeader } from "../../components/common";
+import { useToast } from "../../components/Toast";
+import { formatDate, formatDateTime } from "../../lib/format";
+import { supabase } from "../../lib/supabase";
+import { useMyProfile, useProfiles, useUpdateProfile } from "../../lib/hooks";
+import { STAFF_PERMS, type PermKey } from "../../lib/permissions";
+import { sendMail, SUPPORT_BCC } from "../../lib/mail";
+import { useAccountingSettings, useSaveRows, type AccountingSettings } from "../../lib/accounting";
+import { money } from "../../lib/arDocuments";
+import { docZar, downloadCsv, monthsBetween, supplierZar, useReportData, type ReportData } from "../../lib/accReports";
+
+type Section = "invite" | "note" | "pnl" | "budget" | "shipments" | "transactions" | "audit" | "vat";
+const MENU: { group?: string; key: Section; label: string }[] = [
+  { key: "invite", label: "Invite My Accountant" },
+  { key: "note", label: "Send a Note To My Accountant" },
+  { group: "Management reports", key: "pnl", label: "Profit and Loss" },
+  { key: "budget", label: "Budget Report" },
+  { key: "shipments", label: "Profit per Shipment" },
+  { group: "Transaction reports", key: "transactions", label: "Transactions" },
+  { group: "Audit reports", key: "audit", label: "Audit Trail" },
+  { group: "VAT", key: "vat", label: "VAT Report" },
+];
+
+const z = (v: number) => money("ZAR", v);
+const monthName = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString("en-ZA", { month: "short", year: "2-digit", timeZone: "UTC" });
+const thisMonth = () => new Date().toISOString().slice(0, 7);
+function addMonths(m: string, n: number) {
+  const [y, mo] = m.split("-").map(Number);
+  const d = new Date(Date.UTC(y, mo - 1 + n, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+/** The last 36 months, newest first (no native month picker; dates follow dd/mm/yyyy elsewhere). */
+const MONTH_OPTIONS = Array.from({ length: 36 }, (_, i) => addMonths(thisMonth(), -i));
+const monthLong = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString("en-ZA", { month: "long", year: "numeric", timeZone: "UTC" });
+/* ---------------- Calculations ---------------- */
+
+interface PnlRow {
+  label: string;
+  values: number[];
+  total: number;
+  kind?: "head" | "sub" | "grand";
+}
+
+function buildPnl(data: ReportData, months: string[]): PnlRow[] {
+  const idx = (iso: string) => months.indexOf(iso.slice(0, 7));
+  const zero = () => months.map(() => 0);
+  const income = zero();
+  const disb = zero();
+  const cos = zero();
+  const exp: Record<string, number[]> = {};
+  for (const d of data.docs) {
+    const i = idx(d.issue_date);
+    if (i < 0) continue;
+    const v = docZar(d);
+    income[i] += v.net;
+    disb[i] += v.disb;
+  }
+  for (const s of data.supplier) {
+    const i = idx(s.invoice_date);
+    if (i < 0) continue;
+    cos[i] += supplierZar(s, data.rates).net;
+  }
+  for (const b of data.budget) {
+    if (b.kind !== "expense") continue;
+    const i = idx(b.occurred_on);
+    if (i < 0 || b.category === "Balance Brought Forward") continue;
+    const k = b.category?.trim() || "Other expenses";
+    (exp[k] ??= zero())[i] += Number(b.amount);
+  }
+  const sum = (a: number[]) => a.reduce((s, v) => s + v, 0);
+  const gp = income.map((v, i) => v - cos[i]);
+  const expTotal = months.map((_, i) => Object.values(exp).reduce((s, a) => s + a[i], 0));
+  const net = gp.map((v, i) => v - expTotal[i]);
+  const rows: PnlRow[] = [
+    { label: "Income", values: zero(), total: 0, kind: "head" },
+    { label: "Freight & services invoiced (excl. VAT, less credit notes)", values: income, total: sum(income) },
+    { label: "Cost of sales", values: zero(), total: 0, kind: "head" },
+    { label: "Supplier invoices (excl. VAT)", values: cos, total: sum(cos) },
+    { label: "Gross profit", values: gp, total: sum(gp), kind: "sub" },
+    { label: "Expenses (Business Budget)", values: zero(), total: 0, kind: "head" },
+    ...Object.entries(exp)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([k, v]) => ({ label: k, values: v, total: sum(v) })),
+    { label: "Total expenses", values: expTotal, total: sum(expTotal), kind: "sub" },
+    { label: "Net profit", values: net, total: sum(net), kind: "grand" },
+    { label: "Disbursements recovered (duty / customs VAT, not income)", values: disb, total: sum(disb) },
+  ];
+  return rows;
+}
+
+function pnlCsv(rows: PnlRow[], months: string[]): (string | number)[][] {
+  return [["", ...months.map(monthName), "Total"], ...rows.map((r) => [r.label, ...(r.kind === "head" ? months.map(() => "") : r.values), r.kind === "head" ? "" : r.total])];
+}
+
+interface VatSummary {
+  output: number;
+  creditOutput: number;
+  input: number;
+  adj: number;
+  docs: { date: string; ref: string; party: string; net: number; vat: number; type: string }[];
+  supplier: { date: string; ref: string; party: string; net: number; vat: number }[];
+}
+
+function buildVat(data: ReportData, from: string, to: string): VatSummary {
+  const inRange = (d: string) => d.slice(0, 7) >= from && d.slice(0, 7) <= to;
+  const out: VatSummary = { output: 0, creditOutput: 0, input: 0, adj: 0, docs: [], supplier: [] };
+  for (const d of data.docs) {
+    if (!inRange(d.issue_date)) continue;
+    const v = docZar(d);
+    if (d.doc_type === "CREDIT_NOTE") out.creditOutput += -v.vat;
+    else out.output += v.vat;
+    const rate = d.currency === "ZAR" ? 1 : Number(d.exchange_rate) || 0;
+    for (const l of d.lines) if (l.vat_code === "ADJ") out.adj += Number(l.line_net) * rate * (d.doc_type === "CREDIT_NOTE" ? -1 : 1);
+    out.docs.push({
+      date: d.issue_date,
+      ref: d.doc_number ?? "",
+      party: d.customer?.company ?? "",
+      net: v.net + v.disb,
+      vat: v.vat,
+      type: d.doc_type === "CREDIT_NOTE" ? "Credit note" : "Tax invoice",
+    });
+  }
+  for (const s of data.supplier) {
+    if (!inRange(s.invoice_date)) continue;
+    const v = supplierZar(s, data.rates);
+    out.input += v.vat;
+    out.supplier.push({ date: s.invoice_date, ref: s.invoice_no, party: s.job?.reference ?? "", net: v.net, vat: v.vat });
+  }
+  out.docs.sort((a, b) => a.date.localeCompare(b.date));
+  out.supplier.sort((a, b) => a.date.localeCompare(b.date));
+  return out;
+}
+
+/* ---------------- Sections ---------------- */
+
+function InviteSection({ settings }: { settings: AccountingSettings | null | undefined }) {
+  const me = useMyProfile().data;
+  const profilesQ = useProfiles();
+  const update = useUpdateProfile();
+  const save = useSaveRows<Partial<AccountingSettings>>("accounting_settings", "id");
+  const { toast, error } = useToast();
+  const [name, setName] = useState(settings?.accountant_name ?? "");
+  const [firm, setFirm] = useState(settings?.accountant_firm ?? "");
+  const [email, setEmail] = useState(settings?.accountant_email ?? "");
+  const [pick, setPick] = useState("");
+  useEffect(() => {
+    setName(settings?.accountant_name ?? "");
+    setFirm(settings?.accountant_firm ?? "");
+    setEmail(settings?.accountant_email ?? "");
+  }, [settings]);
+  const staff = (profilesQ.data ?? []).filter((p) => p.role === "user");
+  const accountants = staff.filter((p) => (p.permissions as Record<string, boolean> | null)?.accounting);
+  const isAdmin = me?.role === "admin";
+
+  async function grant() {
+    const p = staff.find((x) => x.id === pick);
+    if (!p) return;
+    const perms: Partial<Record<PermKey, boolean>> = {};
+    for (const d of STAFF_PERMS) perms[d.key] = d.key === "accounting";
+    try {
+      await update.mutateAsync({ id: p.id, patch: { permissions: perms } });
+      toast(`${p.full_name || p.email} now has Accounting-only access`);
+      setPick("");
+    } catch (e) {
+      error(e instanceof Error ? e.message : "Could not change access");
+    }
+  }
+
+  return (
+    <div className="aa-sec">
+      <h3>Invite my accountant</h3>
+      <p className="hint">Your accountant gets their own Motion login that opens only Accounting (read and work in invoices, payments, statements, reports and the VAT report), nothing else in Motion.</p>
+      <div className="pb-grid">
+        <div className="field">
+          <label>Accountant's name</label>
+          <input value={name} onChange={(e) => setName(e.target.value)} />
+        </div>
+        <div className="field">
+          <label>Firm</label>
+          <input value={firm} onChange={(e) => setFirm(e.target.value)} />
+        </div>
+        <div className="field">
+          <label>Email</label>
+          <input value={email} onChange={(e) => setEmail(e.target.value)} />
+        </div>
+      </div>
+      <button
+        type="button"
+        className="btn outline"
+        disabled={save.isPending}
+        onClick={async () => {
+          try {
+            await save.mutateAsync({ id: 1, accountant_name: name.trim() || null, accountant_firm: firm.trim() || null, accountant_email: email.trim() || null });
+            toast("Accountant details saved");
+          } catch (e) {
+            error(e instanceof Error ? e.message : "Could not save");
+          }
+        }}
+      >
+        Save accountant details
+      </button>
+      <ol className="aa-steps">
+        <li>
+          Create their login in Supabase (Authentication › Users › Add user, with {email || "their email"}). Logins can't sign up as staff by
+          themselves.
+        </li>
+        <li>In Settings › Customers on Portal, set the new login to <b>Standard User</b>.</li>
+        <li>
+          Pick it below and click <b>Give Accounting-only access</b>: Accounting on, every other part of Motion off.
+        </li>
+      </ol>
+      {isAdmin ? (
+        <div className="aa-row">
+          <select value={pick} onChange={(e) => setPick(e.target.value)}>
+            <option value="">— pick the login —</option>
+            {staff.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.full_name || p.email}
+              </option>
+            ))}
+          </select>
+          <button type="button" className="btn" disabled={!pick || update.isPending} onClick={grant}>
+            Give Accounting-only access
+          </button>
+        </div>
+      ) : (
+        <p className="hint">Only an Admin can give a login access.</p>
+      )}
+      {accountants.length > 0 && (
+        <p className="hint">
+          Logins with Accounting access: <b>{accountants.map((p) => p.full_name || p.email).join(", ")}</b>
+        </p>
+      )}
+    </div>
+  );
+}
+
+function NoteSection({ settings, data, from, to }: { settings: AccountingSettings | null | undefined; data?: ReportData; from: string; to: string }) {
+  const { toast, error } = useToast();
+  const [to_, setTo] = useState(settings?.accountant_email ?? "");
+  const [subject, setSubject] = useState(`Note from ExPac Forwarding`);
+  const [body, setBody] = useState(`Hi ${settings?.accountant_name ?? ""},\n\n\n\nKind regards,\nExPac Forwarding`);
+  const [attachPnl, setAttachPnl] = useState(false);
+  const [attachVat, setAttachVat] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!to_ && settings?.accountant_email) setTo(settings.accountant_email);
+  }, [settings, to_]);
+  const notesQ = useQuery({
+    queryKey: ["acc_accountant_notes"],
+    retry: false,
+    queryFn: async () => {
+      const { data: rows } = await supabase.from("acc_accountant_notes").select("*").order("sent_at", { ascending: false }).limit(20);
+      return (rows ?? []) as { id: string; subject: string; sent_to: string; sent_at: string; attachments: string[] }[];
+    },
+  });
+  const b64 = (rows: (string | number)[][]) => {
+    const esc = (v: string | number) => (typeof v === "number" ? v.toFixed(2) : `"${String(v).replace(/"/g, '""')}"`);
+    return btoa(unescape(encodeURIComponent(rows.map((r) => r.map(esc).join(",")).join("\n"))));
+  };
+
+  async function send() {
+    const list = to_.split(/[,;\s]+/).filter(Boolean);
+    if (!list.length) return error("Add the accountant's email");
+    setBusy(true);
+    try {
+      const attachments: { filename: string; content: string }[] = [];
+      if (data && attachPnl) {
+        const months = monthsBetween(from, to);
+        attachments.push({ filename: `profit-and-loss-${from}-${to}.csv`, content: b64(pnlCsv(buildPnl(data, months), months)) });
+      }
+      if (data && attachVat) {
+        const v = buildVat(data, from, to);
+        attachments.push({
+          filename: `vat-report-${from}-${to}.csv`,
+          content: b64([
+            ["Output VAT", v.output],
+            ["Less credit notes", -v.creditOutput],
+            ["Input VAT (supplier invoices)", -v.input],
+            ["Net VAT", v.output - v.creditOutput - v.input],
+            [],
+            ["Date", "Document", "Customer", "Net (ZAR)", "VAT (ZAR)"],
+            ...v.docs.map((d) => [d.date, `${d.type} ${d.ref}`, d.party, d.net, d.vat]),
+            [],
+            ["Date", "Supplier invoice", "Shipment", "Net (ZAR)", "VAT (ZAR)"],
+            ...v.supplier.map((s) => [s.date, s.ref, s.party, s.net, s.vat]),
+          ]),
+        });
+      }
+      await sendMail({
+        to: list,
+        bcc: SUPPORT_BCC,
+        subject,
+        text: body,
+        html: `<div style="font-family:Aptos,Calibri,Arial,sans-serif;font-size:11pt;white-space:pre-line">${body.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</div>`,
+        attachments,
+      });
+      await supabase.from("acc_accountant_notes").insert({ subject, body, sent_to: list.join(", "), attachments: attachments.map((a) => a.filename) });
+      void notesQ.refetch();
+      toast(`Sent to ${list.join(", ")}`);
+    } catch (e) {
+      error(e instanceof Error ? e.message : "Could not send");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="aa-sec">
+      <h3>Send a note to my accountant</h3>
+      <div className="field">
+        <label>To</label>
+        <input value={to_} onChange={(e) => setTo(e.target.value)} placeholder="accountant@firm.co.za" />
+      </div>
+      <div className="field">
+        <label>Subject</label>
+        <input value={subject} onChange={(e) => setSubject(e.target.value)} />
+      </div>
+      <div className="field">
+        <label>Message</label>
+        <textarea rows={8} value={body} onChange={(e) => setBody(e.target.value)} />
+      </div>
+      <div className="aa-row">
+        <label className="pc-agree">
+          <input type="checkbox" checked={attachPnl} onChange={(e) => setAttachPnl(e.target.checked)} />
+          <span>Attach Profit and Loss ({monthName(from)} – {monthName(to)}, CSV)</span>
+        </label>
+        <label className="pc-agree">
+          <input type="checkbox" checked={attachVat} onChange={(e) => setAttachVat(e.target.checked)} />
+          <span>Attach VAT report (same period, CSV)</span>
+        </label>
+        <button type="button" className="btn" disabled={busy} onClick={send} style={{ marginLeft: "auto" }}>
+          {busy ? "Sending…" : "Send note"}
+        </button>
+      </div>
+      {(notesQ.data ?? []).length > 0 && (
+        <>
+          <h4>Notes sent</h4>
+          <table className="charge-table inv-list">
+            <tbody>
+              {(notesQ.data ?? []).map((n) => (
+                <tr key={n.id}>
+                  <td>{formatDateTime(n.sent_at)}</td>
+                  <td>{n.subject}</td>
+                  <td className="hint">{n.sent_to}</td>
+                  <td className="hint">{n.attachments.join(", ")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+    </div>
+  );
+}
+
+function PnlSection({ data, from, to }: { data: ReportData; from: string; to: string }) {
+  const months = monthsBetween(from, to);
+  const rows = useMemo(() => buildPnl(data, months), [data, months.join()]);
+  return (
+    <div className="aa-sec">
+      <div className="aa-sec-head">
+        <h3>Profit and Loss</h3>
+        <button type="button" className="btn outline small" onClick={() => downloadCsv(`profit-and-loss-${from}-${to}.csv`, pnlCsv(rows, months))}>
+          Export CSV
+        </button>
+      </div>
+      <p className="hint">
+        From Motion's data, in ZAR: invoices less credit notes, supplier invoices and Business Budget expenses. A management view, not
+        the books (those stay in Sage).
+      </p>
+      <div style={{ overflowX: "auto" }}>
+        <table className="charge-table aa-table">
+          <thead>
+            <tr>
+              <th />
+              {months.map((m) => (
+                <th key={m}>{monthName(m)}</th>
+              ))}
+              <th>Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.label} className={r.kind ? `aa-${r.kind}` : undefined}>
+                <td>{r.label}</td>
+                {r.kind === "head"
+                  ? months.map((m) => <td key={m} />)
+                  : r.values.map((v, i) => (
+                      <td key={i} className={v < 0 ? "bk-out" : undefined}>
+                        {v ? z(v) : "–"}
+                      </td>
+                    ))}
+                <td>{r.kind === "head" ? "" : <b className={r.total < 0 ? "bk-out" : undefined}>{z(r.total)}</b>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function BudgetSection({ data, from, to }: { data: ReportData; from: string; to: string }) {
+  const rows = useMemo(() => {
+    const m = new Map<string, { kind: string; cat: string; budget: number; actual: number }>();
+    for (const b of data.budget) {
+      const mo = b.occurred_on.slice(0, 7);
+      if (mo < from || mo > to || b.category === "Balance Brought Forward") continue;
+      const k = `${b.kind}|${b.category ?? "Other"}`;
+      const r = m.get(k) ?? { kind: b.kind, cat: b.category ?? "Other", budget: 0, actual: 0 };
+      r.budget += Number(b.amount);
+      r.actual += Number(b.amount_paid);
+      m.set(k, r);
+    }
+    return [...m.values()].sort((a, b) => a.kind.localeCompare(b.kind) || a.cat.localeCompare(b.cat));
+  }, [data, from, to]);
+  const csv = () =>
+    downloadCsv(`budget-report-${from}-${to}.csv`, [["Type", "Category", "Budget", "Actual (paid)", "Variance"], ...rows.map((r) => [r.kind, r.cat, r.budget, r.actual, r.budget - r.actual])]);
+  return (
+    <div className="aa-sec">
+      <div className="aa-sec-head">
+        <h3>Budget report</h3>
+        <button type="button" className="btn outline small" onClick={csv}>
+          Export CSV
+        </button>
+      </div>
+      <p className="hint">Business Budget per category for the period: what was budgeted against what was actually paid.</p>
+      {rows.length === 0 ? (
+        <p className="hint">No budget lines in this period (Accounting › Budget &amp; Expenses).</p>
+      ) : (
+        <table className="charge-table aa-table">
+          <thead>
+            <tr>
+              <th>Type</th>
+              <th>Category</th>
+              <th>Budget</th>
+              <th>Actual (paid)</th>
+              <th>Variance</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={`${r.kind}${r.cat}`}>
+                <td>{r.kind === "income" ? "Income" : "Expense"}</td>
+                <td>{r.cat}</td>
+                <td>{z(r.budget)}</td>
+                <td>{z(r.actual)}</td>
+                <td className={r.budget - r.actual < 0 ? "bk-out" : undefined}>{z(r.budget - r.actual)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+function ShipmentsSection({ data, from, to }: { data: ReportData; from: string; to: string }) {
+  const rows = useMemo(() => {
+    const m = new Map<string, { ref: string; customer: string; income: number; cost: number }>();
+    for (const d of data.docs) {
+      if (!d.job_id || d.issue_date.slice(0, 7) < from || d.issue_date.slice(0, 7) > to) continue;
+      const r = m.get(d.job_id) ?? { ref: d.job?.reference ?? "", customer: d.customer?.company ?? "", income: 0, cost: 0 };
+      r.income += docZar(d).net;
+      m.set(d.job_id, r);
+    }
+    for (const s of data.supplier) {
+      const r = m.get(s.job_id);
+      if (r) r.cost += supplierZar(s, data.rates).net;
+    }
+    return [...m.values()].map((r) => ({ ...r, gp: r.income - r.cost })).sort((a, b) => b.gp - a.gp);
+  }, [data, from, to]);
+  const tot = rows.reduce((s, r) => ({ income: s.income + r.income, cost: s.cost + r.cost }), { income: 0, cost: 0 });
+  return (
+    <div className="aa-sec">
+      <div className="aa-sec-head">
+        <h3>Profit per shipment</h3>
+        <button
+          type="button"
+          className="btn outline small"
+          onClick={() =>
+            downloadCsv(`profit-per-shipment-${from}-${to}.csv`, [
+              ["Shipment", "Customer", "Invoiced (excl. VAT)", "Supplier costs", "Gross profit", "GP %"],
+              ...rows.map((r) => [r.ref, r.customer, r.income, r.cost, r.gp, r.income ? (r.gp / r.income) * 100 : 0]),
+            ])
+          }
+        >
+          Export CSV
+        </button>
+      </div>
+      <p className="hint">Shipments invoiced in the period: invoiced excl. VAT (less credit notes, no disbursements) against their supplier invoices.</p>
+      <table className="charge-table aa-table">
+        <thead>
+          <tr>
+            <th>Shipment</th>
+            <th>Customer</th>
+            <th>Invoiced</th>
+            <th>Supplier costs</th>
+            <th>Gross profit</th>
+            <th>GP %</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.ref}>
+              <td>
+                <span className="ref-link">{r.ref}</span>
+              </td>
+              <td>{r.customer}</td>
+              <td>{z(r.income)}</td>
+              <td>{r.cost ? z(r.cost) : <span className="hint">no supplier invoice yet</span>}</td>
+              <td className={r.gp < 0 ? "bk-out" : undefined}>
+                <b>{z(r.gp)}</b>
+              </td>
+              <td>{r.income ? `${((r.gp / r.income) * 100).toFixed(1)}%` : "-"}</td>
+            </tr>
+          ))}
+          <tr className="aa-grand">
+            <td>Total</td>
+            <td />
+            <td>{z(tot.income)}</td>
+            <td>{z(tot.cost)}</td>
+            <td>{z(tot.income - tot.cost)}</td>
+            <td>{tot.income ? `${(((tot.income - tot.cost) / tot.income) * 100).toFixed(1)}%` : "-"}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function TransactionsSection() {
+  const links: [string, string, string][] = [
+    ["/accounting/invoices", "Customer invoices & credit notes", "Every customer document, with outstanding and payment status"],
+    ["/accounting/payments", "Payments received", "Customer payments and how they were allocated"],
+    ["/accounting/creditors", "Supplier invoices", "Every supplier (creditor) invoice and what's still owed"],
+    ["/accounting/banking", "Bank movements", "Cash in and out of each account with a running balance"],
+    ["/accounting/statements", "Customer statements", "Statement per customer with ageing"],
+    ["/accounting/age-analysis", "Age analysis", "Debtors and creditors ageing, in ZAR or per currency"],
+  ];
+  return (
+    <div className="aa-sec">
+      <h3>Transaction reports</h3>
+      <div className="aa-links">
+        {links.map(([to, label, hint]) => (
+          <Link key={to} to={to} className="aa-link">
+            <b>{label}</b>
+            <span className="hint">{hint}</span>
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function AuditSection() {
+  const q = useQuery({
+    queryKey: ["acc_audit_trail"],
+    retry: false,
+    queryFn: async () => {
+      const [a, p] = await Promise.all([
+        supabase.from("ar_audit_log").select("id, document_id, action, actor_id, at, after_json").not("action", "like", "line_%").order("at", { ascending: false }).limit(300),
+        supabase.from("profiles").select("id, full_name, email"),
+      ]);
+      const names = new Map(((p.data ?? []) as { id: string; full_name: string | null; email: string | null }[]).map((x) => [x.id, x.full_name || x.email || ""]));
+      return ((a.data ?? []) as { id: string; document_id: string; action: string; actor_id: string | null; at: string; after_json: Record<string, unknown> | null }[]).map((r) => ({
+        ...r,
+        who: (r.actor_id && names.get(r.actor_id)) || "System",
+        doc: String(r.after_json?.doc_number ?? r.after_json?.receipt_id ?? ""),
+      }));
+    },
+  });
+  const LABEL: Record<string, string> = {
+    insert: "Draft created",
+    update: "Draft edited",
+    delete: "Draft deleted",
+    finalise: "Finalised",
+    pdf_stored: "PDF stored",
+    emailed: "Emailed",
+    payment: "Payment allocated",
+    deposit_applied: "Deposit applied",
+    credited: "Credit note issued",
+  };
+  return (
+    <div className="aa-sec">
+      <h3>Audit trail</h3>
+      <p className="hint">Every change to customer documents (latest 300): who did what and when. Finalised documents can't be changed by anyone.</p>
+      {q.isLoading ? (
+        <Loading />
+      ) : (
+        <table className="charge-table aa-table">
+          <thead>
+            <tr>
+              <th>When</th>
+              <th>Who</th>
+              <th>What</th>
+              <th>Document</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(q.data ?? []).map((r) => (
+              <tr key={r.id}>
+                <td>{formatDateTime(r.at)}</td>
+                <td>{r.who}</td>
+                <td>{LABEL[r.action] ?? r.action}</td>
+                <td>
+                  <Link to={`/accounting/invoices/${r.document_id}`} className="ref-link">
+                    {r.doc || "open"}
+                  </Link>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+function VatSection({ data, from, to }: { data: ReportData; from: string; to: string }) {
+  const v = useMemo(() => buildVat(data, from, to), [data, from, to]);
+  const net = v.output - v.creditOutput - v.input;
+  return (
+    <div className="aa-sec">
+      <div className="aa-sec-head">
+        <h3>VAT report</h3>
+        <button
+          type="button"
+          className="btn outline small"
+          onClick={() =>
+            downloadCsv(`vat-report-${from}-${to}.csv`, [
+              ["Output VAT", v.output],
+              ["Less credit notes", -v.creditOutput],
+              ["Input VAT (supplier invoices)", -v.input],
+              ["Net VAT", net],
+              ["Customs VAT disbursed for customers (VAT adjustment, info)", v.adj],
+              [],
+              ["Date", "Document", "Customer", "Net (ZAR)", "VAT (ZAR)"],
+              ...v.docs.map((d) => [d.date, `${d.type} ${d.ref}`, d.party, d.net, d.vat]),
+              [],
+              ["Date", "Supplier invoice", "Shipment", "Net (ZAR)", "VAT (ZAR)"],
+              ...v.supplier.map((s) => [s.date, s.ref, s.party, s.net, s.vat]),
+            ])
+          }
+        >
+          Export CSV
+        </button>
+      </div>
+      <p className="hint">
+        For {monthName(from)} – {monthName(to)}, in ZAR, to hand to the accountant for the VAT201. Sage remains the VAT return of record.
+      </p>
+      <div className="aa-vat">
+        <div>
+          <span>Output VAT (tax invoices)</span>
+          <b>{z(v.output)}</b>
+        </div>
+        <div>
+          <span>Less credit notes</span>
+          <b>-{z(v.creditOutput)}</b>
+        </div>
+        <div>
+          <span>Input VAT (supplier invoices)</span>
+          <b>-{z(v.input)}</b>
+        </div>
+        <div className="grand">
+          <span>{net >= 0 ? "VAT payable to SARS" : "VAT refundable"}</span>
+          <b>{z(Math.abs(net))}</b>
+        </div>
+      </div>
+      <p className="hint">Customs VAT paid on behalf of customers (CU-02, VAT adjustment) in this period: {z(v.adj)}. Shown for the accountant's adjustment, not in the totals above.</p>
+      <h4>Customer documents</h4>
+      <table className="charge-table aa-table">
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Document</th>
+            <th>Customer</th>
+            <th>Net</th>
+            <th>VAT</th>
+          </tr>
+        </thead>
+        <tbody>
+          {v.docs.map((d, i) => (
+            <tr key={i}>
+              <td>{formatDate(d.date)}</td>
+              <td>
+                {d.type} {d.ref}
+              </td>
+              <td>{d.party}</td>
+              <td>{z(d.net)}</td>
+              <td>{z(d.vat)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <h4>Supplier invoices</h4>
+      <table className="charge-table aa-table">
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Invoice</th>
+            <th>Shipment</th>
+            <th>Net</th>
+            <th>VAT</th>
+          </tr>
+        </thead>
+        <tbody>
+          {v.supplier.map((s, i) => (
+            <tr key={i}>
+              <td>{formatDate(s.date)}</td>
+              <td>{s.ref}</td>
+              <td>{s.party}</td>
+              <td>{z(s.net)}</td>
+              <td>{z(s.vat)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/* ---------------- Page ---------------- */
+
+export default function AccountantsArea() {
+  const settingsQ = useAccountingSettings();
+  const dataQ = useReportData();
+  const [section, setSection] = useState<Section>("invite");
+  const [from, setFrom] = useState(addMonths(thisMonth(), -11));
+  const [to, setTo] = useState(thisMonth());
+  const needsData = !["invite", "transactions", "audit"].includes(section);
+  // VAT periods: the last two whole months by default.
+  const setVatPeriod = () => {
+    setFrom(addMonths(thisMonth(), -2));
+    setTo(addMonths(thisMonth(), -1));
+  };
+
+  return (
+    <>
+      <PageHeader eyebrow="Accounting" title="Accountant's Area" />
+      <div className="aa-layout">
+        <nav className="panel aa-menu">
+          {MENU.map((m) => (
+            <div key={m.key}>
+              {m.group && <div className="aa-group">{m.group}</div>}
+              <button
+                type="button"
+                className={section === m.key ? "on" : undefined}
+                onClick={() => {
+                  setSection(m.key);
+                  if (m.key === "vat") setVatPeriod();
+                }}
+              >
+                {m.label}
+              </button>
+            </div>
+          ))}
+        </nav>
+        <div className="panel aa-body">
+          {needsData && (
+            <div className="aa-period">
+              <span className="hint">Period</span>
+              <select value={from} onChange={(e) => setFrom(e.target.value)}>
+                {MONTH_OPTIONS.filter((m) => m <= to).map((m) => (
+                  <option key={m} value={m}>
+                    {monthLong(m)}
+                  </option>
+                ))}
+              </select>
+              <span>to</span>
+              <select value={to} onChange={(e) => setTo(e.target.value)}>
+                {MONTH_OPTIONS.filter((m) => m >= from).map((m) => (
+                  <option key={m} value={m}>
+                    {monthLong(m)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          {section === "invite" && <InviteSection settings={settingsQ.data} />}
+          {section === "note" && <NoteSection settings={settingsQ.data} data={dataQ.data} from={from} to={to} />}
+          {section === "transactions" && <TransactionsSection />}
+          {section === "audit" && <AuditSection />}
+          {needsData && section !== "note" &&
+            (dataQ.isLoading ? (
+              <Loading />
+            ) : dataQ.error ? (
+              <ErrorNote error={dataQ.error} />
+            ) : dataQ.data ? (
+              <>
+                {section === "pnl" && <PnlSection data={dataQ.data} from={from} to={to} />}
+                {section === "budget" && <BudgetSection data={dataQ.data} from={from} to={to} />}
+                {section === "shipments" && <ShipmentsSection data={dataQ.data} from={from} to={to} />}
+                {section === "vat" && <VatSection data={dataQ.data} from={from} to={to} />}
+              </>
+            ) : null)}
+        </div>
+      </div>
+    </>
+  );
+}

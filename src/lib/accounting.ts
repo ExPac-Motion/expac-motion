@@ -57,6 +57,11 @@ export interface AccountingSettings {
   invoice_footer: string | null;
   email_subject: string | null;
   email_body: string | null;
+  /** Accountant's Area (0271). */
+  accountant_name?: string | null;
+  accountant_firm?: string | null;
+  accountant_email?: string | null;
+  vat_period_months?: number;
 }
 
 export const DOC_TYPE_LABEL: Record<DocumentSequence["doc_type"], string> = {
