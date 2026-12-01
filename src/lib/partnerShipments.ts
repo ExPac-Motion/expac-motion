@@ -36,6 +36,11 @@ export interface PartnerShipmentRow {
   carrier_name?: string | null;
   shipping_line?: string | null;
   voyage_no?: string | null;
+  /** 0275: cargo from the quote and its packing list. */
+  commodity?: string | null;
+  packages?: number | null;
+  gross_kg?: number | null;
+  cbm?: number | null;
   /** Latest position (0244), for the dashboard map. */
   tracking?: {
     vessel_lat: number | null;
