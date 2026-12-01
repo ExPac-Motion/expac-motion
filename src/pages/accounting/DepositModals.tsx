@@ -16,6 +16,7 @@ import {
   type ArLine,
 } from "../../lib/arDocuments";
 import { finaliseAndStore } from "./finalise";
+import ZarField from "./ZarField";
 import type { Job } from "../../lib/types";
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -209,6 +210,7 @@ export function RecordDepositModal({
   const [date, setDate] = useState<string | null>(today());
   const [ref, setRef] = useState("");
   const [notes, setNotes] = useState("");
+  const [zar, setZar] = useState("");
 
   return (
     <Modal
@@ -234,6 +236,9 @@ export function RecordDepositModal({
                   received_date: date as string,
                   bank_reference: ref.trim() || null,
                   notes: notes.trim() || null,
+                  ...(currency !== "ZAR" && Number(zar) > 0
+                    ? { amount_zar: Number(zar), fx_rate: Number((Number(zar) / Number(amount)).toFixed(6)) }
+                    : {}),
                 });
                 toast("Deposit recorded, held on account");
                 onClose();
@@ -284,6 +289,7 @@ export function RecordDepositModal({
           <label>Date received</label>
           <DateInput value={date} onChange={(v) => setDate(v || null)} />
         </div>
+        <ZarField currency={currency} amount={Number(amount) || 0} date={date} value={zar} onChange={setZar} />
         <div className="field">
           <label>Bank reference</label>
           <input value={ref} onChange={(e) => setRef(e.target.value)} />

@@ -38,6 +38,7 @@ import {
 import TaskEditModal from "../ops/TaskEditModal";
 import EmailDocument from "./EmailDocument";
 import AttachmentsModal from "./AttachmentsModal";
+import ZarField from "./ZarField";
 import { useInvoiceCustomer } from "./InvoicingTab";
 import { RecordPaymentModal, AllocateModalExport as AllocateModal } from "./LedgerPages";
 import { shipmentStatusSlug, type OpsTaskPatch, type QuoteLine } from "../../lib/types";
@@ -686,6 +687,7 @@ function MarkPaidModal({ inv, onClose }: { inv: CreditorInvoice; onClose: () => 
   const [amount, setAmount] = useState(String(inv.total));
   const [date, setDate] = useState<string | null>(today());
   const [ref, setRef] = useState("");
+  const [zar, setZar] = useState("");
   return (
     <Modal
       title={`Pay ${inv.invoice_no}`}
@@ -702,6 +704,12 @@ function MarkPaidModal({ inv, onClose }: { inv: CreditorInvoice; onClose: () => 
             onClick={async () => {
               try {
                 await act.mutateAsync({ id: inv.id, action: "paid", amount: Number(amount), paidAt: date as string, ref });
+                // ZAR that left the bank (0267): USD bought from the bank on the day.
+                if (inv.currency !== "ZAR" && Number(zar) > 0)
+                  await supabase
+                    .from("partner_invoices")
+                    .update({ paid_amount_zar: Number(zar), paid_fx_rate: Number((Number(zar) / Number(amount)).toFixed(6)) })
+                    .eq("id", inv.id);
                 toast(`${inv.invoice_no} marked paid`);
                 onClose();
               } catch (e) {
@@ -727,6 +735,7 @@ function MarkPaidModal({ inv, onClose }: { inv: CreditorInvoice; onClose: () => 
           <label>Payment reference</label>
           <input value={ref} onChange={(e) => setRef(e.target.value)} />
         </div>
+        <ZarField label="Paid from the ZAR account" currency={inv.currency} amount={Number(amount) || 0} date={date} value={zar} onChange={setZar} />
       </div>
       <p className="hint">The supplier sees it as paid on the Supplier Portal.</p>
     </Modal>

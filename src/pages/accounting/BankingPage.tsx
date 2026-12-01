@@ -12,7 +12,9 @@ import { EmptyState, ErrorNote, Loading, PageHeader, PageTools, RowActions, RowA
 import { useToast } from "../../components/Toast";
 import { formatDate } from "../../lib/format";
 import { useVaultTodos } from "../../lib/hooks";
-import { money } from "../../lib/arDocuments";
+import { money, useArDocuments } from "../../lib/arDocuments";
+import { useQuery } from "@tanstack/react-query";
+import { zarRate } from "./ZarField";
 import { useCreditorInvoices, useOpenItems } from "../../lib/arLedger";
 import {
   BANK_CATEGORIES_IN,
@@ -240,6 +242,12 @@ export default function BankingPage() {
   const openQ = useOpenItems();
   const credQ = useCreditorInvoices();
   const todosQ = useVaultTodos();
+  const docsQ = useArDocuments();
+  const docRate = useMemo(() => new Map((docsQ.data ?? []).map((d) => [d.id, Number(d.exchange_rate) || 1])), [docsQ.data]);
+  const ratesQ = useQuery({
+    queryKey: ["age_rates_today"],
+    queryFn: async () => ({ USD: await zarRate("USD", today()), EUR: await zarRate("EUR", today()), ZAR: 1 }) as Record<string, number>,
+  });
   const del = useDeleteBankEntry();
   const [picked, setPicked] = useState("");
   const [tab, setTab] = useState<"movement" | "flow">("movement");
@@ -280,18 +288,21 @@ export default function BankingPage() {
     const months = Array.from({ length: 9 }, (_, i) => addMonths(now, i - 5));
     let opening = Number(account.opening_balance);
     for (const m of moves) if (monthOf(m.tx_date) < months[0]) opening += Number(m.money_in) - Number(m.money_out);
+    // The ZAR (house) account also carries foreign currencies with no account of their own,
+    // converted: customers at the invoice's locked rate, suppliers at today's rate.
+    const counts = (c: string) => c === cur || (cur === "ZAR" && !accounts.some((x) => x.currency === c));
     const expIn: Record<string, number> = {};
     for (const o of openQ.data ?? []) {
-      if (o.currency !== cur || Number(o.outstanding) <= 0) continue;
+      if (!counts(o.currency) || Number(o.outstanding) <= 0) continue;
       const m = o.due_date && monthOf(o.due_date) > now ? monthOf(o.due_date) : now;
-      expIn[m] = (expIn[m] ?? 0) + Number(o.outstanding);
+      expIn[m] = (expIn[m] ?? 0) + Number(o.outstanding) * (o.currency === cur ? 1 : docRate.get(o.id) ?? 0);
     }
     const expOut: Record<string, number> = {};
     for (const i of credQ.data ?? []) {
-      if (i.currency !== cur || i.status === "paid") continue;
+      if (!counts(i.currency) || i.status === "paid") continue;
       const due = i.due_date ?? i.invoice_date;
       const m = monthOf(due) > now ? monthOf(due) : now;
-      expOut[m] = (expOut[m] ?? 0) + Number(i.total);
+      expOut[m] = (expOut[m] ?? 0) + Number(i.total) * (i.currency === cur ? 1 : ratesQ.data?.[i.currency] ?? 0);
     }
     if (cur === "ZAR")
       for (const t of todosQ.data ?? [])
@@ -309,7 +320,7 @@ export default function BankingPage() {
       bal = Math.round((bal + inn - out) * 100) / 100;
       return { m, open, actualIn, actualOut, fIn, fOut, inn, out, net: inn - out, close: bal, future, current: m === now };
     });
-  }, [account, moves, openQ.data, credQ.data, todosQ.data]);
+  }, [account, moves, openQ.data, credQ.data, todosQ.data, docRate, ratesQ.data, accounts]);
 
   const cols: DataColumn<Row>[] = [
     {
