@@ -16168,3 +16168,24 @@ button.sa-link:hover .v b {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* Dashboard tiles: the ZAR figure sits in a <span> inside the value <b>;
+   it must not take the small grey uppercase label style. */
+.ad-kpi b span,
+.ad-kpi b > div {
+  font-size: inherit;
+  font-weight: inherit;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--ink);
+}
+.ad-kpi b {
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.ad-kpi.warn b,
+.ad-kpi.warn b span {
+  color: var(--orange-ink);
+}
