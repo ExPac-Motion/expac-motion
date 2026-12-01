@@ -20,7 +20,8 @@ import {
   useUploadShipmentDocument,
 } from "../../lib/hooks";
 import { extractCustomsDocuments, getJobTransporter, getShipmentDocumentUrl } from "../../lib/db";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "../../lib/supabase";
 import CustomsDataPanel from "./CustomsDataPanel";
 import { extractionCsvRows } from "../../lib/customs";
 import { toCsv } from "../../lib/zip";
@@ -48,6 +49,29 @@ export default function CustomsFileModal({ file, onClose }: { file: CustomsFile;
   const updateJob = useUpdateJob();
   const upload = useUploadShipmentDocument();
   const delDoc = useDeleteShipmentDocument();
+  const qcNc = useQueryClient();
+  const { toast: ncToast, error: ncError } = useToast();
+  // Not clearing (0270): off the Customs board, file closed with the reason; undo brings it back.
+  async function toggleNotClearing() {
+    if (!job) return;
+    let reason: string | null = null;
+    if (!job.no_customs) {
+      reason = window.prompt(
+        "Remove " + job.reference + " from Customs? Why isn't ExPac clearing it?",
+        "Full service DDP, cleared by the agent",
+      );
+      if (reason === null) return;
+    }
+    const { error: e } = await supabase
+      .from("jobs")
+      .update({ no_customs: !job.no_customs, no_customs_reason: job.no_customs ? null : reason?.trim() || null })
+      .eq("id", job.id);
+    if (e) return ncError(e.message);
+    qcNc.invalidateQueries({ queryKey: ["customs"] });
+    qcNc.invalidateQueries({ queryKey: ["jobs"] });
+    ncToast(job.no_customs ? job.reference + " is back on the Customs board" : job.reference + " removed from Customs");
+    onClose();
+  }
   const { toast, error } = useToast();
   const [handover, setHandover] = useState(false);
   const [note, setNote] = useState("");
@@ -253,7 +277,23 @@ export default function CustomsFileModal({ file, onClose }: { file: CustomsFile;
       title={`Customs – ${job?.reference ?? ""}`}
       onClose={onClose}
       wide
-      headerActions={job ? <Link className="btn ghost small" to={`/jobs/${job.id}`}>Open shipment</Link> : undefined}
+      headerActions={
+        job ? (
+          <>
+            <button
+              type="button"
+              className={`btn small ${job.no_customs ? "" : "outline warn"}`}
+              title={job.no_customs ? "ExPac clears this shipment after all" : "Remove from Customs: ExPac isn't clearing this shipment (e.g. full-service DDP by the agent)"}
+              onClick={() => void toggleNotClearing()}
+            >
+              {job.no_customs ? "Back to ExPac clearing" : "Not clearing"}
+            </button>
+            <Link className="btn ghost small" to={`/jobs/${job.id}`}>
+              Open shipment
+            </Link>
+          </>
+        ) : undefined
+      }
     >
       <div className="customs-file">
         <div className="customs-file-head">

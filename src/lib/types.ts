@@ -510,6 +510,9 @@ export interface CustomsFile {
     origin: string | null;
     destination: string | null;
     po_no: string | null;
+    /** Not cleared by ExPac (0270), e.g. full-service DDP cleared by the agent. */
+    no_customs?: boolean | null;
+    no_customs_reason?: string | null;
     client?: { id: string; company: string } | null;
   } | null;
   agent?: { id: string; company: string; email: string | null; contact: string | null; phone: string | null } | null;
