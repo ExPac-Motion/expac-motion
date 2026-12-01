@@ -39,6 +39,9 @@ export default function WmsSettings({ view, embedded = false }: { view?: WmsSett
   const [editWh, setEditWh] = useState<WmsWarehouse | "new" | null>(null);
   const [editLoc, setEditLoc] = useState<WmsLocation | "new" | null>(null);
   const [whFilter, setWhFilter] = useState("");
+  // Table tools sit in each panel heading, beside its own controls.
+  const [whTools, setWhTools] = useState<HTMLDivElement | null>(null);
+  const [locTools, setLocTools] = useState<HTMLDivElement | null>(null);
   const saveWh = useWmsMutation((v: { id?: string; values: Parameters<typeof wmsDb.saveWarehouse>[1] }) =>
     wmsDb.saveWarehouse(v.id, v.values),
   );
@@ -732,13 +735,14 @@ export default function WmsSettings({ view, embedded = false }: { view?: WmsSett
             <h2>Warehouses</h2>
             <p>Storage is billed per {`CBM (W/M), pallet or kg`} per day / week / month after the free days.</p>
           </div>
+          <div className="panel-head-tools" ref={setWhTools} />
         </div>
         {lk.loading ? (
           <Loading />
         ) : lk.warehouses.length === 0 ? (
           <EmptyState>No warehouses yet.</EmptyState>
         ) : (
-          <DataTable tableKey="wms-warehouses" className="table--compact" toolsPortal={portal} columns={whCols} rows={lk.warehouses} rowKey={(w) => w.id} onRowClick={(w) => setEditWh(w)} />
+          <DataTable tableKey="wms-warehouses" className="table--compact" toolsPortal={portal ?? whTools} columns={whCols} rows={lk.warehouses} rowKey={(w) => w.id} onRowClick={(w) => setEditWh(w)} />
         )}
       </div>
 
@@ -748,19 +752,22 @@ export default function WmsSettings({ view, embedded = false }: { view?: WmsSett
             <h2>Zones &amp; bays</h2>
             <p>Where stock sits: Warehouse › Hub › Zone › Bay / area.</p>
           </div>
-          <select value={whFilter} onChange={(e) => setWhFilter(e.target.value)} style={{ width: "auto" }}>
+          <div className="panel-head-tools">
+            <select value={whFilter} onChange={(e) => setWhFilter(e.target.value)} style={{ width: "auto" }}>
             <option value="">All warehouses</option>
             {lk.warehouses.map((w) => (
               <option key={w.id} value={w.id}>
                 {w.code}, {w.name}
               </option>
             ))}
-          </select>
+            </select>
+            <div className="panel-head-tools" ref={setLocTools} />
+          </div>
         </div>
         {locRows.length === 0 ? (
           <EmptyState>No bays yet, add the zones and bays goods are stored in.</EmptyState>
         ) : (
-          <DataTable tableKey="wms-locations" className="table--compact" toolsPortal={portal} columns={locCols} rows={locRows} rowKey={(l) => l.id} onRowClick={(l) => setEditLoc(l)} />
+          <DataTable tableKey="wms-locations" className="table--compact" toolsPortal={portal ?? locTools} columns={locCols} rows={locRows} rowKey={(l) => l.id} onRowClick={(l) => setEditLoc(l)} />
         )}
       </div>
 

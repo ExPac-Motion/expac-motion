@@ -16229,3 +16229,11 @@ button.sa-link:hover .v b {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* WMS Settings panels: the panel's own controls and its table tools, side by side. */
+.panel-head-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
