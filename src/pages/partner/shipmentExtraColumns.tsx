@@ -1,4 +1,4 @@
-// Extra columns for the Supplier Portal's shipment grids (0273), hidden
+// Extra columns for the Supplier Portal's shipment grids (0273, cargo 0275), hidden
 // until switched on under Table settings. Grids pass the keys they already
 // show so nothing appears twice.
 import type { DataColumn } from "../../components/DataTable";
@@ -7,11 +7,17 @@ import type { PartnerShipmentRow } from "../../lib/partnerShipments";
 
 const d = (v: string | null | undefined) => (v ? formatDate(v.slice(0, 10)) : "-");
 const t = (v: string | null | undefined) => v || "-";
+const n = (v: number | null | undefined, dp: number) =>
+  v == null ? "-" : Number(v).toLocaleString("en-ZA", { minimumFractionDigits: dp, maximumFractionDigits: dp });
 
 const ALL: DataColumn<PartnerShipmentRow>[] = [
   { key: "created_on", header: "Created on", width: 110, sortValue: (r) => r.created_at ?? "", render: (r) => d(r.created_at) },
   { key: "origin", header: "Origin", width: 200, sortValue: (r) => r.origin ?? "", render: (r) => t(r.origin) },
   { key: "destination", header: "Destination", width: 200, sortValue: (r) => r.destination ?? "", render: (r) => t(r.destination) },
+  { key: "commodity", header: "Commodity", width: 180, sortValue: (r) => r.commodity ?? "", render: (r) => t(r.commodity) },
+  { key: "packages", header: "Packages", width: 90, sortValue: (r) => Number(r.packages ?? 0), render: (r) => n(r.packages, 0) },
+  { key: "gross_kg", header: "Gross weight (kg)", width: 130, sortValue: (r) => Number(r.gross_kg ?? 0), render: (r) => n(r.gross_kg, 2) },
+  { key: "cbm", header: "Volume (CBM)", width: 110, sortValue: (r) => Number(r.cbm ?? 0), render: (r) => n(r.cbm, 3) },
   { key: "incoterms", header: "Incoterms", width: 90, render: (r) => t(r.incoterms) },
   { key: "ready", header: "Cargo ready", width: 110, sortValue: (r) => r.ready_date ?? "", render: (r) => d(r.ready_date) },
   { key: "delivery", header: "Planned delivery", width: 120, sortValue: (r) => r.delivery_date ?? "", render: (r) => d(r.delivery_date) },
