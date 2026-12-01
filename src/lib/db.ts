@@ -2479,7 +2479,12 @@ export async function addCustomsEvent(fileId: string, kind: "note" | "handover",
 
 /* ---------- Per-user table column layout ---------- */
 
+/** Your layout, else your customer / supplier account's (set by an Admin
+ *  from "View portal as …", 0272), else none. Falls back to the plain
+ *  per-login row before 0272 has run. */
 export async function getTablePrefs(tableKey: string): Promise<UiTableLayout> {
+  const r = await supabase.rpc("get_table_layout", { p_table: tableKey });
+  if (!r.error) return ((r.data as UiTableLayout | null) ?? {}) as UiTableLayout;
   const { data, error } = await supabase
     .from("ui_table_prefs")
     .select("layout")
@@ -2489,10 +2494,14 @@ export async function getTablePrefs(tableKey: string): Promise<UiTableLayout> {
   return (data?.layout as UiTableLayout) ?? {};
 }
 
+/** Saves your layout; in an Admin's portal preview it becomes the
+ *  previewed account's layout (0272). */
 export async function saveTablePrefs(
   tableKey: string,
   layout: UiTableLayout,
 ): Promise<void> {
+  const r = await supabase.rpc("save_table_layout", { p_table: tableKey, p_layout: layout });
+  if (!r.error) return;
   unwrap(
     await supabase
       .from("ui_table_prefs")
