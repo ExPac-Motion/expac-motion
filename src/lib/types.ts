@@ -1113,6 +1113,9 @@ export interface Contact {
   source_clearing_agent_id?: string | null;
   /** Mirror of a transporter that is also an agent / clearing agent (0269). */
   source_transporter_id?: string | null;
+  /** Destination agent cross-listing, both ways (0276). */
+  also_destination_agent?: boolean | null;
+  source_destination_agent_id?: string | null;
   /** Customer <-> Shipper cross-listing (clients / suppliers only), the
    *  shipper/exporter is sometimes also the customer, and vice versa. */
   also_shipper?: boolean | null;

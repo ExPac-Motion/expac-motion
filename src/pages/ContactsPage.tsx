@@ -284,10 +284,7 @@ export default function ContactsPage({
     () =>
       filtered.filter(
         (r) =>
-          !(
-            (kind === "agent" && r.source_clearing_agent_id) ||
-            (kind === "clearing_agent" && r.source_agent_id)
-          ),
+          !mirrorSource(kind, r),
       ),
     [filtered, kind],
   );
@@ -407,13 +404,7 @@ export default function ContactsPage({
 
   // A mirror row: managed from the other contact book, read-only here.
   function mirrorOf(r: Contact): Kind | null {
-    if (kind === "agent" && r.source_clearing_agent_id) return "clearing_agent";
-    if (kind === "agent" && r.source_transporter_id) return "transporter";
-    if (kind === "clearing_agent" && r.source_agent_id) return "agent";
-    if (kind === "clearing_agent" && r.source_transporter_id) return "transporter";
-    if (kind === "transporter" && r.source_clearing_agent_id) return "clearing_agent";
-    if (kind === "transporter" && r.source_agent_id) return "agent";
-    return null;
+    return mirrorSource(kind, r)?.kind ?? null;
   }
 
   const columns = useMemo<DataColumn<Contact>[]>(
@@ -470,6 +461,7 @@ export default function ContactsPage({
             )}
             {r.also_agent && <span className="tag">also agent</span>}
             {r.also_transporter && <span className="tag">also transporter</span>}
+            {r.also_destination_agent && <span className="tag">also destination agent</span>}
             {r.also_shipper && <span className="tag">also shipper</span>}
             {r.also_customer && <span className="tag">also customer</span>}
           </>
@@ -1069,20 +1061,39 @@ type ContactPatch = Partial<ContactValues>;
 
 /** A supplier can be any or all of agent, transporter and clearing agent (0014 / 0247 / 0269):
  *  each other type it is keeps a linked copy in that list. */
-const ALSO_FLAGS: Partial<Record<Kind, { key: "also_agent" | "also_transporter" | "also_clearing_agent"; label: string; type: Kind }[]>> = {
+const ALSO_FLAGS: Partial<Record<Kind, { key: "also_agent" | "also_transporter" | "also_clearing_agent" | "also_destination_agent"; label: string; type: Kind }[]>> = {
   agent: [
     { key: "also_transporter", label: "Is also Transporter", type: "transporter" },
     { key: "also_clearing_agent", label: "Is also Clearing Agent", type: "clearing_agent" },
+    { key: "also_destination_agent", label: "Is also Destination Agent", type: "destination_agent" },
   ],
   transporter: [
     { key: "also_agent", label: "Is also Agent", type: "agent" },
     { key: "also_clearing_agent", label: "Is also Clearing Agent", type: "clearing_agent" },
+    { key: "also_destination_agent", label: "Is also Destination Agent", type: "destination_agent" },
   ],
   clearing_agent: [
     { key: "also_agent", label: "Is also Agent", type: "agent" },
     { key: "also_transporter", label: "Is also Transporter", type: "transporter" },
+    { key: "also_destination_agent", label: "Is also Destination Agent", type: "destination_agent" },
+  ],
+  destination_agent: [
+    { key: "also_agent", label: "Is also Agent", type: "agent" },
+    { key: "also_transporter", label: "Is also Transporter", type: "transporter" },
+    { key: "also_clearing_agent", label: "Is also Clearing Agent", type: "clearing_agent" },
   ],
 };
+
+/** The record a supplier row mirrors (a read-only linked copy), or null for an original. */
+function mirrorSource(kind: Kind, r: Contact): { kind: PartnerKind; id: string } | null {
+  if (kind !== "agent" && kind !== "transporter" && kind !== "clearing_agent" && kind !== "destination_agent") return null;
+  if (kind !== "agent" && r.source_agent_id) return { kind: "agent", id: r.source_agent_id };
+  if (kind !== "transporter" && r.source_transporter_id) return { kind: "transporter", id: r.source_transporter_id };
+  if (kind !== "clearing_agent" && r.source_clearing_agent_id) return { kind: "clearing_agent", id: r.source_clearing_agent_id };
+  if (kind !== "destination_agent" && r.source_destination_agent_id)
+    return { kind: "destination_agent", id: r.source_destination_agent_id };
+  return null;
+}
 
 /**
  * Record page for a shipper, agent, transporter, clearing or destination
@@ -1125,21 +1136,12 @@ function ContactRecord({
     : null;
   const tasks = linkKey ? allTasks.filter((t) => t[linkKey] === record.id) : [];
   const openTasks = tasks.filter((t) => t.status !== "done");
-  const mirror =
-    (kind === "agent" && record.source_clearing_agent_id) ||
-    (kind === "clearing_agent" && record.source_agent_id) ||
-    (kind === "transporter" && record.source_clearing_agent_id);
+  const mirror = Boolean(mirrorSource(kind, record));
 
   // A mirror's contacts live on its master record (0247).
   const contactsOwner: { kind: PartnerKind; id: string } | null = !isPartner
     ? null
-    : kind === "agent" && record.source_clearing_agent_id
-      ? { kind: "clearing_agent", id: record.source_clearing_agent_id }
-      : kind === "clearing_agent" && record.source_agent_id
-        ? { kind: "agent", id: record.source_agent_id }
-        : kind === "transporter" && record.source_clearing_agent_id
-          ? { kind: "clearing_agent", id: record.source_clearing_agent_id }
-          : { kind: kind as PartnerKind, id: record.id };
+    : (mirrorSource(kind, record) ?? { kind: kind as PartnerKind, id: record.id });
 
   type Tab = "overview" | "contacts" | "coverage" | "rates" | "logins" | "invoices" | "compliance" | "mail" | "tasks";
   const tabs: Tab[] = [
