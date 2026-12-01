@@ -291,7 +291,7 @@ export default function CommsPanel({
           className={`chip${tab === "email" ? " on" : ""}`}
           onClick={() => setTab("email")}
         >
-          {to ? `✉ ${to[0]?.label ?? "Partner"} Message` : "✉ Customer Message"}
+          {to ? `✉ ${to[0]?.label ?? "Supplier"} Message` : "✉ Customer Message"}
         </button>
         <button
           className={`chip${tab === "note" ? " on" : ""}`}
@@ -307,7 +307,7 @@ export default function CommsPanel({
             {recipients.length === 0 && (
               <span className="hint">
                 {to
-                  ? "No email on this partner's record, add one first."
+                  ? "No email on this supplier's record, add one first."
                   : "No email on the customer or shipper record."}
               </span>
             )}
@@ -363,7 +363,7 @@ export default function CommsPanel({
             <ExpacCcPicks value={ccText} onChange={setCcText} />
             {partners.length > 0 && (
               <div className="inbox-dept-picks">
-                <span className="muted">Partners:</span>
+                <span className="muted">Suppliers:</span>
                 {partners.map((p) => {
                   const on = partnerOn.includes(p.email);
                   return (

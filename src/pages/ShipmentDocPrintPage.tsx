@@ -214,7 +214,7 @@ export default function ShipmentDocPrintPage() {
             </div>
             <div className="qs-info" style={{ gridTemplateColumns: "1fr 1fr" }}>
               <div>
-                <div className="k">{handoverTo ? HANDOVER_LABEL[handoverTo.kind] : "Partner"}</div>
+                <div className="k">{handoverTo ? HANDOVER_LABEL[handoverTo.kind] : "Supplier"}</div>
                 <div className="v" style={{ whiteSpace: "pre-line" }}>
                   {handoverTo
                     ? partyBlock(

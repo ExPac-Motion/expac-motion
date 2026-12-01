@@ -62,7 +62,7 @@ export const AI_TOOL_LABEL: Record<string, string> = {
   get_quote: "Opening the quotation",
   search_clients: "Searching customers",
   get_client: "Opening the customer",
-  search_suppliers: "Searching vendors and partners",
+  search_suppliers: "Searching suppliers",
   search_leads: "Searching leads",
   search_opportunities: "Checking the pipeline",
   list_tasks: "Checking tasks",

@@ -80,7 +80,7 @@ function CreditModal({ a, onClose }: { a: StaffAcceptance; onClose: () => void }
             <input value={terms} onChange={(e) => setTerms(e.target.value)} />
           </div>
           <div className="field wide">
-            <label>Note to the partner (required to decline)</label>
+            <label>Note to the supplier (required to decline)</label>
             <input value={note} onChange={(e) => setNote(e.target.value)} />
           </div>
         </div>
@@ -105,7 +105,7 @@ export default function PartnerComplianceStaff({ kind, partnerId }: { kind: Part
     return (
       <div className="panel">
         <ErrorNote error={q.error} />
-        <p className="hint">Partner compliance needs migration 0255 in Supabase.</p>
+        <p className="hint">Supplier compliance needs migration 0255 in Supabase.</p>
       </div>
     );
 
@@ -116,7 +116,7 @@ export default function PartnerComplianceStaff({ kind, partnerId }: { kind: Part
     <div className="panel">
       <h3 style={{ marginTop: 0 }}>Compliance</h3>
       {current.length === 0 ? (
-        <EmptyState>No compliance documents are published yet (Settings › Partner Compliance).</EmptyState>
+        <EmptyState>No compliance documents are published yet (Settings › Supplier Compliance).</EmptyState>
       ) : (
         <div className="pc-status-row">
           {current.map((d) => (

@@ -121,7 +121,7 @@ export default function PartnerSignupPage() {
     <div className="auth-wrap">
       <form className="auth-card" onSubmit={awaiting ? onContinue : onSubmit}>
         {brand}
-        <h1>Set up your partner login</h1>
+        <h1>Set up your supplier login</h1>
         <p className="sub">
           {invite.company || "Your company"} · {PARTNER_LABEL[invite.partner_kind]}. Keep your rate
           sheets to ExPac up to date.

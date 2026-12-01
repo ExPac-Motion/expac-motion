@@ -183,8 +183,8 @@ export default function QuoteWorkspacePage() {
         <div className="ws-title">
           <StatusBadge status={q.status} />
           {q.from_partner_id && (
-            <span className="badge sent" title="Requested on the Partner Portal: the partner is the customer and is billed">
-              Partner booking
+            <span className="badge sent" title="Requested on the Supplier Portal: the supplier is the customer and is billed">
+              Supplier booking
             </span>
           )}
           <span className="ws-route">

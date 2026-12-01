@@ -1645,7 +1645,7 @@ export default function QuoteBuilderPage() {
           </div>
         </div>
         <div className="qb-band">
-          <h3 className="qb-band-title">Partners <span>internal only</span></h3>
+          <h3 className="qb-band-title">Suppliers <span>internal only</span></h3>
           <div className="grid4">
             {/* Internal only / every mode */}
             {partnerField("agent", agents, "Select agent")}

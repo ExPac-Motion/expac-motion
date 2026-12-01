@@ -434,7 +434,7 @@ function AcceptBanner({ s, demo }: { s: PartnerShipment; demo: boolean }) {
       {declining && (
         <Modal title={`Decline ${s.reference}`} onClose={() => setDeclining(false)}>
           <p className="hint" style={{ marginTop: 0 }}>
-            The shipment goes back to ExPac to hand to another partner. Tell us why so we can plan around it.
+            The shipment goes back to ExPac to hand to another supplier. Tell us why so we can plan around it.
           </p>
           <div className="field">
             <label>Reason</label>

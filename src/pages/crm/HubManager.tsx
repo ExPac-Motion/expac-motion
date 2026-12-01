@@ -33,7 +33,7 @@ export default function HubManager() {
         </button>
       </div>
       <p className="hint" style={{ marginTop: 0 }}>
-        Manuals, presentations and marketing content on the customer and partner portals&apos; Information Hub. Pick who
+        Manuals, presentations and marketing content on the customer and supplier portals&apos; Information Hub. Pick who
         sees each item.
       </p>
       {q.isLoading ? (

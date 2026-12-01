@@ -146,7 +146,7 @@ export function PartnerHubRoute() {
     <>
       <PageHeader eyebrow="Help & resources" title="Information Hub" />
       <p className="hint" style={{ marginTop: 0 }}>
-        ExPac's Partner Portal manual, presentations and marketing material, to read online, download or share.
+        ExPac's Supplier Portal manual, presentations and marketing material, to read online, download or share.
       </p>
       {q.isLoading ? <Loading /> : q.error ? <ErrorNote error={q.error} /> : (q.data ?? []).length === 0 ? <p className="hint">Nothing here yet.</p> : <HubGrid items={q.data ?? []} />}
     </>
@@ -216,7 +216,7 @@ function PartnerPreviewBanner({ company }: { company?: string | null }) {
   return (
     <div className="pt-preview-banner" role="status">
       <span>
-        👁 <b>Preview</b>: you're viewing the portal as <b>{company || "this partner"}</b>. Read-only, nothing can be
+        👁 <b>Preview</b>: you're viewing the portal as <b>{company || "this supplier"}</b>. Read-only, nothing can be
         accepted, updated, uploaded, sent or signed. While previewing, Motion shows no data until you exit. Ends
         automatically after 2 hours.
       </span>
@@ -315,7 +315,7 @@ export default function PartnerPortalPage() {
           <button type="button" className="pt-user-btn" onClick={() => setMenuOpen((v) => !v)}>
             <span className="pt-avatar">{initials || "•"}</span>
             <span className="pt-user-text">
-              <b>{me?.company || "Partner"}</b>
+              <b>{me?.company || "Supplier"}</b>
               <span>{email}</span>
             </span>
           </button>
@@ -323,7 +323,7 @@ export default function PartnerPortalPage() {
             <div className="pt-user-menu">
               {me && (
                 <div className="pt-user-menu-note">
-                  ExPac Partner · <b>{PARTNER_LABEL[me.partner_kind]}</b>
+                  ExPac Supplier · <b>{PARTNER_LABEL[me.partner_kind]}</b>
                 </div>
               )}
               <button type="button" onClick={() => signOut()}>
@@ -339,7 +339,7 @@ export default function PartnerPortalPage() {
           <button type="button" className="pt-burger" onClick={() => setNavOpen((v) => !v)} aria-label="Menu">
             ☰
           </button>
-          <span className="pp-top-title">ExPac Partner Portal</span>
+          <span className="pp-top-title">ExPac Supplier Portal</span>
           <div className="pt-top-right">
             {me && (
               <span className="pp-top-company">
@@ -354,7 +354,7 @@ export default function PartnerPortalPage() {
             <Loading />
           ) : q.isError ? (
             <div className="panel">
-              <h2 style={{ marginTop: 0 }}>Couldn't open your partner portal</h2>
+              <h2 style={{ marginTop: 0 }}>Couldn't open your supplier portal</h2>
               <ErrorNote error={q.error} />
               <p className="hint">Send this message to ExPac.</p>
             </div>

@@ -110,7 +110,7 @@ const NAV: NavModule[] = [
   },
   {
     to: "/agents",
-    label: "Vendors",
+    label: "Suppliers (Creditors)",
     children: [
       { to: "/agents", label: "Agents" },
       { to: "/transporters", label: "Transporters" },
@@ -429,7 +429,7 @@ function MotionPreviewBanner({ partner }: { partner?: boolean }) {
   return (
     <div className="pt-preview-banner" role="status">
       <span>
-        👁 <b>{partner ? "Partner" : "Customer"} portal preview is running</b> on your login, so Motion shows no data (zeros,
+        👁 <b>{partner ? "Supplier" : "Customer"} portal preview is running</b> on your login, so Motion shows no data (zeros,
         empty lists, settings errors) until it ends. Ends automatically after 2 hours.
       </span>
       <button type="button" className="btn outline btn-sm" onClick={() => void exit()}>

@@ -38,20 +38,20 @@ export const STAFF_PERMS: PermDef<StaffPerm>[] = [
   { key: "warehouse", label: "Motion WMS (warehouse)", hint: "Receipts, movements, releases, inventory, storage billing, cycle counts" },
   { key: "customs", label: "Customs", hint: "Clearance Board (customs files, handover to the clearing agent) and the Customs Charges calculator" },
   { key: "customers", label: "Customers", hint: "Customer records (Portal Access stays Admin only)" },
-  { key: "suppliers", label: "Suppliers and partners", hint: "Shippers, agents, transporters, clearing and destination agents" },
+  { key: "suppliers", label: "Suppliers (creditors)", hint: "Shippers, agents, transporters, clearing and destination agents" },
   { key: "leads", label: "Sales CRM leads and outreach", hint: "Leads, opportunities, templates, campaigns, workflows, forms, media" },
   { key: "inbox", label: "Inbox (support@)", hint: "Read, sort and reply to the support@expac.co.za mailbox" },
   {
     key: "rates",
     label: "Rates and buy prices",
-    hint: "Rates & Tariff, partner rate sheets, Load rates / From Rates on quotes",
+    hint: "Rates & Tariff, supplier rate sheets, Load rates / From Rates on quotes",
   },
   { key: "settings", label: "Settings", hint: "Company details, quote defaults, email and comms templates" },
   { key: "crm", label: "Sales CRM / financials", hint: "Sales dashboard, Trends, targets, Financial Snapshot" },
   {
     key: "delete",
     label: "Delete records",
-    hint: "Quotes, shipments, customers, partners, leads, tasks and lists, locked in the database",
+    hint: "Quotes, shipments, customers, suppliers, leads, tasks and lists, locked in the database",
   },
   {
     key: "motion_ai",
@@ -114,7 +114,7 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissions = {
 };
 
 /** What only an Admin User can ever do. */
-export const ADMIN_ONLY_LABEL = "Team roles, permissions, portal access and partner logins";
+export const ADMIN_ONLY_LABEL = "Team roles, permissions, portal access and supplier logins";
 
 /** One line of a login's access summary (Settings > Team). */
 export interface AccessItem {

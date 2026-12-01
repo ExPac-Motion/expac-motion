@@ -56,7 +56,7 @@ const TAB_LABEL: Record<Tab, string> = {
   cargo: "Cargo",
   documents: "Documents",
   tasks: "Tasks",
-  partners: "Partners",
+  partners: "Suppliers",
   financials: "Financials",
   invoicing: "Invoicing",
   activity: "Activity",

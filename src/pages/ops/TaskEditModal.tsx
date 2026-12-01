@@ -139,7 +139,7 @@ export default function TaskEditModal({
               ? suppliers.find((s) => s.id === linkId)?.company ?? "this supplier"
               : [...agents, ...transporters, ...clearingAgents].find(
                   (p) => p.id === linkId,
-                )?.company ?? "this partner";
+                )?.company ?? "this supplier";
   const openOnRecord = linkKey
     ? allTasks
         .filter(
@@ -478,7 +478,7 @@ export default function TaskEditModal({
           </select>
         </div>
         <div className="field">
-          <label>Link to partner</label>
+          <label>Link to supplier</label>
           <select value={f.partner} onChange={(e) => set("partner", e.target.value)}>
             <option value="">—</option>
             <optgroup label="Agents">

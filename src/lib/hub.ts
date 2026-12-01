@@ -26,9 +26,9 @@ export interface HubItem {
 
 export const HUB_TAGS = ["How-to guide", "Manual", "Presentation", "Marketing", "Brochure", "Announcement"];
 export const AUDIENCE_LABEL: Record<HubAudience, string> = {
-  partners: "Partners",
+  partners: "Suppliers",
   customers: "Customers",
-  both: "Customers & partners",
+  both: "Customers & suppliers",
 };
 
 const BUCKET = "hub";

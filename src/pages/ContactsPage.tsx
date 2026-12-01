@@ -84,7 +84,7 @@ const COPY: Record<Kind, { label: string; title: string; eyebrow: string }> = {
   supplier: {
     label: "shipper",
     title: "Shippers",
-    eyebrow: "Vendor & carrier records",
+    eyebrow: "Supplier & carrier records",
   },
   agent: {
     label: "agent",
@@ -1187,7 +1187,7 @@ function ContactRecord({
     contacts: "Contacts",
     coverage: "Coverage",
     rates: "Rates",
-    logins: "Partner login",
+    logins: "Supplier login",
     invoices: "Invoices",
     compliance: "Compliance",
     mail: "Mail history",
@@ -1232,7 +1232,7 @@ function ContactRecord({
             {isPartner && isAdmin && (
               <button
                 className="btn outline"
-                title="Open the Partner Portal as this partner sees it (read-only, your own login)"
+                title="Open the Supplier Portal as this supplier sees it (read-only, your own login)"
                 onClick={async () => {
                   try {
                     await setPartnerPreview(kind, record.id);
@@ -1243,7 +1243,7 @@ function ContactRecord({
                   }
                 }}
               >
-                View portal as partner
+                View portal as supplier
               </button>
             )}
             {isPartner ? (

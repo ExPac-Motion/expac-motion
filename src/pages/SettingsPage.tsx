@@ -108,7 +108,7 @@ const GROUPS: { title: string; tabs: { key: Tab; label: string }[] }[] = [
       { key: "team", label: "Team" },
       { key: "portal", label: "Customers on Portal" },
       { key: "roles", label: "Roles & Permissions" },
-      { key: "compliance", label: "Partner Compliance" },
+      { key: "compliance", label: "Supplier Compliance" },
     ],
   },
   {
@@ -411,9 +411,9 @@ function roleLabel(p: Profile) {
   if (p.role === "admin") return "Admin User";
   if (p.role === "user") return "Standard User";
   if (p.role === "partner")
-    return `Partner Portal User${p.partner_kind ? ` · ${PARTNER_LABEL[p.partner_kind]}` : ""}`;
+    return `Supplier Portal User${p.partner_kind ? ` · ${PARTNER_LABEL[p.partner_kind]}` : ""}`;
   if (p.role === "client") return "Customer Portal";
-  if (p.partner_id) return "Partner Portal (switched off)";
+  if (p.partner_id) return "Supplier Portal (switched off)";
   if (p.client_id) return "Customer Portal (access off)";
   return "Restricted";
 }
@@ -505,8 +505,8 @@ function TeamTab({ view }: { view: "team" | "portal" }) {
     return (
       <>
         <p className="muted" style={{ marginTop: 0 }}>
-          Everyone who signs in to the Customer Portal or the Partner Portal. Their access is managed on the
-          customer / partner record; a portal login can never become staff from here.
+          Everyone who signs in to the Customer Portal or the Supplier Portal. Their access is managed on the
+          customer / supplier record; a portal login can never become staff from here.
         </p>
         {waiting.length > 0 &&
           group(
@@ -518,7 +518,7 @@ function TeamTab({ view }: { view: "team" | "portal" }) {
             "",
           )}
         {group("Customers on the portal", customers, "", "No customer portal logins yet.")}
-        {group("Partner portal logins", partners, "Agents, transporters and clearing agents.", "No partner portal logins yet.")}
+        {group("Supplier portal logins", partners, "Agents, transporters and clearing agents.", "No supplier portal logins yet.")}
       </>
     );
   }
@@ -741,12 +741,12 @@ function RolesTab() {
     <>
       <p className="muted" style={{ marginTop: 0 }}>
         What each role can do. <strong>Admin User</strong> always has everything (incl. team roles,
-        partner logins and these settings). A single login can be given more or less on{" "}
+        supplier logins and these settings). A single login can be given more or less on{" "}
         <strong>Team › Permissions</strong>.{!isAdmin && " Only Admin can change these."}
       </p>
       {section("Standard User", "Staff logins, full Motion access apart from the switches below.", "user", STAFF_PERMS)}
       {section(
-        "Partner Portal User",
+        "Supplier Portal User",
         "Agent / transporter / clearing agent / destination agent logins, they always see and edit their own rate sheets.",
         "partner",
         PARTNER_PERMS,

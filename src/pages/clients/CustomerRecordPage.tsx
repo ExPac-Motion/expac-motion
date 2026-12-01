@@ -244,7 +244,7 @@ export default function CustomerRecordPage() {
               <label className="check cr-check" style={{ gridColumn: "1 / -1" }}>
                 <input type="checkbox" checked={!!d.is_also_agent} onChange={(e) => set("is_also_agent", e.target.checked)} /> Is Also Agent ?
               </label>
-              <S k="linked_agent_id" label="Linked Vendor" span={2} options={(agentsQ.data ?? []).map((a) => ({ value: a.id, label: a.company }))} />
+              <S k="linked_agent_id" label="Linked Supplier" span={2} options={(agentsQ.data ?? []).map((a) => ({ value: a.id, label: a.company }))} />
               <S k="sales_person_id" label="Sales Person" options={staff.map((p) => ({ value: p.id, label: p.full_name ?? p.id }))} />
               <S k="customer_support_id" label="Customer Support" options={staff.map((p) => ({ value: p.id, label: p.full_name ?? p.id }))} />
               <F k="notes" label="Notes (INTERNAL)" />
