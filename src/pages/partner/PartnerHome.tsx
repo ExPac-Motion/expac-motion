@@ -28,7 +28,7 @@ import { money, statementByCurrency, usePartnerInvoices } from "../../lib/partne
 
 const d = (v: string | null | undefined) => (v ? formatDate(v) : "-");
 const daysUntil = (iso: string | null | undefined) => (iso ? Math.ceil((new Date(iso).getTime() - Date.now()) / 86_400_000) : null);
-const DEPARTED = new Set(["Loaded", "Departed", "In Transit", "Clearance Started", "Arrived", "Unloaded", "Customs", "Detained", "Released", "On-Delivery"]);
+const DEPARTED = new Set(["Loaded", "Departed", "In Transit", "Clearance Started", "Arrived", "Unloaded", "Destination Received", "Customs", "Detained", "Released", "On-Delivery"]);
 
 function StatusPill({ status, mode }: { status: string | null; mode: string | null }) {
   return <span className={`job-status job-status-ro is-${shipmentStatusSlug(status)}`}>{status ? stepLabel(status, mode) : "Created"}</span>;

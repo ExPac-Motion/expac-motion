@@ -46,10 +46,41 @@ export interface HubSyncRow {
 
 /** When each hub role books goods in / out (mirrors job_hub_expect in 0213). */
 export const HUB_RULES: Record<HubRole, { label: string; inAt: string; outAt: string } | null> = {
-  origin: { label: "Origin hub", inAt: "Collected / Received", outAt: "Departed" },
-  destination: { label: "Destination hub", inAt: "Unloaded", outAt: "On-Delivery / Delivered" },
+  origin: { label: "Origin hub", inAt: "Received at Origin CFS", outAt: "Departed" },
+  destination: { label: "Destination hub", inAt: "Received at Destination CFS", outAt: "On-Delivery / Delivered" },
   transit: null,
 };
+
+export type WmsLegLabel = "Inbound" | "In warehouse" | "Outbound";
+export interface WmsLeg {
+  label: WmsLegLabel;
+  hub: string | null;
+}
+
+/** Where the goods are against Motion WMS, from the shipment status (0278):
+ *  Inbound to the origin hub, In warehouse there, Outbound from it (loaded
+ *  until arrival), Inbound to the destination hub (arrived / discharged),
+ *  In warehouse there, Outbound (out for delivery / delivered).
+ *  Null for a shipment with no hub. */
+export function wmsLeg(status: string | null | undefined, hubs: Pick<HubSyncRow, "role" | "warehouse_name">[]): WmsLeg | null {
+  if (hubs.length === 0) return null;
+  const order = [
+    "Created", "Booked", "Vessel Booked", "Flight Booked", "Collected", "Received", "Loaded", "Departed", "In Transit",
+    "Clearance Started", "Arrived", "Unloaded", "Destination Received", "Customs", "Detained", "Released", "On-Delivery", "Delivered",
+  ];
+  const rk = order.indexOf((status ?? "").trim());
+  const at = (s: string) => order.indexOf(s);
+  const origin = hubs.find((h) => h.role === "origin")?.warehouse_name ?? null;
+  const dest = hubs.find((h) => h.role === "destination")?.warehouse_name ?? null;
+  if (rk >= at("On-Delivery")) return { label: "Outbound", hub: dest };
+  if (rk >= at("Destination Received")) return { label: "In warehouse", hub: dest };
+  if (rk >= at("Arrived")) return { label: "Inbound", hub: dest };
+  if (rk >= at("Loaded")) return { label: "Outbound", hub: origin };
+  if (rk >= at("Received")) return { label: "In warehouse", hub: origin };
+  return { label: "Inbound", hub: origin };
+}
+
+export const WMS_LEG_TONE: Record<WmsLegLabel, string> = { Inbound: "sent", "In warehouse": "open", Outbound: "completed" };
 
 export const HUB_STATE: Record<HubSyncState, { label: string; tone: string }> = {
   waiting: { label: "Waiting", tone: "open" },

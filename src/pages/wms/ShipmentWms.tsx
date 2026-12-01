@@ -8,7 +8,7 @@ import { formatDate, formatDateTime } from "../../lib/format";
 import { useCan } from "../../lib/hooks";
 import { packingTotals, volumetricFactor } from "../../lib/calc";
 import { qty, useWmsReceipts, useWmsReleases, type WmsPackage, type WmsReceipt } from "../../lib/wms";
-import { useJobHubs } from "../../lib/wmsSync";
+import { useJobHubs, wmsLeg, WMS_LEG_TONE } from "../../lib/wmsSync";
 import type { Job } from "../../lib/types";
 import { Loading } from "../../components/common";
 import { HubsSection } from "./ShipmentHubs";
@@ -63,6 +63,7 @@ export default function ShipmentWms({
     }),
     { pieces: 0, kg: 0, cbm: 0, onHand: 0, onKg: 0, onCbm: 0 },
   );
+  const leg = wmsLeg(job.shipment_status, hubsQ.data ?? []);
   const differs = (a: number, b: number, tol: number) => receipts.length > 0 && Math.abs(a - b) > tol;
 
   // A new receipt starts from the shipment: customer, first hub, commodity
@@ -104,6 +105,19 @@ export default function ShipmentWms({
           </div>
         </div>
         <div className="ws-facts">
+          <div>
+            <span className="k">WMS status</span>
+            <b>
+              {leg ? (
+                <span className={`badge ${WMS_LEG_TONE[leg.label]}`}>
+                  {leg.label}
+                  {leg.hub ? `, ${leg.hub}` : ""}
+                </span>
+              ) : (
+                "No hub"
+              )}
+            </b>
+          </div>
           <div>
             <span className="k">Shipment cargo</span>
             <b>

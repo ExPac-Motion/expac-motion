@@ -284,7 +284,7 @@ export function InvoicesGrid() {
 
 /* ================= Due for invoicing ================= */
 
-const IN_TRANSIT = new Set(["Departed", "In Transit", "Clearance Started", "Arrived", "Unloaded", "Customs", "Detained", "Released", "On-Delivery"]);
+const IN_TRANSIT = new Set(["Departed", "In Transit", "Clearance Started", "Arrived", "Unloaded", "Destination Received", "Customs", "Detained", "Released", "On-Delivery"]);
 type DueRow = ReturnType<typeof useJobs>["data"] extends (infer J)[] | undefined ? J & { hasDraft: boolean } : never;
 
 export function DueInvoicingGrid() {
