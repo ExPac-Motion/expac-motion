@@ -143,25 +143,25 @@ export function PartnerDashboard({
         eyebrow={new Date().toLocaleDateString("en-ZA", { weekday: "long", day: "numeric", month: "long" })}
         title={`Good ${hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening"}${company ? `, ${company}` : ""}`}
       />
-      <div className="pt-kpis pp-kpis">
-        <Kpi label="New jobs to accept" value={toAccept.length} icon="shipments" onClick={() => onTab("shipments")} tone={toAccept.length ? "amber" : undefined} />
-        <Kpi label="Need your action" value={todo.length} icon="tasks" onClick={() => onTab("shipments")} tone={todo.length ? "amber" : undefined} />
-        <Kpi label="In transit" value={inTransit.length} icon={kind === "transporter" ? "shipments" : "ship"} onClick={() => onTab("tracking")} />
-        <Kpi label="Arriving in 7 days" value={soon.length} icon="calendar" onClick={() => onTab("shipments")} />
-        <Kpi label="Waiting for your rates" value={waiting.length} icon="quotes" onClick={() => onTab("quotes")} tone={waiting.length ? "amber" : undefined} />
-        <button type="button" className="pt-kpi" onClick={() => onTab("invoices")}>
-          <span className="pt-kpi-label">Owed to you</span>
-          <span className="pt-kpi-icon" aria-hidden>
-            <PortalIcon name="invoices" />
-          </span>
-          <span className="pt-kpi-value pp-kpi-money">
-            {owed.length ? owed.slice(0, 2).map((s) => <span key={s.currency}>{money(s.currency, s.outstanding)}</span>) : "-"}
-          </span>
-        </button>
-      </div>
+      <div className="pp-top">
+        <div className="pt-kpis pp-kpis">
+          <Kpi label="New jobs to accept" value={toAccept.length} icon="shipments" onClick={() => onTab("shipments")} tone={toAccept.length ? "amber" : undefined} />
+          <Kpi label="Need your action" value={todo.length} icon="tasks" onClick={() => onTab("shipments")} tone={todo.length ? "amber" : undefined} />
+          <Kpi label="In transit" value={inTransit.length} icon={kind === "transporter" ? "shipments" : "ship"} onClick={() => onTab("tracking")} />
+          <Kpi label="Arriving in 7 days" value={soon.length} icon="calendar" onClick={() => onTab("shipments")} />
+          <Kpi label="Waiting for your rates" value={waiting.length} icon="quotes" onClick={() => onTab("quotes")} tone={waiting.length ? "amber" : undefined} />
+          <button type="button" className="pt-kpi" onClick={() => onTab("invoices")}>
+            <span className="pt-kpi-label">Owed to you</span>
+            <span className="pt-kpi-icon" aria-hidden>
+              <PortalIcon name="invoices" />
+            </span>
+            <span className="pt-kpi-value pp-kpi-money">
+              {owed.length ? owed.slice(0, 2).map((s) => <span key={s.currency}>{money(s.currency, s.outstanding)}</span>) : "-"}
+            </span>
+          </button>
+        </div>
 
-      <div className="ph-grid">
-        <div className="panel">
+        <div className="panel pp-todo-panel">
           <div className="ph-head">
             <h3>Your to-do</h3>
           </div>
@@ -222,15 +222,6 @@ export function PartnerDashboard({
           )}
         </div>
 
-        <div className="panel">
-          <div className="ph-head">
-            <h3>Where your shipments are</h3>
-            <button type="button" className="link-btn" onClick={() => onTab("tracking")}>
-              Open tracking
-            </button>
-          </div>
-          <FleetMap points={points} height={300} onOpen={onOpen} />
-        </div>
       </div>
 
       <div className="panel" style={{ marginTop: 14 }}>
@@ -284,6 +275,15 @@ export function PartnerDashboard({
           </ul>
         </div>
       )}
+      <div className="panel pp-map-panel">
+        <div className="ph-head">
+          <h3>Where your shipments are</h3>
+          <button type="button" className="link-btn" onClick={() => onTab("tracking")}>
+            Open tracking
+          </button>
+        </div>
+        <FleetMap points={points} height={480} onOpen={onOpen} />
+      </div>
     </>
   );
 }
