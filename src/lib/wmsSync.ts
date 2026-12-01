@@ -47,7 +47,7 @@ export interface HubSyncRow {
 /** When each hub role books goods in / out (mirrors job_hub_expect in 0213). */
 export const HUB_RULES: Record<HubRole, { label: string; inAt: string; outAt: string } | null> = {
   origin: { label: "Origin hub", inAt: "Collected / Received", outAt: "Departed" },
-  destination: { label: "Destination hub", inAt: "Arrived / Unloaded", outAt: "On-Delivery / Delivered" },
+  destination: { label: "Destination hub", inAt: "Unloaded", outAt: "On-Delivery / Delivered" },
   transit: null,
 };
 
