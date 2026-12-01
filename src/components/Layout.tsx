@@ -110,7 +110,7 @@ const NAV: NavModule[] = [
   },
   {
     to: "/agents",
-    label: "Suppliers (Creditors)",
+    label: "Suppliers",
     children: [
       { to: "/agents", label: "Agents" },
       { to: "/transporters", label: "Transporters" },
@@ -141,11 +141,13 @@ const NAV: NavModule[] = [
     to: "/accounting",
     label: "Accounting",
     children: [
-      { to: "/accounting", label: "Due for invoicing" },
+      { to: "/accounting", label: "Dashboard" },
+      { to: "/accounting/due", label: "Due for invoicing" },
       { to: "/accounting/invoices", label: "Invoices" },
       { to: "/accounting/payments", label: "Payments" },
       { to: "/accounting/statements", label: "Statements" },
       { to: "/accounting/creditors", label: "Creditors" },
+      { to: "/accounting/age-analysis", label: "Age Analysis" },
       { to: "/accounting/budget", label: "Budget & Expenses" },
       { to: "/settings?tab=accounting", label: "Settings" },
     ],

@@ -116,6 +116,20 @@ const ROW_ICON = {
       <path d="M22 6l-10 7L2 6" />
     </svg>
   ),
+  pay: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <rect x="2" y="6" width="20" height="12" rx="2" />
+      <circle cx="12" cy="12" r="2.5" />
+      <path d="M6 10v4M18 10v4" />
+    </svg>
+  ),
+  pdf: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
+      <path d="M14 3v6h6" />
+      <path d="M12 12v6M9 15l3 3 3-3" />
+    </svg>
+  ),
   quote: (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
       <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
@@ -155,6 +169,10 @@ export function RowActions({
   taskOpenAmber = false,
   onQuote,
   quoteTitle = "New quote",
+  onPay,
+  payTitle = "Record payment",
+  onPdf,
+  pdfTitle = "Download PDF",
   onView,
   onEdit,
   editTitle,
@@ -184,6 +202,12 @@ export function RowActions({
   /** When set, a quote icon is shown, opens a new quote for this row (Leads). */
   onQuote?: () => void;
   quoteTitle?: string;
+  /** Accounting: record a payment / receipt against this row (0261). */
+  onPay?: () => void;
+  payTitle?: string;
+  /** Accounting: download the row's stored PDF. */
+  onPdf?: () => void;
+  pdfTitle?: string;
   /** Each icon is omitted when its handler isn't passed (e.g. config lists
    *  that are view + edit only, or a sent campaign that can't be edited). */
   onView?: () => void;
@@ -237,6 +261,16 @@ export function RowActions({
           onClick={stop(onTask)}
         >
           {ROW_ICON.task}
+        </button>
+      )}
+      {onPay && (
+        <button className="row-icon-btn" title={payTitle} onClick={stop(onPay)}>
+          {ROW_ICON.pay}
+        </button>
+      )}
+      {onPdf && (
+        <button className="row-icon-btn" title={pdfTitle} onClick={stop(onPdf)}>
+          {ROW_ICON.pdf}
         </button>
       )}
       {onView && (

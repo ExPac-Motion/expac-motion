@@ -2,7 +2,9 @@
 // job (agent, transporter, clearing agent, destination agent) with what
 // ExPac expects to pay them (their buy lines on the quote), the invoices
 // they submitted on the partner portal (0251) and what is still outstanding.
+import { useState } from "react";
 import { Link } from "react-router-dom";
+import { SupplierMailModal } from "./AccountingGrids";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "../../lib/supabase";
 import { lineBuyTotal, lineTotal } from "../../lib/calc";
@@ -52,6 +54,21 @@ export default function PartnerPayables({ job, quote }: { job: Job; quote: Quote
     ] as [PartnerKind, string | null | undefined][]
   ).filter(([, id]) => !!id) as [PartnerKind, string][];
 
+  const [asking, setAsking] = useState<{ k: PartnerKind; id: string; name: string } | null>(null);
+  const emailsQ = useQuery({
+    queryKey: ["job_supplier_emails", partners.map((p) => p.join(":")).join(",")],
+    enabled: partners.length > 0,
+    queryFn: async () => {
+      const out: Record<string, string> = {};
+      await Promise.all(
+        partners.map(async ([k, id]) => {
+          const { data } = await supabase.from(KIND_TABLE[k]).select("email").eq("id", id).maybeSingle();
+          out[`${k}:${id}`] = (data as { email?: string } | null)?.email ?? "";
+        }),
+      );
+      return out;
+    },
+  });
   const namesQ = useQuery({
     queryKey: ["job_partner_names", partners.map((p) => p.join(":")).join(",")],
     enabled: partners.length > 0,
@@ -141,7 +158,17 @@ export default function PartnerPayables({ job, quote }: { job: Job; quote: Quote
                   <td>{fmtCurs(expected(k))}</td>
                   <td>
                     {mine.length === 0 ? (
-                      <span className="inv-status is-draft">Awaiting invoice</span>
+                      <>
+                        <span className="inv-status is-draft">Awaiting invoice</span>{" "}
+                        <button
+                          type="button"
+                          className="btn small outline"
+                          title="Email the supplier asking for their invoice"
+                          onClick={() => setAsking({ k, id, name })}
+                        >
+                          Ask for invoice
+                        </button>
+                      </>
                     ) : (
                       mine.map((i) => (
                         <div key={i.id}>
@@ -160,6 +187,15 @@ export default function PartnerPayables({ job, quote }: { job: Job; quote: Quote
         </table>
       )}
       {invQ.error && <p className="hint">Supplier invoices need migration 0251.</p>}
+      {asking && (
+        <SupplierMailModal
+          to={emailsQ.data?.[`${asking.k}:${asking.id}`] ?? ""}
+          supplier={asking.name}
+          jobId={job.id}
+          jobRef={job.reference}
+          onClose={() => setAsking(null)}
+        />
+      )}
     </div>
   );
 }
