@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ErrorNote, Loading, PageHeader } from "../../components/common";
 import { useToast } from "../../components/Toast";
-import { formatDate, formatDateTime } from "../../lib/format";
+import { currencySymbol, formatDate, formatDateTime } from "../../lib/format";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "../../lib/supabase";
 import {
@@ -222,7 +222,7 @@ export function InvoiceDetailPage() {
             )}
             <div>
               <div className="k">Currency / rate</div>
-              {doc.currency} {doc.currency !== "ZAR" ? `@ ${Number(doc.exchange_rate).toFixed(4)}` : ""}
+              {currencySymbol(doc.currency)} {doc.currency !== "ZAR" ? `@ ${Number(doc.exchange_rate).toFixed(4)}` : ""}
             </div>
             <div>
               <div className="k">Customer reference</div>

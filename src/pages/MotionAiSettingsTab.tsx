@@ -132,7 +132,7 @@ export default function MotionAiSettingsTab() {
             </select>
           </label>
           <label>
-            Monthly spend cap (USD)
+            Monthly spend cap ($)
             <input
               type="number"
               min={0}

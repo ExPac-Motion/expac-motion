@@ -247,7 +247,7 @@ export default function WmsPrintPage() {
             ["Date", formatDate(run.created_at)],
           ]}
         />
-        <div className="qs-bar">Charges (ZAR)</div>
+        <div className="qs-bar">Charges (R)</div>
         <div className="wms-doc-billing">
           <BillingLinesTable lines={run.lines} totals={run} />
         </div>

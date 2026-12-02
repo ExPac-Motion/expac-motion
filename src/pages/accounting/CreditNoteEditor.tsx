@@ -1,3 +1,4 @@
+import { currencySymbol } from "../../lib/format";
 // Credit note against a finalised tax invoice (0260): full or partial,
 // always in the invoice's currency and rate, reason required, and never
 // more than the invoice's uncredited balance (checked again at finalise).
@@ -163,7 +164,7 @@ export default function CreditNoteEditor({
       }
     >
       <p className="hint" style={{ marginTop: 0 }}>
-        In {invoice.currency}
+        In {currencySymbol(invoice.currency)}
         {invoice.currency !== "ZAR" ? ` at the invoice's rate ${Number(invoice.exchange_rate).toFixed(4)}` : ""}. Untick
         lines you're not crediting, or lower the quantity or price for a partial credit.
       </p>

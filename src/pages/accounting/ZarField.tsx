@@ -24,7 +24,7 @@ export default function ZarField({
   date,
   value,
   onChange,
-  label = "Amount in the bank (ZAR)",
+  label = "Amount in the bank (R)",
 }: {
   currency: string;
   amount: number;

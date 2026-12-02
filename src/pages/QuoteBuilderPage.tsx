@@ -76,7 +76,7 @@ import {
 import { TierDot } from "./rates/TierSheetsPage";
 import { LeadEditModal } from "./crm/LeadsPage";
 import { useWmsReceipts } from "../lib/wms";
-import {
+import { currencySymbol,
   AUTO_REFERENCE,
   formatDate,
   money,
@@ -2315,8 +2315,8 @@ export default function QuoteBuilderPage() {
               const usd = usdTotals(g.lines.map((x) => x.line), fx);
               return (
                 <div className="charge-group-subtotal">
-                  Total Buy (USD):&nbsp;<strong>{moneyCur(usd.buy, "USD")}</strong>
-                  &nbsp;·&nbsp;Total Sell (USD):&nbsp;<strong>{moneyCur(usd.sell, "USD")}</strong>
+                  Total Buy ($):&nbsp;<strong>{moneyCur(usd.buy, "USD")}</strong>
+                  &nbsp;·&nbsp;Total Sell ($):&nbsp;<strong>{moneyCur(usd.sell, "USD")}</strong>
                 </div>
               );
             })()}
@@ -2371,7 +2371,7 @@ export default function QuoteBuilderPage() {
         </div>
         <div className="totals">
           <div className="t">
-            <div className="label">Internal cost (ZAR)</div>
+            <div className="label">Internal cost (R)</div>
             <div className="val">{money(totals.cost)}</div>
           </div>
           <div className="t">
@@ -2508,7 +2508,7 @@ function RatePickerModal({
                   `, ${r.origin || "Any"} → ${r.destination || "Any"}`}
               </span>
               <span className="muted">
-                {r.cur} {r.buy.toFixed(2)} · {r.margin}%
+                {currencySymbol(r.cur)} {r.buy.toFixed(2)} · {r.margin}%
               </span>
             </button>
           ))}

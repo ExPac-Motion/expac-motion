@@ -16,7 +16,7 @@ import {
   newImportDutyLine,
 } from "../lib/importDuty";
 import { fetchZarRates } from "../lib/fx";
-import { money } from "../lib/format";
+import { currencySymbol, money } from "../lib/format";
 import type {
   ImportDutyDraft,
   ImportDutyLine,
@@ -413,7 +413,7 @@ export default function ImportVatDutyPage() {
                           />
                         </td>
                         <td className="num">
-                          {l.cur} {n2(row.foreignAmount)}
+                          {currencySymbol(l.cur)} {n2(row.foreignAmount)}
                         </td>
                         <td className="num">{money(row.localAmount)}</td>
                         <td className="num">{money(row.customsMarkup)}</td>

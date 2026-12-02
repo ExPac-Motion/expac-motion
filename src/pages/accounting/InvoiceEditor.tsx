@@ -1,3 +1,4 @@
+import { currencySymbol } from "../../lib/format";
 // Create / edit a draft tax invoice (0259): lines prefilled from the job's
 // quote charges, in ZAR or USD at the live rate + buffer (as on quotes).
 // Save draft keeps it editable; Finalise numbers and locks it in the
@@ -362,7 +363,7 @@ export default function InvoiceEditor({
               <th>Code</th>
               <th>Description</th>
               <th>Qty</th>
-              <th>Unit price ({currency})</th>
+              <th>Unit price ({currencySymbol(currency)})</th>
               <th>VAT</th>
               <th>Net</th>
               <th>VAT amt</th>
@@ -468,7 +469,7 @@ export default function InvoiceEditor({
 
       {available.length > 0 && (
         <div className="inv-deposits">
-          <b>Deposits received ({currency})</b>
+          <b>Deposits received ({currencySymbol(currency)})</b>
           {available.map((d) => {
             const left = Number(d.amount) - Number(d.applied_amount);
             return (

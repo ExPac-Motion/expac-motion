@@ -288,10 +288,10 @@ function NoteSection({ settings, data, from, to }: { settings: AccountingSetting
             ["Input VAT (supplier invoices)", -v.input],
             ["Net VAT", v.output - v.creditOutput - v.input],
             [],
-            ["Date", "Document", "Customer", "Net (ZAR)", "VAT (ZAR)"],
+            ["Date", "Document", "Customer", "Net (R)", "VAT (R)"],
             ...v.docs.map((d) => [d.date, `${d.type} ${d.ref}`, d.party, d.net, d.vat]),
             [],
-            ["Date", "Supplier invoice", "Shipment", "Net (ZAR)", "VAT (ZAR)"],
+            ["Date", "Supplier invoice", "Shipment", "Net (R)", "VAT (R)"],
             ...v.supplier.map((s) => [s.date, s.ref, s.party, s.net, s.vat]),
           ]),
         });
@@ -645,10 +645,10 @@ function VatSection({ data, from, to }: { data: ReportData; from: string; to: st
               ["Net VAT", net],
               ["Customs VAT disbursed for customers (VAT adjustment, info)", v.adj],
               [],
-              ["Date", "Document", "Customer", "Net (ZAR)", "VAT (ZAR)"],
+              ["Date", "Document", "Customer", "Net (R)", "VAT (R)"],
               ...v.docs.map((d) => [d.date, `${d.type} ${d.ref}`, d.party, d.net, d.vat]),
               [],
-              ["Date", "Supplier invoice", "Shipment", "Net (ZAR)", "VAT (ZAR)"],
+              ["Date", "Supplier invoice", "Shipment", "Net (R)", "VAT (R)"],
               ...v.supplier.map((s) => [s.date, s.ref, s.party, s.net, s.vat]),
             ])
           }

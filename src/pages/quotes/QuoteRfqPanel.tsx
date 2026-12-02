@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import Modal from "../../components/Modal";
 import { EmptyState, ErrorNote, Loading } from "../../components/common";
 import { useToast } from "../../components/Toast";
-import { formatDate, formatDateTime, money } from "../../lib/format";
+import { currencySymbol, formatDate, formatDateTime, money } from "../../lib/format";
 import { useCan } from "../../lib/hooks";
 import { LINE_CURRENCIES, type Quote } from "../../lib/types";
 import { rfqKindLabel, rfqReplyTotalZar, rfqReplyUrl, rfqUnitOptions } from "../../lib/rfq";
@@ -32,7 +32,7 @@ const TONE: Record<string, string> = {
 
 const fmtRate = (r: Pick<RfqRate, "cur" | "rate" | "min_charge">) =>
   [
-    r.rate != null ? `${r.cur} ${Number(r.rate).toLocaleString("en-ZA", { maximumFractionDigits: 4 })}` : null,
+    r.rate != null ? `${currencySymbol(r.cur)} ${Number(r.rate).toLocaleString("en-ZA", { maximumFractionDigits: 4 })}` : null,
     r.min_charge != null ? `min ${Number(r.min_charge).toLocaleString("en-ZA", { maximumFractionDigits: 2 })}` : null,
   ]
     .filter(Boolean)
@@ -168,7 +168,7 @@ function RfqBlock({ rfq, quote }: { rfq: Rfq; quote: Quote }) {
             <th>Replied</th>
             <th>Validity</th>
             <th>Transit</th>
-            <th className="n">Est. buy (ZAR)</th>
+            <th className="n">Est. buy (R)</th>
             <th />
           </tr>
         </thead>

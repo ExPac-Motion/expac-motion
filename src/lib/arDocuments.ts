@@ -3,6 +3,7 @@
  * and credit notes. Drafts are edited here; finalise_ar_document() numbers
  * and locks them in the database, then the PDF is made once and stored.
  */
+import { currencySymbol } from "./format";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabase";
 import { fxOf, lineTotal } from "./calc";
@@ -114,7 +115,7 @@ export function docTotals(lines: ArLine[], rate: number, deposit = 0) {
 }
 
 export const money = (cur: string, v: number) =>
-  `${cur} ${Number(v || 0).toLocaleString("en-ZA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  `${currencySymbol(cur)} ${Number(v || 0).toLocaleString("en-ZA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /**
  * A draft's lines from the job's quote, in the invoice currency.

@@ -1,3 +1,4 @@
+import { currencySymbol } from "../lib/format";
 import { useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import Modal from "../components/Modal";
@@ -110,7 +111,7 @@ export default function RatesPage() {
         header: "Buy",
         width: 120,
         sortValue: (r) => r.buy,
-        render: (r) => `${r.cur} ${r.buy.toFixed(2)}`,
+        render: (r) => `${currencySymbol(r.cur)} ${r.buy.toFixed(2)}`,
       },
       { key: "margin", header: "Margin", width: 100, sortValue: (r) => r.margin, render: (r) => `${r.margin}%` },
     ],

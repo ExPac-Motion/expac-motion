@@ -14,7 +14,7 @@ import { EmptyState, ErrorNote, Loading } from "../../components/common";
 import { useToast } from "../../components/Toast";
 import StatementCards from "../partner/StatementCards";
 import { getShipmentDocumentUrl } from "../../lib/db";
-import { formatDate } from "../../lib/format";
+import { currencySymbol, formatDate } from "../../lib/format";
 import type { PartnerKind } from "../../lib/types";
 import {
   INVOICE_STATUS_LABEL,
@@ -239,7 +239,7 @@ function PaidModal({ inv, onClose }: { inv: PartnerInvoice; onClose: () => void 
   return (
     <Modal title={`Mark ${inv.invoice_no} paid`} onClose={onClose}>
       <div className="field">
-        <label>Amount paid ({inv.currency})</label>
+        <label>Amount paid ({currencySymbol(inv.currency)})</label>
         <input type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
       </div>
       <div className="field">
