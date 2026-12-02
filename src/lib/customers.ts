@@ -39,6 +39,8 @@ export interface CustomerFields {
   mailing_list?: boolean;
   /** Warehouse stage emails (received / checked / preparing / shipped), 0149. */
   wms_notify?: boolean;
+  /** Shipment update mails from Settings › Workflows (0287). */
+  mail_updates?: boolean;
   additional_emails?: string | null;
   registration_no?: string | null;
   industry?: string | null;
@@ -76,6 +78,9 @@ export interface ClientContactRow {
   email: string | null;
   phone: string | null;
   mobile: string | null;
+  /** Copied on shipment update / accounts mails (0287). */
+  gets_updates?: boolean;
+  gets_accounts?: boolean;
   created_at: string;
 }
 export interface Consignee {

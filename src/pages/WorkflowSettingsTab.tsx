@@ -45,7 +45,7 @@ export default function WorkflowSettingsTab() {
           <h2>Workflows</h2>
           <p>
             When something happens on a shipment or quotation, Motion prepares the email. <b>Draft</b> puts it in Control
-            Tower › Outbox for someone to check and send; <b>Off</b> sends nothing. It uses the Shipment / Quotation Comms
+            Tower › Outbox for someone to check and send; <b>Send automatically</b> sends it after the delay unless someone cancels it in the Outbox; <b>Off</b> sends nothing. It uses the Shipment / Quotation Comms
             template with the message below at the top, and is sent in the shipment owner's name.
           </p>
         </div>
@@ -80,8 +80,8 @@ export default function WorkflowSettingsTab() {
                   >
                     <option value="off">Off</option>
                     <option value="draft">Draft for approval</option>
-                    <option value="auto" disabled={w.mode !== "auto"}>
-                      Send automatically (next step)
+                    <option value="auto" disabled={w.template === "quote"}>
+                      {w.template === "quote" ? "Send automatically (not for quotations)" : "Send automatically"}
                     </option>
                   </select>
                   {w.mode === "auto" && (

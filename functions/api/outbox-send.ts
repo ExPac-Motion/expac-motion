@@ -1,0 +1,166 @@
+/**
+ * Cloudflare Pages Function, sends the Outbox's automatic mails (0287).
+ *
+ * pg_cron calls it every minute (private.call_job, x-cron-key). Each run
+ * takes up to 20 "scheduled" mail_outbox rows whose send_at has passed,
+ * claims each one (scheduled -> sent, so two runs never send it twice),
+ * renders it with the same Shipment Comms template and signature as a
+ * manual Comms mail (src/lib/mailTemplates), sends it through
+ * /api/send-mail in the shipment owner's name, and records it in the
+ * shipment's Comms history (messages). A problem marks the row failed with
+ * the reason, so it shows in Control Tower › Outbox.
+ *
+ * Quotation mails are never automatic (their PDF is made in the browser).
+ *
+ * Env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, CRON_SECRET
+ * Not part of the Vite / tsc build; Cloudflare builds functions/ on its own.
+ */
+import { buildShipmentEmail } from "../../src/lib/mailTemplates";
+
+const BCC = ["support@expac.co.za"];
+
+function json(data, status) {
+  return new Response(JSON.stringify(data), {
+    status: status || 200,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+function rest(env) {
+  const base = env.SUPABASE_URL + "/rest/v1/";
+  const headers = {
+    apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+    authorization: "Bearer " + env.SUPABASE_SERVICE_ROLE_KEY,
+    "content-type": "application/json",
+  };
+  return {
+    async get(path) {
+      const r = await fetch(base + path, { headers });
+      if (!r.ok) throw new Error("GET " + path.split("?")[0] + " " + r.status + " " + (await r.text()).slice(0, 200));
+      return r.json();
+    },
+    async patch(path, body, returning) {
+      const r = await fetch(base + path, {
+        method: "PATCH",
+        headers: { ...headers, prefer: returning ? "return=representation" : "return=minimal" },
+        body: JSON.stringify(body),
+      });
+      if (!r.ok) throw new Error("PATCH " + path.split("?")[0] + " " + r.status + " " + (await r.text()).slice(0, 200));
+      return returning ? r.json() : null;
+    },
+    async post(path, body) {
+      const r = await fetch(base + path, {
+        method: "POST",
+        headers: { ...headers, prefer: "return=minimal" },
+        body: JSON.stringify(body),
+      });
+      if (!r.ok) throw new Error("POST " + path.split("?")[0] + " " + r.status + " " + (await r.text()).slice(0, 200));
+    },
+  };
+}
+
+const enc = encodeURIComponent;
+
+export async function onRequestPost(context) {
+  const env = context.env || {};
+  const cronKey = context.request.headers.get("x-cron-key");
+  if (!cronKey || !env.CRON_SECRET || cronKey !== env.CRON_SECRET) return json({ error: "Not allowed." }, 403);
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return json({ error: "Supabase is not configured." }, 500);
+  const db = rest(env);
+  const origin = new URL(context.request.url).origin;
+  const now = new Date().toISOString();
+
+  const due = await db.get(
+    "mail_outbox?select=*&status=eq.scheduled&send_at=lte." + enc(now) + "&order=send_at.asc&limit=20",
+  );
+  if (!due.length) return json({ sent: 0 });
+
+  const settings = (await db.get(
+    "company_settings?id=eq.1&select=shipment_comms,mail_signature_html,mail_sender_name,mail_reply_to",
+  ))[0] || {};
+  const workflows = new Map(
+    (await db.get("mail_workflows?select=key,template,label")).map((w) => [w.key, w]),
+  );
+
+  let sent = 0;
+  const failed = [];
+  for (const item of due) {
+    // Claim it: only one run gets the row back.
+    const claimed = await db.patch(
+      "mail_outbox?id=eq." + item.id + "&status=eq.scheduled",
+      { status: "sent", sent_at: new Date().toISOString(), updated_at: new Date().toISOString() },
+      true,
+    );
+    if (!claimed || !claimed.length) continue;
+    try {
+      const wf = workflows.get(item.workflow_key);
+      if (!wf || wf.template !== "shipment" || !item.job_id) throw new Error("Only shipment mails are sent automatically");
+      const job = (await db.get(
+        "jobs?id=eq." + item.job_id +
+          "&select=*,client:clients(id,company,email,contact,address,phone,company_phone,mail_updates),supplier:suppliers(id,company,email,contact,address,phone)",
+      ))[0];
+      if (!job) throw new Error("Shipment not found");
+      if (job.client && job.client.mail_updates === false) throw new Error("Shipment updates are switched off for this customer");
+
+      const to = [];
+      if (job.client && job.client.email) to.push(job.client.email);
+      if (job.client_id) {
+        const contacts = await db.get(
+          "client_contacts?select=email&client_id=eq." + job.client_id + "&gets_updates=is.true",
+        );
+        for (const c of contacts) if (c.email && !to.some((x) => x.toLowerCase() === c.email.toLowerCase())) to.push(c.email);
+      }
+      if (!to.length) throw new Error("No email address for the customer");
+
+      let ownerName = "";
+      if (job.ops_owner_id) {
+        const p = (await db.get("profiles?select=full_name&id=eq." + job.ops_owner_id))[0];
+        ownerName = (p && p.full_name ? String(p.full_name) : "").trim();
+      }
+      const remarks = item.remarks || "";
+      const mail = buildShipmentEmail(job, undefined, remarks, settings.shipment_comms, settings.mail_signature_html);
+
+      const res = await fetch(origin + "/api/send-mail", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-cron-key": env.CRON_SECRET },
+        body: JSON.stringify({
+          jobId: job.id,
+          to,
+          cc: [],
+          bcc: BCC,
+          subject: mail.subject,
+          html: mail.html,
+          text: mail.text,
+          fromName: ownerName ? ownerName + " | ExPac Forwarding" : settings.mail_sender_name || undefined,
+          replyTo: settings.mail_reply_to || undefined,
+        }),
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok || out.error || !out.id) throw new Error(out.error || "Mail service returned " + res.status);
+
+      await db.post("messages", {
+        job_id: job.id,
+        kind: "email",
+        direction: "out",
+        to_emails: to,
+        cc_emails: [],
+        subject: mail.subject,
+        body: mail.text,
+        remarks,
+        status: "sent",
+        provider_id: out.id,
+        sent_at: new Date().toISOString(),
+        created_by: null,
+      });
+      await db.patch("mail_outbox?id=eq." + item.id, { error: null }, false);
+      sent += 1;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      failed.push({ id: item.id, error: msg });
+      await db
+        .patch("mail_outbox?id=eq." + item.id, { status: "failed", error: msg.slice(0, 500), updated_at: new Date().toISOString() }, false)
+        .catch(() => undefined);
+    }
+  }
+  return json({ sent, failed });
+}
