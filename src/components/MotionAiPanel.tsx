@@ -95,7 +95,7 @@ export default function MotionAiButton() {
   return (
     <>
       <button
-        className={`icon-btn${open ? " active" : ""}`}
+        className={`icon-btn mai-toggle${open ? " active" : ""}`}
         title="Motion AI"
         aria-label="Motion AI"
         onClick={() => setOpen((o) => !o)}

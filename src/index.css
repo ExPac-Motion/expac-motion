@@ -16465,3 +16465,18 @@ select.job-owner {
 .mai-drop {
   outline-color: var(--mai-cyan);
 }
+/* Top bar Motion AI button: the spark in Motion AI's cyan, glowing; steel
+   blue to navy when the panel is open. */
+.icon-btn.mai-toggle {
+  color: #67e8f9;
+}
+.icon-btn.mai-toggle svg {
+  filter: drop-shadow(0 0 4px rgba(103, 232, 249, 0.55));
+}
+.icon-btn.mai-toggle:hover {
+  color: #a5f3fc;
+}
+.icon-btn.mai-toggle.active {
+  background: linear-gradient(135deg, #0b3577, #4a7fb5);
+  color: #67e8f9;
+}
