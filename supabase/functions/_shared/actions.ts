@@ -39,25 +39,60 @@ export async function levelFor(svc: Db, botKey: string, action: string): Promise
   return l === "suggest" || l === "auto" ? l : "draft";
 }
 
+/** The structured result every action tool returns to the bot (v2), so it
+ *  reports the real outcome. */
+export type ActionOutcome =
+  | "completed"
+  | "pending_approval"
+  | "suggested"
+  | "refused_duplicate"
+  | "refused"
+  | "failed";
+
+export interface ActionResult {
+  outcome: ActionOutcome;
+  action_id: string | null;
+  tool: string;
+  summary: string;
+  detail: string;
+  result?: unknown;
+}
+
+/** Thrown by prepare() when the same thing already exists or is already
+ *  waiting for approval; reported as outcome "refused_duplicate". */
+export class DuplicateActionError extends Error {}
+
+export function outcomeJson(r: ActionResult): string {
+  return JSON.stringify(r);
+}
+
 /** What the bot is told after proposing, so it reports truthfully. */
 function toolReply(row: ActionRow): string {
+  const base = { action_id: row.id, tool: row.tool, summary: row.summary };
   switch (row.status) {
     case "suggested":
-      return `NOT DONE. This action is set to "Suggest only". Describe it to the user so they can do it themselves: ${row.summary}`;
+      return outcomeJson({
+        ...base,
+        outcome: "suggested",
+        detail: 'Not done: this action is set to "Suggest only". Describe it so the user can do it themselves.',
+      });
     case "pending":
-      if (row.tool === "draft_email") {
-        return `WAITING FOR A PERSON TO SEND. An email card was created (${row.summary}). Nothing has been sent; tell the user to check it and press "Approve & send".`;
-      }
-      if (row.tool === "draft_quote") {
-        return `WAITING FOR APPROVAL. A quote card was created (${row.summary}). Nothing is saved yet; on Approve the app prices it from the tariff sheet and saves it as a New Lead quote for review.`;
-      }
-      return `WAITING FOR APPROVAL. An approval card was created (${row.summary}). Nothing has changed yet; tell the user it needs their Approve.`;
+      return outcomeJson({
+        ...base,
+        outcome: "pending_approval",
+        detail:
+          row.tool === "draft_email"
+            ? 'An email card was created. Nothing has been sent; a person checks it and presses "Approve & send".'
+            : row.tool === "draft_quote"
+              ? "A quote card was created. Nothing is saved yet; on Approve the app prices it from the tariff sheet and saves it as a New Lead quote for review."
+              : "An approval card was created. Nothing has changed yet; it needs a person to approve it.",
+      });
     case "executed":
-      return `DONE automatically (autonomy level Auto): ${row.summary}. Result: ${JSON.stringify(row.result)}`;
+      return outcomeJson({ ...base, outcome: "completed", detail: "Done automatically (autonomy level Auto).", result: row.result });
     case "failed":
-      return `FAILED: ${row.summary}. Error: ${row.error}`;
+      return outcomeJson({ ...base, outcome: "failed", detail: row.error ?? "Unknown error." });
     default:
-      return `${row.status}: ${row.summary}`;
+      return outcomeJson({ ...base, outcome: "failed", detail: `Unexpected state "${row.status}".` });
   }
 }
 
