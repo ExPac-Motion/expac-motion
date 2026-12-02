@@ -3,6 +3,7 @@
 // on the portal) or mark them paid; each action messages the partner on the
 // shipment. The totals per currency are the partner's statement.
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import Modal from "../../components/Modal";
 import ZarField from "../accounting/ZarField";
@@ -36,10 +37,23 @@ export default function PartnerInvoicesStaff({
   const q = useStaffPartnerInvoices(kind, partnerId);
   const act = useStaffInvoiceAction();
   const { toast, error } = useToast();
+  const qc = useQueryClient();
   const [querying, setQuerying] = useState<PartnerInvoice | null>(null);
   const [paying, setPaying] = useState<PartnerInvoice | null>(null);
   const [uploading, setUploading] = useState(false);
   const rows = q.data ?? [];
+
+  /** Invoice / due date edited in the grid: saved straight away. */
+  async function saveDate(i: PartnerInvoice, field: "invoice_date" | "due_date", value: string | null) {
+    const { error: e } = await supabase
+      .from("partner_invoices")
+      .update({ [field]: value, updated_at: new Date().toISOString() })
+      .eq("id", i.id);
+    if (e) return error(e.message);
+    toast(field === "invoice_date" ? "Invoice date saved" : "Due date saved");
+    qc.invalidateQueries({ queryKey: ["staff_partner_invoices"] });
+    qc.invalidateQueries({ queryKey: ["partner_invoices"] });
+  }
 
   async function open(path: string | null) {
     if (!path) return;
@@ -104,8 +118,22 @@ export default function PartnerInvoicesStaff({
                   <td>
                     <Link to={`/jobs/${i.job_id}`}>{i.reference}</Link>
                   </td>
-                  <td>{formatDate(i.invoice_date)}</td>
-                  <td>{i.due_date ? formatDate(i.due_date) : "-"}</td>
+                  <td>
+                    <DateInput
+                      value={i.invoice_date ?? ""}
+                      className="inv-date"
+                      title="Invoice date"
+                      onChange={(v) => v && v !== i.invoice_date && saveDate(i, "invoice_date", v)}
+                    />
+                  </td>
+                  <td>
+                    <DateInput
+                      value={i.due_date ?? ""}
+                      className="inv-date"
+                      title="Due date"
+                      onChange={(v) => v !== (i.due_date ?? "") && saveDate(i, "due_date", v || null)}
+                    />
+                  </td>
                   <td className="num">{money(i.currency, Number(i.total))}</td>
                   <td className="num hint">
                     {Object.entries(i.expected)
