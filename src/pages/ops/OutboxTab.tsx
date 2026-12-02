@@ -52,6 +52,10 @@ function supplierMail(r: Row, remarks: string, signatureHtml: string | null | un
   });
 }
 
+/** Every triggered mail: this sender name, replies to support@ (send.expac.co.za can't receive mail). */
+const TRIGGER_FROM = "Support | EXPAC (ZAJNB)";
+const TRIGGER_REPLY_TO = "support@expac.co.za";
+
 const splitEmails = (s: string) =>
   s
     .split(/[,;\s]+/)
@@ -168,7 +172,7 @@ export default function OutboxTab() {
     if (to.length === 0) throw new Error(`${r.ref}: no email address`);
     if (r.workflow?.template === "ack") {
       const mail = buildAckEmail({ company: r.item.context?.company, contact: r.item.context?.contact, remarks, signatureHtml: settingsQ.data?.mail_signature_html });
-      await sendMail({ to, cc, bcc: SUPPORT_BCC, subject: mail.subject, html: mail.html, text: mail.text });
+      await sendMail({ to, cc, bcc: SUPPORT_BCC, subject: mail.subject, html: mail.html, text: mail.text, fromName: TRIGGER_FROM, replyTo: TRIGGER_REPLY_TO });
     } else if (r.workflow?.template === "supplier") {
       // Supplier mails go straight out (not into the customer's Comms thread).
       const mail = supplierMail(r, remarks, settingsQ.data?.mail_signature_html);
@@ -180,14 +184,15 @@ export default function OutboxTab() {
         subject: mail.subject,
         html: mail.html,
         text: mail.text,
-        fromName: ownerName(r) ? `${ownerName(r)} | ExPac Forwarding` : undefined,
+        fromName: TRIGGER_FROM,
+        replyTo: TRIGGER_REPLY_TO,
       });
     } else if (r.workflow?.template === "quote") {
       if (!r.quote) throw new Error(`${r.ref}: quotation not found`);
-      await sendQuote.mutateAsync({ quote: r.quote, remarks, to, cc, attachQuote: true });
+      await sendQuote.mutateAsync({ quote: r.quote, remarks, to, cc, attachQuote: true, fromName: TRIGGER_FROM, replyTo: TRIGGER_REPLY_TO });
     } else {
       if (!r.job) throw new Error(`${r.ref}: shipment not found`);
-      await sendJob.mutateAsync({ job: r.job, remarks, to, cc });
+      await sendJob.mutateAsync({ job: r.job, remarks, to, cc, fromName: TRIGGER_FROM, replyTo: TRIGGER_REPLY_TO });
     }
     await update.mutateAsync({
       ids: [r.item.id],
