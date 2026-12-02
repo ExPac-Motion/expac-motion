@@ -16280,3 +16280,59 @@ select.job-owner {
   width: auto;
   max-width: 160px;
 }
+
+/* Notes tab on a record (0285). */
+.notes-panel {
+  display: grid;
+  gap: 14px;
+}
+.notes-compose textarea {
+  width: 100%;
+  resize: vertical;
+}
+.notes-compose-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.notes-compose-bar select {
+  width: auto;
+}
+.notes-list {
+  display: grid;
+  gap: 10px;
+}
+.note-card {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #fff;
+}
+.note-card.pinned {
+  border-color: var(--amber);
+  background: var(--amber-tint);
+}
+.note-card.older {
+  background: transparent;
+}
+.note-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.note-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 12px;
+  font-size: 0.82rem;
+}
+.note-body {
+  white-space: pre-wrap;
+}
+.notes-older-head {
+  margin-top: 6px;
+}

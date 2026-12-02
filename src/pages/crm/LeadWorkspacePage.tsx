@@ -1,3 +1,4 @@
+import NotesPanel from "../../components/NotesPanel";
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ErrorNote, Loading, PageHeader, StatusBadge, useBackTo } from "../../components/common";
@@ -27,9 +28,9 @@ import BackButton from "../../components/BackButton";
  * Quotes, Mail history and Tasks. Replaces the lead View pop-up.
  */
 
-const TABS = ["overview", "quotes", "mail", "tasks"] as const;
+const TABS = ["overview", "quotes", "mail", "tasks", "notes"] as const;
 type Tab = (typeof TABS)[number];
-const TAB_LABEL: Record<Tab, string> = { overview: "Overview", quotes: "Quotes", mail: "Mail history", tasks: "Tasks" };
+const TAB_LABEL: Record<Tab, string> = { overview: "Overview", quotes: "Quotes", mail: "Mail history", tasks: "Tasks", notes: "Notes" };
 
 export default function LeadWorkspacePage() {
   const { id } = useParams();
@@ -338,6 +339,7 @@ export default function LeadWorkspacePage() {
         {tab === "tasks" && (
           <RecordTasks tasks={tasks} defaults={{ lead_id: lead.id, title: "" }} empty="No tasks for this lead." />
         )}
+        {tab === "notes" && <NotesPanel kind="lead" id={lead.id} />}
       </div>
 
       {mailing && <QuickMailModal lead={lead} onClose={() => setMailing(false)} />}

@@ -1,3 +1,4 @@
+import NotesPanel from "../../components/NotesPanel";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import QuoteCommsRail from "./QuoteCommsRail";
@@ -24,13 +25,14 @@ import { useQuoteRfqs } from "../../lib/rfqDb";
  * quote View pop-up.
  */
 
-const TABS = ["overview", "charges", "rfq", "tasks", "shipment"] as const;
+const TABS = ["overview", "charges", "rfq", "tasks", "notes", "shipment"] as const;
 type Tab = (typeof TABS)[number];
 const TAB_LABEL: Record<Tab, string> = {
   overview: "Overview",
   charges: "Details & charges",
   rfq: "Agent rates",
   tasks: "Tasks",
+  notes: "Notes",
   shipment: "Shipment",
 };
 
@@ -320,6 +322,7 @@ export default function QuoteWorkspacePage() {
             empty="No tasks for this quotation."
           />
         )}
+        {tab === "notes" && <NotesPanel kind="quote" id={q.id} />}
         {tab === "shipment" && job && <QuoteShipment job={job} />}
       </div>
 

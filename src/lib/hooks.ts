@@ -545,6 +545,8 @@ function useRealtimeRefresh(name: string, keys: LiveKeys, enabled: boolean) {
 /** Staff also follow shipment hubs (0213), and a status change moves the
  *  hubs' sync check even when nothing is booked in or out. */
 const STAFF_LIVE_KEYS: LiveKeys = {
+  // Notes on records (0285).
+  record_notes: ["record_notes"],
   // Your own notifications (0281) arrive live.
   notifications: ["my_notifications"],
   ...SHIPMENT_LIVE_KEYS,
