@@ -18,7 +18,7 @@ export default function MailHistory({ emails }: { emails: (string | null | undef
   });
   const [open, setOpen] = useState<string | null>(null);
 
-  if (!can("inbox")) return <p className="hint">Mail history needs Inbox access (Settings › Team › permissions).</p>;
+  if (!can("inbox")) return <p className="hint">Mail history needs Motion Inbox access (Settings › Team › permissions).</p>;
   if (list.length === 0) return <EmptyState>No email address on this record yet, so there's no mail to show.</EmptyState>;
   if (q.isLoading) return <Loading />;
   if (q.isError) {
@@ -46,7 +46,7 @@ export default function MailHistory({ emails }: { emails: (string | null | undef
             </span>
           </>
         ) : (
-          <span className="muted">No mail with {list.join(", ")} in the Inbox yet.</span>
+          <span className="muted">No mail with {list.join(", ")} in Motion Inbox yet.</span>
         )}
       </div>
       {rows.map((r) => (

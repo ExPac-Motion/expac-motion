@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import InboxTab from "./crm/InboxTab";
+import InboxTab from "./inbox/InboxTab";
 
 /**
  * DEV-ONLY preview of Sales CRM › Inbox with fabricated mail, so the reading

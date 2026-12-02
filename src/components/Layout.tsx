@@ -39,6 +39,8 @@ interface NavModule {
  */
 const NAV: NavModule[] = [
   { to: "/", label: "Dashboard" },
+  // Motion Inbox: its own module (was Sales CRM › Inbox).
+  { to: "/inbox", label: "Motion Inbox" },
   {
     to: "/ops",
     label: "Control Tower",
@@ -132,7 +134,6 @@ const NAV: NavModule[] = [
     label: "Sales CRM",
     children: [
       { to: "/crm", label: "Dashboard" },
-      { to: "/crm?tab=inbox", label: "Inbox" },
       { to: "/crm?tab=messages", label: "Customer Messages" },
       { to: "/crm?tab=trends", label: "Trends" },
       { to: "/crm?tab=leads", label: "Leads" },
@@ -240,6 +241,7 @@ export default function Layout() {
   // Each Motion area (0133) is its own permission.
   const AREA: Record<string, PermKey> = {
     "/ops": "ops",
+    "/inbox": "inbox",
     "/jobs": "shipments",
     "/quotes": "quotes",
     "/wms": "warehouse",
@@ -250,13 +252,13 @@ export default function Layout() {
     "/accounting": "accounting",
   };
   nav = nav.filter((m) => !AREA[m.to] || can(AREA[m.to]));
-  // Sales CRM: Dashboard / Trends need "crm", Inbox "inbox", every other tab "leads".
+  // Sales CRM: Dashboard / Trends need "crm", every other tab "leads".
   const crmTab = (to: string) => to === "/crm" || to.includes("tab=trends");
   nav = nav
     .map((m) => {
       if (m.to !== "/crm") return m;
       const children = m.children?.filter((c) =>
-        c.to.includes("tab=inbox") ? can("inbox") : c.to.includes("tab=messages") ? can("customers") : crmTab(c.to) ? can("crm") : can("leads"),
+        c.to.includes("tab=messages") ? can("customers") : crmTab(c.to) ? can("crm") : can("leads"),
       );
       return { ...m, to: children?.[0]?.to ?? m.to, children };
     })
@@ -274,7 +276,7 @@ export default function Layout() {
     };
   }, [section]);
 
-  // Unread Inbox mail: a count on Sales CRM / Inbox, and a desktop alert
+  // Unread mail: a count on Motion Inbox, and a desktop alert
   // (when switched on in the Inbox) for mail that arrives while you work.
   const navigate = useNavigate();
   const unreadQ = useInboxUnread(can("inbox"));
@@ -293,9 +295,9 @@ export default function Layout() {
     for (const m of fresh) seen.add(m.id);
     if (!fresh.length || !alertsOn()) return;
     // Not while the Inbox is on screen, and not for older mail the history sync brings in.
-    if (document.visibilityState === "visible" && pathname === "/crm" && search.includes("tab=inbox")) return;
+    if (document.visibilityState === "visible" && pathname === "/inbox") return;
     const recent = fresh.filter((m) => Date.now() - new Date(m.sent_at).getTime() < 2 * 3_600_000);
-    for (const m of recent.slice(0, 3)) notifyNewMail(m, () => navigate("/crm?tab=inbox"));
+    for (const m of recent.slice(0, 3)) notifyNewMail(m, () => navigate("/inbox"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unreadQ.data]);
 
@@ -335,7 +337,6 @@ export default function Layout() {
   const nc = navQ.data;
   /** The count on one menu link. */
   const linkCount = (to: string): number => {
-    if (to.includes("tab=inbox")) return unread;
     if (to.includes("tab=outbox")) return outboxWaiting;
     if (!nc) return 0;
     const byLink: Record<string, number> = {
@@ -371,8 +372,9 @@ export default function Layout() {
               to={m.to}
               className={`topbar-tab${activeModule === m ? " active" : ""}`}
             >
-              {/* Counts sit on the sub-nav links only, not the top tabs. */}
+              {/* Counts sit on the sub-nav links, and on Motion Inbox (no sub-nav). */}
               {m.label}
+              {m.to === "/inbox" && badge(unread)}
             </Link>
           ))}
         </nav>

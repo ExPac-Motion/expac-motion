@@ -401,7 +401,7 @@ function CustomsSettings() {
         <li>A file opens when an air or sea shipment is marked In Transit (or Arrived, Discharged, Received at Destination CFS, Customs or Detained).</li>
         <li>A master cleared as one gets one file; a master cleared per house gets a file for each house.</li>
         <li>It's "Ready to hand over" once the required documents are in the shipment's Document Vault.</li>
-        <li>The carrier's ANF is marked when an arrival notice email is linked to the shipment in the Inbox, when an "Arrival Notification (ANF)" document is added, or by hand on the file.</li>
+        <li>The carrier's ANF is marked when an arrival notice email is linked to the shipment in Motion Inbox, when an "Arrival Notification (ANF)" document is added, or by hand on the file.</li>
         <li>It closes when the shipment is Released, On-Delivery or Delivered, or completed.</li>
       </ul>
       <p className="hint">Stages: {CUSTOMS_STAGES.map((s) => s.label).join(" → ")}.</p>
