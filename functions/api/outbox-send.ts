@@ -22,6 +22,8 @@ import { buildShipmentEmail } from "../../src/lib/mailTemplates";
 import { buildAckEmail, buildSupplierEmail } from "../../src/lib/supplierMail";
 
 const BCC = ["support@expac.co.za"];
+// Support is copied (CC) on every triggered mail (send-mail drops the BCC copy).
+const CC = ["support@expac.co.za"];
 
 function json(data, status) {
   return new Response(JSON.stringify(data), {
@@ -68,7 +70,7 @@ const enc = encodeURIComponent;
 /** A supplier mail (0288): recipients come from the row (supplier email +
  *  portal logins); no customer name or PO; not put in the customer's Comms
  *  history. Returns 1 when sent; throws with the reason otherwise. */
-async function sendSupplier(db, env, origin, item, wf) {
+async function sendSupplier(db, env, origin, item, wf, settings) {
   const to = Array.isArray(item.to_emails) ? item.to_emails.filter(Boolean) : [];
   if (!to.length) throw new Error("No email address for the supplier");
   let job = null;
@@ -76,7 +78,7 @@ async function sendSupplier(db, env, origin, item, wf) {
   if (item.job_id) {
     job = (await db.get(
       "jobs?id=eq." + item.job_id +
-        "&select=id,reference,mode,origin,destination,etd,eta,provisional_delivery_date,shipment_status,vessel_name,voyage_no,carrier_name,awb_mbl,container_no,ops_owner_id",
+        "&select=id,reference,mode,origin,destination,etd,eta,provisional_delivery_date,shipment_status,shipping_line,vessel_name,voyage_no,carrier_name,awb_mbl,container_no,ops_owner_id,supplier:suppliers(company)",
     ))[0] || null;
     if (!job) throw new Error("Shipment not found");
     if (job.ops_owner_id) {
@@ -92,13 +94,15 @@ async function sendSupplier(db, env, origin, item, wf) {
   const ctx = item.context || {};
   const mail = buildSupplierEmail({
     label: wf.label || "Update",
+    workflowKey: wf.key,
+    signatureHtml: (settings && settings.mail_signature_html) || null,
     partnerKind: item.partner_kind || "",
     company: ctx.company || "",
     remarks: item.remarks || "",
     job,
     quoteRef,
     rfqToken: ctx.token || null,
-    signatureName: ownerName,
+
   });
   const res = await fetch(origin + "/api/send-mail", {
     method: "POST",
@@ -106,7 +110,7 @@ async function sendSupplier(db, env, origin, item, wf) {
     body: JSON.stringify({
       jobId: job ? job.id : undefined,
       to,
-      cc: [],
+      cc: CC.filter((a) => !to.includes(a)),
       bcc: BCC,
       subject: mail.subject,
       html: mail.html,
@@ -157,11 +161,11 @@ export async function onRequestPost(context) {
         const to = Array.isArray(item.to_emails) ? item.to_emails.filter(Boolean) : [];
         if (!to.length) throw new Error("No email address on the enquiry");
         const ctx = item.context || {};
-        const mail = buildAckEmail({ company: ctx.company, contact: ctx.contact, remarks: item.remarks || "" });
+        const mail = buildAckEmail({ company: ctx.company, contact: ctx.contact, remarks: item.remarks || "", signatureHtml: settings.mail_signature_html || null });
         const res = await fetch(origin + "/api/send-mail", {
           method: "POST",
           headers: { "content-type": "application/json", "x-cron-key": env.CRON_SECRET },
-          body: JSON.stringify({ to, cc: [], bcc: BCC, subject: mail.subject, html: mail.html, text: mail.text }),
+          body: JSON.stringify({ to, cc: CC.filter((a) => !to.includes(a)), bcc: BCC, subject: mail.subject, html: mail.html, text: mail.text }),
         });
         const out = await res.json().catch(() => ({}));
         if (!res.ok || out.error || !out.id) throw new Error(out.error || "Mail service returned " + res.status);
@@ -169,7 +173,7 @@ export async function onRequestPost(context) {
         continue;
       }
       if (wf && wf.template === "supplier") {
-        sent += await sendSupplier(db, env, origin, item, wf);
+        sent += await sendSupplier(db, env, origin, item, wf, settings);
         continue;
       }
       if (!wf || wf.template !== "shipment" || !item.job_id) throw new Error("Only shipment mails are sent automatically");
@@ -204,7 +208,7 @@ export async function onRequestPost(context) {
         body: JSON.stringify({
           jobId: job.id,
           to,
-          cc: [],
+          cc: CC.filter((a) => !to.includes(a)),
           bcc: BCC,
           subject: mail.subject,
           html: mail.html,
@@ -221,7 +225,7 @@ export async function onRequestPost(context) {
         kind: "email",
         direction: "out",
         to_emails: to,
-        cc_emails: [],
+        cc_emails: CC.filter((a) => !to.includes(a)),
         subject: mail.subject,
         body: mail.text,
         remarks,
