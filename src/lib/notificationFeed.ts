@@ -67,9 +67,102 @@ async function listMyNotifications(): Promise<NotificationRow[] | null> {
   return (data ?? []) as NotificationRow[];
 }
 
+/** Your own notification rows (shared by the bell, the tab and desktop alerts). */
+export function useMyNotificationRows(enabled = true) {
+  return useQuery({ queryKey: ["my_notifications"], queryFn: listMyNotifications, enabled });
+}
+
+/* ---------- Personal delivery settings (0283) ---------- */
+
+export type PriorityLevel = "off" | NotificationPriority;
+export interface NotificationPrefs {
+  email_priority: PriorityLevel;
+  desktop_priority: PriorityLevel;
+  email_off_domains: NotificationDomain[];
+  desktop_off_domains: NotificationDomain[];
+  quiet_start: string;
+  quiet_end: string;
+  digest: boolean;
+}
+export const DEFAULT_PREFS: NotificationPrefs = {
+  email_priority: "high",
+  desktop_priority: "normal",
+  email_off_domains: [],
+  desktop_off_domains: [],
+  quiet_start: "18:00",
+  quiet_end: "07:00",
+  digest: true,
+};
+const RANK: Record<PriorityLevel, number> = { low: 1, normal: 2, high: 3, urgent: 4, off: 99 };
+
+/** Your settings, or the defaults when you haven't saved any (null before 0283). */
+export function useMyNotificationPrefs() {
+  const meQ = useMyProfile();
+  const me = meQ.data?.id;
+  return useQuery({
+    queryKey: ["notification_prefs", me],
+    enabled: !!me,
+    retry: false,
+    queryFn: async (): Promise<NotificationPrefs | null> => {
+      const { data, error } = await supabase.from("notification_prefs").select("*").eq("user_id", me as string).maybeSingle();
+      if (error) {
+        if (/notification_prefs|does not exist|schema cache|PGRST205/i.test(error.message)) return null;
+        throw new Error(error.message);
+      }
+      if (!data) return DEFAULT_PREFS;
+      return {
+        ...DEFAULT_PREFS,
+        ...data,
+        quiet_start: String(data.quiet_start ?? DEFAULT_PREFS.quiet_start).slice(0, 5),
+        quiet_end: String(data.quiet_end ?? DEFAULT_PREFS.quiet_end).slice(0, 5),
+      } as NotificationPrefs;
+    },
+  });
+}
+
+export function useSaveNotificationPrefs() {
+  const qc = useQueryClient();
+  const me = useMyProfile().data?.id;
+  return useMutation({
+    mutationFn: async (p: NotificationPrefs) => {
+      const { error } = await supabase
+        .from("notification_prefs")
+        .upsert({ user_id: me, ...p, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+      if (error) throw new Error(error.message);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ["notification_prefs"] }),
+  });
+}
+
+/** Does this notification get a desktop alert under these settings? */
+export function wantsDesktop(p: NotificationPrefs, n: { priority: NotificationPriority; domain: NotificationDomain }): boolean {
+  return RANK[n.priority] >= RANK[p.desktop_priority] && !p.desktop_off_domains.includes(n.domain);
+}
+
+export const desktopSupported = (): boolean => typeof window !== "undefined" && "Notification" in window;
+
+/** One desktop alert; the tag stops several open Motion tabs repeating it. */
+export function showDesktopAlert(n: { id: string; title: string; priority: NotificationPriority }, onOpen: () => void): void {
+  if (!desktopSupported() || Notification.permission !== "granted") return;
+  try {
+    const a = new Notification(n.priority === "urgent" ? "Urgent, Motion" : n.priority === "high" ? "Motion, needs you" : "Motion", {
+      body: n.title,
+      tag: `motion-notif-${n.id}`,
+      icon: "/expac-favicon.png",
+    });
+    a.onclick = () => {
+      window.focus();
+      onOpen();
+      a.close();
+    };
+  } catch {
+    /* some browsers only allow notifications from a service worker */
+  }
+}
+
 export function useNotificationFeed(now: number) {
   const qc = useQueryClient();
-  const rowsQ = useQuery({ queryKey: ["my_notifications"], queryFn: listMyNotifications });
+  const rowsQ = useMyNotificationRows();
   const meQ = useMyProfile();
   const tasksQ = useOpsTasks();
   const stateQ = useNotificationState();

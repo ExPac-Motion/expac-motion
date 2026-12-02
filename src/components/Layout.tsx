@@ -1,6 +1,13 @@
 import { useEffect, useRef } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { alertsOn, notifyNewMail } from "../lib/inboxAlerts";
+import {
+  DEFAULT_PREFS,
+  showDesktopAlert,
+  useMyNotificationPrefs,
+  useMyNotificationRows,
+  wantsDesktop,
+} from "../lib/notificationFeed";
 import { useAuth } from "../auth/AuthProvider";
 import { useQueryClient } from "@tanstack/react-query";
 import { partnerPreviewActive, previewActive, setPortalPreview } from "../lib/db";
@@ -289,6 +296,29 @@ export default function Layout() {
     for (const m of recent.slice(0, 3)) notifyNewMail(m, () => navigate("/crm?tab=inbox"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unreadQ.data]);
+
+  // Your notifications (0281 / 0283): a desktop alert for new ones, as your
+  // settings say (Control Tower › Notifications › My settings).
+  const isStaffLogin = profileQ.data?.role === "admin" || profileQ.data?.role === "user";
+  const myRowsQ = useMyNotificationRows(isStaffLogin);
+  const myPrefsQ = useMyNotificationPrefs();
+  const knownNotifs = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const rows = myRowsQ.data;
+    if (!rows) return;
+    // First load: what's already there raises no alerts.
+    if (!knownNotifs.current) {
+      knownNotifs.current = new Set(rows.map((r) => r.id));
+      return;
+    }
+    const seen = knownNotifs.current;
+    const fresh = rows.filter((r) => !seen.has(r.id));
+    for (const r of fresh) seen.add(r.id);
+    const prefs = myPrefsQ.data ?? DEFAULT_PREFS;
+    const due = fresh.filter((r) => !r.read_at && !r.archived_at && wantsDesktop(prefs, r));
+    for (const r of due.slice(0, 3)) showDesktopAlert(r, () => navigate(r.link || "/ops?tab=notifications"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [myRowsQ.data]);
   const badge = (n: number) => (n > 0 ? <span className="nav-count">{n > 999 ? "999+" : n}</span> : null);
 
   // Work waiting in each area (0184), refreshed every minute and whenever you
