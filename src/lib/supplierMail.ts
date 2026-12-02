@@ -57,10 +57,10 @@ function sigText(html: string): string {
     .trim();
 }
 
-/** "Shipment SEA789213 Assigned to you: ExPac Forwarding". */
+/** "ExPac Forwarding | New Shipment Assigned: SEA789213". */
 export function supplierSubject(i: Pick<SupplierMailInput, "label" | "workflowKey" | "job" | "quoteRef">): string {
   const ref = i.job?.reference ?? i.quoteRef ?? "";
-  if (i.workflowKey === "supplier.assigned") return `Shipment ${ref} Assigned to you: ExPac Forwarding`;
+  if (i.workflowKey === "supplier.assigned") return `ExPac Forwarding | New Shipment Assigned: ${ref}`;
   if (i.workflowKey === "supplier.rfq_reminder") return `Rates request ${ref}, reminder: ExPac Forwarding`;
   return `Shipment ${ref}, ${i.label}: ExPac Forwarding`;
 }

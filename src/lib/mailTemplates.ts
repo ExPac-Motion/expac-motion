@@ -883,6 +883,38 @@ export function buildQuoteCommsEmail(
 }
 
 /**
+ * The automatic (Outbox, no browser) quotation mail: the same Quotation
+ * Comms email, without the PDF (it is drawn in the browser), with a
+ * "View your quotation" button to the quote in the customer portal above
+ * the signature. "is attached" in the message becomes "is in your portal".
+ */
+export function buildQuoteAutoEmail(
+  quote: Quote,
+  remarks: string,
+  config?: ShipmentCommsConfig | null,
+  signatureHtml?: string | null,
+): BuiltEmail {
+  const url = `${PUBLIC_APP_URL}/portal/quotes/${quote.id}`;
+  const msg = (remarks ?? "").replace(/\bis attached\b/gi, "is in your portal");
+  const tpl = withoutTypedSignature(quotationCommsTemplate(shipmentModeKey(quote.mode), config), signatureHtml);
+  const { subject, text } = renderQuoteEmail(quote, tpl, msg);
+  const mail = {
+    subject,
+    text: insertAfterLabelLine(text, TRACKING_ANCHOR_LABEL, `Live Tracking: ${trackingUrl(quote)}`),
+    html: shipmentEmailHtml(text, true, quote),
+  };
+  const button = `<p style="margin:16px 0">${emailButtonHtml(url, "View your quotation", "#02a5aa", 190)}</p>`;
+  return withSignature(
+    {
+      subject: mail.subject,
+      text: `${mail.text.trimEnd()}\n\nView your quotation: ${url}`,
+      html: mail.html.replace(/<\/div>\s*$/, `${button}\n</div>`),
+    },
+    signatureHtml,
+  );
+}
+
+/**
  * A quick chat-style reply within an existing thread (Settings →
  * Quotation Replies, or the built-in default), just the operator's
  * message and signature, no quotation-data block.
