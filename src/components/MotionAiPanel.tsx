@@ -32,11 +32,36 @@ const CLIP = (
   </svg>
 );
 
-const STARTERS = [
-  "Give me today's briefing",
-  "Which shipments arrive in the next 5 days?",
-  "Which quotes need a follow-up?",
-  "Show overdue tasks",
+/** Shortcut questions on an empty chat, grouped (anything can be typed). */
+const STARTER_GROUPS: { title: string; items: string[] }[] = [
+  {
+    title: "Attention",
+    items: [
+      "What needs attention right now?",
+      "Which shipments have missing documents?",
+      "Which shipments are delivered without a POD?",
+      "Whose tracking hasn't updated in 48 hours?",
+      "Show overdue tasks",
+    ],
+  },
+  {
+    title: "Shipments",
+    items: [
+      "Which shipment statuses need updating?",
+      "Which shipments arrive in the next 5 days?",
+      "What's in Customs or Detained?",
+      "Which shipments are released and awaiting delivery?",
+      "Which shipments have no owner?",
+    ],
+  },
+  {
+    title: "Actions",
+    items: ["Create a task", "Draft a customer update for a shipment", "Look up a shipment"],
+  },
+  {
+    title: "Quotes",
+    items: ["Which quotes need a follow-up?", "Which quotes expire this week?", "Prepare a quotation"],
+  },
 ];
 
 export interface Turn {
@@ -354,12 +379,22 @@ export function MotionAiPanel({
               <button className="btn btn-sm" onClick={() => fileRef.current?.click()} disabled={busy || reading}>
                 Lead + quote from a document
               </button>
-              {STARTERS.map((s) => (
-                <button key={s} className="btn outline btn-sm" onClick={() => send(s)} disabled={busy}>
-                  {s}
-                </button>
-              ))}
+              <button className="btn btn-sm" onClick={() => send("Give me today's briefing")} disabled={busy}>
+                Give me today&apos;s briefing
+              </button>
             </div>
+            {STARTER_GROUPS.map((g) => (
+              <div key={g.title} className="mai-starter-group">
+                <div className="mai-starter-title">{g.title}</div>
+                <div className="mai-starters">
+                  {g.items.map((s) => (
+                    <button key={s} className="btn outline btn-sm" onClick={() => send(s)} disabled={busy}>
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
           </div>
         )}
         {turns.map((t) =>
