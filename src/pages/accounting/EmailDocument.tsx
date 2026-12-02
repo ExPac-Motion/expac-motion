@@ -31,6 +31,7 @@ export default function EmailDocument({
   intro,
   extraTo,
   subjectPrefix,
+  cc,
 }: {
   doc: ArDocument;
   customer: InvoiceCustomer | null;
@@ -43,6 +44,8 @@ export default function EmailDocument({
   extraTo?: string[];
   /** e.g. "Reminder: " for the overdue mail. */
   subjectPrefix?: string;
+  /** Copied in (e.g. support@ on triggered mails from the Outbox). */
+  cc?: string[];
 }) {
   const settings = useAccountingSettings().data;
   const { toast, error } = useToast();
@@ -88,6 +91,7 @@ export default function EmailDocument({
       await sendMail({
         jobId: doc.job_id ?? undefined,
         to: list,
+        cc: cc?.length ? cc : undefined,
         bcc: SUPPORT_BCC,
         subject,
         text: body,

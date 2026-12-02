@@ -586,6 +586,78 @@ export function buildShipmentEmail(
 }
 
 /**
+ * A supplier mail (0290) in the exact Shipment Comms format: the same
+ * layout, bolded labels, milestone bar, Live Tracking button and the saved
+ * email signature. Suppliers never see the customer's name or PO, and the
+ * tracking links leave out the private key (status only). Transporters
+ * don't get the shipping line / vessel / container lines.
+ */
+export function buildSupplierCommsEmail(
+  job: Pick<
+    Job,
+    | "reference"
+    | "mode"
+    | "origin"
+    | "destination"
+    | "etd"
+    | "eta"
+    | "provisional_delivery_date"
+    | "shipment_status"
+    | "shipping_line"
+    | "vessel_name"
+    | "container_no"
+    | "supplier"
+  >,
+  opts: { company: string; partnerKind: string; message: string; subject: string },
+  signatureHtml?: string | null,
+): BuiltEmail {
+  const transporter = opts.partnerKind === "transporter";
+  const lines = [
+    opts.company ? `Good day ${opts.company},` : "Good day,",
+    "",
+    opts.message.trim(),
+    "",
+    `Update for Shipment: ${job.reference}`,
+    `Supplier Name: ${job.supplier?.company ?? ""}`,
+    `Shipped From: ${locodeCountry(job.origin)}`,
+    RULE,
+    "",
+    `Shipping Mode: ${modeLabel(job.mode ?? "")}`,
+    `Shipment Number: ${job.reference}`,
+    ...(transporter
+      ? []
+      : [
+          `Shipping Line: ${job.shipping_line ?? ""}`,
+          `Vessel Name: ${job.vessel_name ?? ""}`,
+          `Container Number: ${job.container_no ?? ""}`,
+        ]),
+    `Port of Load: ${job.origin ?? ""}`,
+    `Port of Discharge: ${job.destination ?? ""}`,
+    `Departure from Port of Load: ${d(job.etd)}`,
+    `Arrival at Port of Discharge: ${d(job.eta)}`,
+    `Provisional Delivery Date: ${d(job.provisional_delivery_date)}`,
+    `Shipment Status: ${statusLabel(job.shipment_status, job.mode) || "Created"}`,
+    RULE,
+    "",
+    "Thank you,",
+    "Support at EXPAC (ZAJNB)",
+    RULE,
+  ];
+  const tpl = withoutTypedSignature({ subject: "", body: lines.join("\n") }, signatureHtml);
+  // No private key: the tracking page shows the status only.
+  const entity = { reference: job.reference };
+  const step = progressStep(job.shipment_status);
+  return withSignature(
+    {
+      subject: opts.subject,
+      text: tpl.body,
+      html: shipmentEmailHtml(tpl.body, true, entity, step, signatureBannerWidth(signatureHtml)),
+    },
+    signatureHtml,
+  );
+}
+
+/**
  * A quick chat-style reply within an existing thread (Settings → Shipment
  * Replies, or the built-in default), just the operator's message and
  * signature, no shipment-data block. Use for ongoing back-and-forth;

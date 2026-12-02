@@ -36,17 +36,19 @@ import EmailDocument from "../accounting/EmailDocument";
 import { useInvoiceCustomer } from "../accounting/InvoicingTab";
 import { useArDocument } from "../../lib/arDocuments";
 
-/** A supplier mail for this Outbox row (0288). */
-function supplierMail(r: Row, remarks: string, signatureName: string) {
+/** A supplier mail for this Outbox row (0288), Shipment Comms format with
+ *  the saved signature (0290). */
+function supplierMail(r: Row, remarks: string, signatureHtml: string | null | undefined) {
   return buildSupplierEmail({
     label: r.workflow?.label ?? "Update",
+    workflowKey: r.workflow?.key ?? null,
     partnerKind: r.item.partner_kind ?? "",
     company: r.item.context?.company ?? "",
     remarks,
     job: r.job ?? null,
     quoteRef: r.quote?.reference ?? null,
     rfqToken: r.item.context?.token ?? null,
-    signatureName,
+    signatureHtml,
   });
 }
 
@@ -77,6 +79,7 @@ export default function OutboxTab() {
   const quotesQ = useQuotes();
   const update = useUpdateOutbox();
   const contactsQ = useUpdateContacts();
+  const settingsQ = useCompanySettings();
   const sendJob = useSendMessage();
   const sendQuote = useSendQuoteMessage();
   const [open, setOpen] = useState<Row | null>(null);
@@ -158,15 +161,17 @@ export default function OutboxTab() {
   const fail = (e: unknown) => error(e instanceof Error ? e.message : "Could not send");
 
   /** Send one item; returns false when it can't go (no recipient / record gone). */
-  async function send(r: Row, to: string[], cc: string[], remarks: string): Promise<boolean> {
+  async function send(r: Row, to: string[], ccIn: string[], remarks: string): Promise<boolean> {
+    // Support is copied (CC) on every triggered mail.
+    const cc = Array.from(new Set([...ccIn, ...SUPPORT_BCC])).filter((a) => !to.some((t) => t.toLowerCase() === a.toLowerCase()));
     if (r.workflow?.template === "invoice") throw new Error(`${r.ref}: open it with Check & send (the invoice PDF is attached there)`);
     if (to.length === 0) throw new Error(`${r.ref}: no email address`);
     if (r.workflow?.template === "ack") {
-      const mail = buildAckEmail({ company: r.item.context?.company, contact: r.item.context?.contact, remarks });
+      const mail = buildAckEmail({ company: r.item.context?.company, contact: r.item.context?.contact, remarks, signatureHtml: settingsQ.data?.mail_signature_html });
       await sendMail({ to, cc, bcc: SUPPORT_BCC, subject: mail.subject, html: mail.html, text: mail.text });
     } else if (r.workflow?.template === "supplier") {
       // Supplier mails go straight out (not into the customer's Comms thread).
-      const mail = supplierMail(r, remarks, ownerName(r));
+      const mail = supplierMail(r, remarks, settingsQ.data?.mail_signature_html);
       await sendMail({
         jobId: r.job?.id,
         to,
@@ -436,6 +441,7 @@ function InvoiceSend({
       intro={row.item.remarks ?? undefined}
       extraTo={extraTo}
       subjectPrefix={row.workflow?.key === "customer.payment_overdue" ? "Reminder: " : undefined}
+      cc={SUPPORT_BCC}
       onClose={onClose}
       onSent={onSent}
     />
@@ -462,9 +468,9 @@ function SendModal({
   const [sending, setSending] = useState(false);
 
   const mail = useMemo(() => {
-    if (row.workflow?.template === "supplier") return supplierMail(row, remarks, signatureName);
+    if (row.workflow?.template === "supplier") return supplierMail(row, remarks, settings?.mail_signature_html);
     if (row.workflow?.template === "ack")
-      return buildAckEmail({ company: row.item.context?.company, contact: row.item.context?.contact, remarks });
+      return buildAckEmail({ company: row.item.context?.company, contact: row.item.context?.contact, remarks, signatureHtml: settings?.mail_signature_html });
     if (row.workflow?.template === "quote") {
       return row.quote
         ? buildQuoteCommsEmail(row.quote, remarks, settings?.quotation_comms, settings?.mail_signature_html)
