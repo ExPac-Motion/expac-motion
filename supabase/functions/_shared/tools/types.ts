@@ -38,6 +38,8 @@ export interface PreparedAction {
   target_type?: string;
   target_id?: string | null;
   target_ref?: string | null;
+  /** Same key = the same action; only one can wait for approval (0293). */
+  dedupe_key?: string | null;
 }
 
 export interface ExecContext {
@@ -69,3 +71,7 @@ export interface ActionTool extends ToolBase {
 }
 
 export type ToolDef = ReadTool | ActionTool;
+
+/** Thrown by prepare() when the same thing already exists or is already
+ *  waiting for approval; reported to the bot as outcome "refused_duplicate". */
+export class DuplicateActionError extends Error {}

@@ -3,7 +3,7 @@
 // auto or a person approves the card.
 
 import { sastDate } from "../env.ts";
-import type { ActionTool, ToolContext } from "./types.ts";
+import { type ActionTool, DuplicateActionError, type ToolContext } from "./types.ts";
 
 /** SHIPMENT_STATUSES in src/lib/types.ts. */
 export const SHIPMENT_STATUSES = [
@@ -19,6 +19,7 @@ export const SHIPMENT_STATUSES = [
   "Clearance Started",
   "Arrived",
   "Unloaded",
+  "Destination Received",
   "Customs",
   "Detained",
   "Released",
@@ -37,12 +38,12 @@ function ddmmyyyy(iso: string): string {
 async function jobByRef(ctx: ToolContext, ref: string) {
   const { data, error } = await ctx.db
     .from("jobs")
-    .select("id,reference,shipment_status,client_id")
+    .select("id,reference,shipment_status,client_id,ops_completed_at")
     .ilike("reference", ref)
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) throw new Error(`No shipment numbered ${ref}.`);
-  return data as { id: string; reference: string; shipment_status: string | null; client_id: string | null };
+  return data as { id: string; reference: string; shipment_status: string | null; client_id: string | null; ops_completed_at: string | null };
 }
 
 // ---------- tasks + notes ----------
@@ -143,12 +144,25 @@ function taskTool(kind: "task" | "note"): ActionTool {
       // Labels for the card only; not ops_tasks columns (stripped on execute).
       if (parts.length) out.link_label = parts.join(", ");
       if (whoName) out.assignee_label = whoName;
+      // Duplicate check (0293): an open task / note with the same title on
+      // the same record already exists.
+      const norm = title.toLowerCase().replace(/\s+/g, " ");
+      let dupQ = ctx.db.from("ops_tasks").select("id,title,status").eq("kind", kind).neq("status", "done").ilike("title", title.replace(/[%_]/g, "\\$&"));
+      if (out.job_id) dupQ = dupQ.eq("job_id", out.job_id as string);
+      else if (out.quote_id) dupQ = dupQ.eq("quote_id", out.quote_id as string);
+      else if (out.client_id) dupQ = dupQ.eq("client_id", out.client_id as string);
+      else dupQ = dupQ.is("job_id", null).is("quote_id", null).is("client_id", null);
+      const { data: dup } = await dupQ.limit(1);
+      if (dup?.length) {
+        throw new DuplicateActionError(`An open ${noun} "${dup[0].title}" already exists${parts.length ? ` on ${parts.join(", ")}` : ""}.`);
+      }
       return {
         input: out,
         summary: taskSummary(noun, out),
         target_type: target?.type,
         target_id: target?.id ?? null,
         target_ref: target?.ref ?? null,
+        dedupe_key: `${kind}:${target ? `${target.type}:${target.id}` : "none"}:${norm}`,
       };
     },
     applyEdit(stored, changes) {
@@ -194,6 +208,27 @@ function taskTool(kind: "task" | "note"): ActionTool {
 
 // ---------- shipment status ----------
 
+/** Motion AI only moves a status forward (skipping steps is fine). */
+function forwardOnly(ref: string, from: string | null, to: string) {
+  const a = from ? SHIPMENT_STATUSES.indexOf(from) : -1;
+  const b = SHIPMENT_STATUSES.indexOf(to);
+  if (a >= 0 && b < a) {
+    throw new Error(`${ref} is "${from}"; Motion AI only moves a status forward. A backwards change is made on the board.`);
+  }
+}
+
+/** Delivered needs a Proof of Delivery document on the shipment. */
+async function requirePod(ctx: ToolContext, jobId: string, ref: string) {
+  const { data, error } = await ctx.db
+    .from("shipment_documents")
+    .select("id")
+    .eq("job_id", jobId)
+    .eq("doc_type", "Proof of Delivery")
+    .limit(1);
+  if (error) throw new Error(error.message);
+  if (!data?.length) throw new Error(`${ref} has no Proof of Delivery document; upload the POD before setting Delivered.`);
+}
+
 export const updateShipmentStatus: ActionTool = {
   name: "update_shipment_status",
   kind: "action",
@@ -214,7 +249,10 @@ export const updateShipmentStatus: ActionTool = {
     if (!SHIPMENT_STATUSES.includes(status)) throw new Error(`"${status}" is not a shipment status.`);
     const job = await jobByRef(ctx, str(input.shipment_reference));
     const from = job.shipment_status || "no status";
+    if (job.ops_completed_at) throw new Error(`${job.reference} is completed; Motion AI can't change its status.`);
     if (job.shipment_status === status) throw new Error(`${job.reference} is already "${status}".`);
+    forwardOnly(job.reference, job.shipment_status, status);
+    if (status === "Delivered") await requirePod(ctx, job.id, job.reference);
     const reason = str(input.reason).slice(0, 300);
     return {
       input: { job_id: job.id, reference: job.reference, status, from_status: job.shipment_status, reason: reason || undefined },
@@ -222,6 +260,8 @@ export const updateShipmentStatus: ActionTool = {
       target_type: "job",
       target_id: job.id,
       target_ref: job.reference,
+      // One status change per shipment can wait for approval at a time.
+      dedupe_key: `status:${job.id}`,
     };
   },
   applyEdit(stored, changes) {
@@ -229,6 +269,7 @@ export const updateShipmentStatus: ActionTool = {
     if (changes.status !== undefined) {
       const s = str(changes.status);
       if (!SHIPMENT_STATUSES.includes(s)) throw new Error(`"${s}" is not a shipment status.`);
+      forwardOnly(String(stored.reference), (stored.from_status as string | null) ?? null, s);
       next.status = s;
     }
     if (changes.reason !== undefined) next.reason = str(changes.reason).slice(0, 300) || undefined;
@@ -242,6 +283,16 @@ export const updateShipmentStatus: ActionTool = {
     const jobId = String(input.job_id);
     const { data: before, error: e1 } = await ctx.db.from("jobs").select("shipment_status").eq("id", jobId).single();
     if (e1) throw new Error(e1.message);
+    // Re-check on approval: the shipment must still be where it was when
+    // the card was made.
+    const was = (input.from_status as string | null) ?? null;
+    if ((before?.shipment_status ?? null) !== was) {
+      throw new Error(
+        `${input.reference} has changed since this was suggested: it was "${was || "no status"}", it is now "${before?.shipment_status || "no status"}". Nothing was changed; look again.`,
+      );
+    }
+    // The database enforces the rules again (0293): valid status, forward
+    // only, POD before Delivered, not completed.
     const { error } = await ctx.db.rpc("ai_set_shipment_status", {
       p_job: jobId,
       p_status: String(input.status),
@@ -256,15 +307,13 @@ export const updateShipmentStatus: ActionTool = {
     };
   },
   async revert(ctx, undo) {
-    // Only while nobody has moved the shipment on since.
-    const { data: now } = await ctx.db.from("jobs").select("shipment_status").eq("id", String(undo.job_id)).single();
-    if (now && undo.set_to && now.shipment_status !== undo.set_to) {
-      throw new Error(`${undo.reference} has moved on to "${now.shipment_status}" since; change it on the board instead.`);
-    }
+    // Back to the status it replaced, only while the shipment is still on
+    // Motion AI's change (checked again in the database).
     const { error } = await ctx.db.rpc("ai_set_shipment_status", {
       p_job: String(undo.job_id),
       p_status: String(undo.status),
       p_note: `Shipment Status set back to "${undo.status}" (Motion AI undo)`,
+      p_undo_from: String(undo.set_to),
     });
     if (error) throw new Error(error.message);
     return { reference: undo.reference, status: undo.status };
