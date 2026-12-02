@@ -40,7 +40,7 @@ export const STAFF_PERMS: PermDef<StaffPerm>[] = [
   { key: "customers", label: "Customers", hint: "Customer records (Portal Access stays Admin only)" },
   { key: "suppliers", label: "Suppliers (creditors)", hint: "Shippers, agents, transporters, clearing and destination agents" },
   { key: "leads", label: "Sales CRM leads and outreach", hint: "Leads, opportunities, templates, campaigns, workflows, forms, media" },
-  { key: "inbox", label: "Inbox (support@)", hint: "Read, sort and reply to the support@expac.co.za mailbox" },
+  { key: "inbox", label: "Motion Inbox", hint: "Read, sort and reply to email in Motion Inbox (support@ and your own mailbox)" },
   {
     key: "rates",
     label: "Rates and buy prices",

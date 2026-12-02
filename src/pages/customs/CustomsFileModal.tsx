@@ -461,7 +461,7 @@ export default function CustomsFileModal({ file, onClose }: { file: CustomsFile;
                 )}
               </div>
             )}
-            <p className="hint">Arrival notice emails linked to this shipment in the Inbox mark it by themselves.</p>
+            <p className="hint">Arrival notice emails linked to this shipment in Motion Inbox mark it by themselves.</p>
 
             <h4>Customs</h4>
             <label className="customs-field">

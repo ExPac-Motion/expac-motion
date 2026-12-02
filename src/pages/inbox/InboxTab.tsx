@@ -1,4 +1,4 @@
-// Sales CRM › Inbox (migration 0134): the support@expac.co.za mailbox,
+// Motion Inbox (was Sales CRM › Inbox) (migration 0134): the support@expac.co.za mailbox,
 // sorted by RELATIONSHIP from the CRM (not guessed), Customers, Leads,
 // Suppliers & Agents, Other / Unknown, with Unread, Needs reply and Linked
 // to a shipment views across them. /api/inbox-sync copies new mail in every
@@ -6,7 +6,7 @@
 // opened. Replies go out through /api/send-mail, threaded under the original.
 // 0227: each login's own mailbox with all its folders; with two-way on,
 // read / flag / archive / delete / spam / move are made on the mail server too.
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type React from "react";
 import { useNavigate } from "react-router-dom";
 import Modal from "../../components/Modal";
@@ -16,13 +16,7 @@ import {
   useAgents,
   useClearingAgents,
   useClients,
-  useCompanySettings,
   useDestinationAgents,
-  useSaveAgent,
-  useSaveClearingAgent,
-  useSaveDestinationAgent,
-  useSaveSupplier,
-  useSaveTransporter,
   useInbox,
   useLeads,
   useSentMail,
@@ -30,15 +24,11 @@ import {
   useTransporters,
   useInboxState,
   useJobs,
-  useSaveLead,
   useSyncInbox,
   useUpdateInboxMessage,
-  useUploadMailAsset,
   useUpdateInboxMessages,
   useInboxDrafts,
   useInboxSearch,
-  useMailTemplates,
-  useSaveMailTemplate,
   useMyMailbox,
   useMailboxFolders,
   useUpdateMailbox,
@@ -46,36 +36,22 @@ import {
   useCreateMailFolder,
   useSetFolderHidden,
   useCan,
-  useQuotes,
   useUploadShipmentDocument,
 } from "../../lib/hooks";
 import {
-  deleteInboxDraft,
-  downloadInboxRaw,
-  insertInboxMessage,
   pushInbox,
   summariseMail,
   draftMailReply,
   type AiMailInput,
   type AiMailSummary,
-  removeInboxDraftFiles,
-  saveInboxDraft,
-  uploadInboxDraftFile,
 } from "../../lib/db";
 import TaskEditModal from "../ops/TaskEditModal";
-import RecipientInput, { type BookEntry } from "./RecipientInput";
-import RichTextEditor from "../../components/RichTextEditor";
-import { sendMail } from "../../lib/mail";
-import { htmlToText, resolveMergeFields, type MergeContext } from "../../lib/mailMerge";
-import { linkifyHtml } from "../../lib/mailStyle";
+import { type BookEntry } from "../crm/RecipientInput";
+import { htmlToText } from "../../lib/mailMerge";
 import { alertsOn, alertsSupported, setAlerts } from "../../lib/inboxAlerts";
 import { formatDateTime } from "../../lib/format";
-import ExpacCcPicks from "../../components/ExpacCcPicks";
-import { isSendShortcut, SEND_SHORTCUT_HINT } from "../../lib/shortcuts";
 import type {
-  InboxCategory,
   InboxDraft,
-  InboxDraftFile,
   InboxMessage,
   InboxMessagePatch,
   Job,
@@ -83,185 +59,11 @@ import type {
   MailboxFolder,
   SentMail,
 } from "../../lib/types";
-import { isShipmentComplete } from "../../lib/types";
-import { checkSafety, isAutoReply } from "../../lib/mailSafety";
+import { checkSafety } from "../../lib/mailSafety";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-
-/** "f:<path>" is one of your own folders on the mail server (0227). */
-type Folder = "all" | InboxCategory | "spam" | "sent" | "drafts" | "snoozed" | "archive" | "trash" | `f:${string}`;
-type View = "all" | "today" | "unread" | "needs" | "flagged" | "job";
-
-const FOLDERS: { key: Folder; label: string }[] = [
-  { key: "all", label: "All mail" },
-  { key: "customer", label: "Customers" },
-  { key: "lead", label: "Leads" },
-  { key: "partner", label: "Suppliers & Agents" },
-  { key: "unknown", label: "Other / Unknown" },
-  { key: "internal", label: "Internal" },
-  { key: "snoozed", label: "Snoozed" },
-  { key: "archive", label: "Archive" },
-  { key: "spam", label: "Spam" },
-  { key: "drafts", label: "Drafts" },
-  { key: "sent", label: "Sent" },
-  { key: "trash", label: "Trash" },
-];
-/** Folders that need migration 0182 (archive / trash / flag / snooze). */
-const ORGANISE_FOLDERS: Folder[] = ["snoozed", "archive", "trash"];
-const VIEWS: { key: View; label: string }[] = [
-  { key: "all", label: "Everything" },
-  { key: "today", label: "Today" },
-  { key: "unread", label: "Unread" },
-  { key: "needs", label: "Needs reply" },
-  { key: "flagged", label: "Flagged" },
-  { key: "job", label: "Linked to a shipment" },
-];
-const CATEGORY_LABEL: Record<InboxCategory, string> = {
-  customer: "Customer",
-  lead: "Lead",
-  partner: "Supplier / Agent",
-  unknown: "Unknown",
-  internal: "Internal (ExPac)",
-};
-const RECORD_ROUTE: Record<string, string> = {
-  client: "/clients",
-  supplier: "/suppliers",
-  agent: "/agents",
-  transporter: "/transporters",
-  clearing_agent: "/clearing-agents",
-  destination_agent: "/destination-agents",
-  lead: "/crm/leads",
-};
-/** Our own mail (any expac.co.za address, incl. a sending subdomain like
- *  send.expac.co.za) never needs a reply. */
-const isOurs = (email: string | null) => /(@|\.)expac\.co\.za$/i.test((email ?? "").trim());
-
-/** Snoozed and not due back yet (0182). */
-const isSnoozed = (m: InboxMessage) => !!m.snoozed_until && new Date(m.snoozed_until).getTime() > Date.now();
-/** Back from a snooze: it counts from its snooze date, and is unread again. */
-const backFromSnooze = (m: InboxMessage) =>
-  !!m.snoozed_until && !isSnoozed(m) && (!m.read_at || m.read_at < m.snoozed_until);
-// Mark unread in the app wins over "read in Outlook" (0136).
-const isUnread = (m: InboxMessage) =>
-  m.direction === "in" && (!!m.marked_unread || (!m.seen && !m.read_at) || backFromSnooze(m));
-/** Where a message sorts in the list: its arrival, or when it came back from a snooze. */
-const listDate = (m: InboxMessage) => (m.snoozed_until && !isSnoozed(m) ? m.snoozed_until : m.sent_at);
-
-/** Snooze choices: later today, tomorrow and next Monday morning. */
-function snoozeChoices(): { label: string; at: Date }[] {
-  const now = new Date();
-  const at = (days: number, h: number) => {
-    const d = new Date(now);
-    d.setDate(d.getDate() + days);
-    d.setHours(h, 0, 0, 0);
-    return d;
-  };
-  const out: { label: string; at: Date }[] = [];
-  if (now.getHours() < 16) out.push({ label: "Later today (17:00)", at: at(0, 17) });
-  out.push({ label: "Tomorrow morning (08:00)", at: at(1, 8) });
-  const toMonday = ((8 - now.getDay()) % 7) || 7;
-  out.push({ label: "Next week (Monday 08:00)", at: at(toMonday, 8) });
-  return out;
-}
-/** Newest mail we sent per conversation (Motion or Outlook's Sent folder). */
-type LastOut = Map<string, string>;
-function lastOutByThread(all: InboxMessage[]): LastOut {
-  const map: LastOut = new Map();
-  for (const m of all)
-    if (m.direction === "out" && m.thread_key && (map.get(m.thread_key) ?? "") < m.sent_at) map.set(m.thread_key, m.sent_at);
-  return map;
-}
-/** An incoming email still waiting on us: not answered here or in Outlook,
- *  and nothing sent in its conversation since it arrived. */
-const needsReply = (m: InboxMessage, lastOut?: LastOut) =>
-  m.direction === "in" &&
-  !m.spam &&
-  // Archived or deleted: dealt with.
-  !m.archived_at &&
-  !m.deleted_at &&
-  !m.answered &&
-  !m.replied_at &&
-  !m.done_at &&
-  !(m.thread_key && (lastOut?.get(m.thread_key) ?? "") > m.sent_at) &&
-  !m.is_bulk &&
-  !isOurs(m.from_email) &&
-  // Out-of-office, bounces, read receipts, meeting replies.
-  !isAutoReply(m.subject) &&
-  // Only copied in (not in To): for information.
-  !ccOnly(m) &&
-  // Looks like a scam: never something to answer.
-  !checkSafety(m).suspicious;
-/** ExPac only in Cc, someone else in To: sent for information. */
-const ccOnly = (m: InboxMessage) =>
-  m.to_emails.length > 0 && !m.to_emails.some((e) => isOurs(e)) && m.cc_emails.some((e) => isOurs(e));
-/** Today: what needs you now. Waiting on a reply, flagged, back from a
- *  snooze, or new today (not bulk mail). */
-const forToday = (m: InboxMessage, lastOut?: LastOut) =>
-  m.direction === "in" &&
-  (needsReply(m, lastOut) ||
-    !!m.flagged ||
-    backFromSnooze(m) ||
-    (isUnread(m) &&
-      !m.is_bulk &&
-      !checkSafety(m).suspicious &&
-      new Date(m.sent_at).toDateString() === new Date().toDateString()));
-const cat = (m: InboxMessage): InboxCategory => m.category ?? "unknown";
-
-function shortDate(iso: string) {
-  const d = new Date(iso);
-  const now = new Date();
-  if (d.toDateString() === now.toDateString())
-    return d.toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit", hour12: false });
-  const dd = String(d.getDate()).padStart(2, "0");
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  return d.getFullYear() === now.getFullYear() ? `${dd}/${mm}` : `${dd}/${mm}/${d.getFullYear()}`;
-}
-/** Remote <img> src / srcset -> data-held-* (repeat: an img can carry both). */
-function holdRemoteImages(html: string): string {
-  let out = html;
-  for (let i = 0; i < 4; i++) {
-    const next = out.replace(/(<img\b[^>]*?\s)(src|srcset)=("|')(https?:[^"']*)\3/gi, "$1data-held-$2=$3$4$3");
-    if (next === out) break;
-    out = next;
-  }
-  return out;
-}
-const jobLabel = (j: Job) => `${j.reference}${j.client?.company ? ` · ${j.client.company}` : ""}`;
-
-/** A parsed .eml (postal-mime), loaded when a message is opened. */
-interface Parsed {
-  html: string | null;
-  /** The html as sent (cid: images untouched), what a forward carries. */
-  rawHtml: string | null;
-  text: string | null;
-  attachments: { name: string; type: string; url: string; size: number; inline: boolean }[];
-  /** Reply-To addresses (a scam signal when another domain). */
-  replyTo: string[];
-}
-async function parseRaw(path: string): Promise<Parsed> {
-  const [{ default: PostalMime }, buf] = await Promise.all([import("postal-mime"), downloadInboxRaw(path)]);
-  const email = await PostalMime.parse(buf);
-  const cids = new Map<string, string>();
-  const attachments = (email.attachments ?? []).map((a) => {
-    const content = typeof a.content === "string" ? new TextEncoder().encode(a.content) : a.content;
-    const url = URL.createObjectURL(
-      new Blob([content as BlobPart], { type: a.mimeType || "application/octet-stream" }),
-    );
-    const cid = (a.contentId ?? "").replace(/^<|>$/g, "");
-    if (cid) cids.set(cid, url);
-    return {
-      name: a.filename || "attachment",
-      type: a.mimeType || "",
-      url,
-      size: (content as ArrayBuffer | Uint8Array).byteLength ?? 0,
-      inline: a.disposition === "inline" && !!cid,
-    };
-  });
-  const rawHtml = email.html ?? null;
-  let html = rawHtml;
-  if (html && cids.size) html = html.replace(/cid:([^"'\s)>]+)/gi, (m, id) => cids.get(id) ?? m);
-  const replyTo = (email.replyTo ?? []).map((a) => (a.address ?? "").toLowerCase()).filter(Boolean);
-  return { html, rawHtml, text: email.text ?? null, attachments, replyTo };
-}
+import { BY_WHO, CATEGORY_LABEL, FOLDERS, type Folder, type LastOut, ORGANISE_FOLDERS, type Parsed, VIEWS, type View, backFromSnooze, cat, forToday, holdRemoteImages, isSnoozed, isUnread, jobLabel, lastOutByThread, listDate, needsReply, parseRaw, shortDate, snoozeChoices } from "./shared";
+import { ComposeModal, type ComposeState } from "./ComposeModal";
+import { AddPartnerModal, SenderPanel } from "./SenderPanel";
 
 export default function InboxTab() {
   const qc = useQueryClient();
@@ -512,21 +314,32 @@ export default function InboxTab() {
             : incoming.filter((m) => live(m) && (f === "all" || cat(m) === f) && isUnread(m)).length;
   const viewCount = (v: View) =>
     v === "today"
-      ? incoming.filter((m) => inFolder(m) && forToday(m, lastOut)).length
+      ? incoming.filter((m) => live(m) && forToday(m, lastOut)).length
       : v === "unread"
-      ? incoming.filter((m) => inFolder(m) && isUnread(m)).length
+      ? incoming.filter((m) => live(m) && isUnread(m)).length
       : v === "needs"
-        ? incoming.filter((m) => inFolder(m) && needsReply(m, lastOut)).length
+        ? incoming.filter((m) => live(m) && needsReply(m, lastOut)).length
         : v === "flagged"
-          ? incoming.filter((m) => inFolder(m) && m.flagged).length
+          ? incoming.filter((m) => live(m) && m.flagged).length
           : v === "job"
-            ? all.filter((m) => inFolder(m) && m.job_id).length
+            ? all.filter((m) => live(m) && m.job_id).length
             : 0;
 
   /* ---------- Organise (0182): archive, delete, flag, snooze, in bulk too ---------- */
   const updateMany = useUpdateInboxMessages();
   // Ticked emails (cleared when the folder or view changes).
   const [checked, setChecked] = useState<Set<string>>(new Set());
+  /** One pick in the rail at a time: a folder, or a To do view over the Inbox. */
+  const pickFolder = (f: Folder) => {
+    setFolder(f);
+    setView("all");
+    setChecked(new Set());
+  };
+  const pickView = (v: View) => {
+    setFolder("all");
+    setView(v);
+    setChecked(new Set());
+  };
   const toggleChecked = (id: string) =>
     setChecked((s) => {
       const n = new Set(s);
@@ -635,6 +448,7 @@ export default function InboxTab() {
         if (to) {
           e.preventDefault();
           setFolder(to);
+          setView("all");
           setChecked(new Set());
           setExpanded(false);
         }
@@ -773,25 +587,57 @@ export default function InboxTab() {
       >
         {expanded && <div className="inbox-full-backdrop" onClick={() => setExpanded(false)} aria-hidden="true" />}
         <nav className="inbox-nav">
-          <div className="inbox-nav-head">Folders</div>
-          {folders.map((f) => {
-            const n = folderCount(f.key);
+          {/* Motion Inbox rail: what needs doing first, then who it's from,
+              then the mail folders. One pick at a time. */}
+          <div className="inbox-nav-head">To do</div>
+          {VIEWS.map((v) => {
+            const n = viewCount(v.key);
             return (
               <button
-                key={f.key}
+                key={v.key}
                 type="button"
-                className={`inbox-nav-item${folder === f.key ? " on" : ""}`}
-                onClick={() => {
-                  setFolder(f.key);
-                  setChecked(new Set());
-                }}
+                className={`inbox-nav-item${folder === "all" && view === v.key ? " on" : ""}`}
+                onClick={() => pickView(v.key)}
               >
-                <span className={`inbox-dot cat-${f.key}`} />
-                {f.label}
+                <span className={`inbox-dot view-${v.key}`} />
+                {v.label}
                 {n > 0 && <span className="inbox-count">{n}</span>}
               </button>
             );
           })}
+          {view === "job" && folder === "all" && (
+            <select className="inbox-nav-select" value={jobFilter} onChange={(e) => setJobFilter(e.target.value)}>
+              <option value="">Every shipment</option>
+              {linkedJobs.map((j) => (
+                <option key={j.id} value={j.id}>
+                  {jobLabel(j)}
+                </option>
+              ))}
+            </select>
+          )}
+          {[
+            { head: "By who", list: folders.filter((f) => BY_WHO.includes(f.key)) },
+            { head: "Mail folders", list: folders.filter((f) => !BY_WHO.includes(f.key)) },
+          ].map((g) => (
+            <Fragment key={g.head}>
+              <div className="inbox-nav-head">{g.head}</div>
+              {g.list.map((f) => {
+                const n = folderCount(f.key);
+                return (
+                  <button
+                    key={f.key}
+                    type="button"
+                    className={`inbox-nav-item${folder === f.key && view === "all" ? " on" : ""}`}
+                    onClick={() => pickFolder(f.key)}
+                  >
+                    <span className={`inbox-dot cat-${f.key}`} />
+                    {f.label}
+                    {n > 0 && <span className="inbox-count">{n}</span>}
+                  </button>
+                );
+              })}
+            </Fragment>
+          ))}
           {mailbox && foldersQ.isSuccess && (
             <>
               <div className="inbox-nav-fold">
@@ -810,7 +656,7 @@ export default function InboxTab() {
                     }
                   }}
                 >
-                  {foldersOpen ? "▾" : "▸"} Your folders
+                  {foldersOpen ? "▾" : "▸"} Your Outlook folders
                   {!foldersOpen && myFolders.length > 0 && <span className="muted"> ({myFolders.length})</span>}
                 </button>
                 {foldersOpen && ownFolders.length > 0 && (
@@ -853,10 +699,7 @@ export default function InboxTab() {
                           className={`inbox-nav-item${folder === key ? " on" : ""}`}
                           style={{ paddingLeft: 12 + folderDepth(f) * 14 }}
                           title={f.backlog ? `${f.path}: ${f.backlog} older emails still coming in` : f.path}
-                          onClick={() => {
-                            setFolder(key);
-                            setChecked(new Set());
-                          }}
+                          onClick={() => pickFolder(key)}
                         >
                           <span className="inbox-dot cat-folder" />
                           {f.name}
@@ -878,34 +721,6 @@ export default function InboxTab() {
                 </button>
               )}
             </>
-          )}
-          <div className="inbox-nav-head">Views</div>
-          {VIEWS.map((v) => {
-            const n = viewCount(v.key);
-            return (
-              <button
-                key={v.key}
-                type="button"
-                className={`inbox-nav-item${view === v.key ? " on" : ""}`}
-                onClick={() => {
-                  setView(v.key);
-                  setChecked(new Set());
-                }}
-              >
-                {v.label}
-                {n > 0 && <span className="inbox-count">{n}</span>}
-              </button>
-            );
-          })}
-          {view === "job" && (
-            <select value={jobFilter} onChange={(e) => setJobFilter(e.target.value)} style={{ marginTop: 6 }}>
-              <option value="">Every shipment</option>
-              {linkedJobs.map((j) => (
-                <option key={j.id} value={j.id}>
-                  {jobLabel(j)}
-                </option>
-              ))}
-            </select>
           )}
           <div className="inbox-nav-foot">
             {alertsSupported() && (
@@ -1116,7 +931,7 @@ export default function InboxTab() {
                   {m.subject || "(no subject)"}
                 </div>
                 <div className="inbox-meta">
-                  {m.record_name && <span className="inbox-chip">{m.record_name}</span>}
+                  {m.record_name && <span className={`inbox-chip cat-${cat(m)}`}>{m.record_name}</span>}
                   {m.job_reference && <span className="inbox-chip job">{m.job_reference}</span>}
                   {checkSafety(m).suspicious && (
                     <span className="inbox-chip warn" title={checkSafety(m).reasons.join(". ")}>
@@ -2423,1112 +2238,5 @@ function Reader({
       {wide && showSide && <aside className="inbox-side">{panel}</aside>}
       {addingAs && <AddPartnerModal msg={msg} text={parsed?.text ?? msg.body_text ?? ""} onClose={() => setAddingAs(false)} />}
     </div>
-  );
-}
-
-/** Beside the email: who the sender is in Motion, the shipment it's on,
- *  their open shipments and quotes, and what to do next. */
-function SenderPanel({
-  msg,
-  jobs,
-  text,
-  needs,
-  replied,
-  patch,
-  onTask,
-  onAddAs,
-}: {
-  msg: InboxMessage;
-  jobs: Job[];
-  /** The email's text (for Motion AI). */
-  text: string;
-  needs: boolean;
-  replied: boolean;
-  patch: (p: InboxMessagePatch, done: string) => Promise<void>;
-  onTask: () => void;
-  onAddAs: () => void;
-}) {
-  const navigate = useNavigate();
-  const qc = useQueryClient();
-  const can = useCan();
-  const saveLead = useSaveLead();
-  const quotesQ = useQuotes();
-  const { toast, error } = useToast();
-  const c = cat(msg);
-  const rid = msg.record_id;
-  const kind = msg.record_kind;
-  const incoming = msg.direction === "in";
-  const who = incoming ? msg.from_name || msg.from_email : msg.to_emails[0];
-
-  const theirJobs = rid
-    ? jobs
-        .filter((j) => !isShipmentComplete(j) && (kind === "client" ? j.client_id === rid : kind === "supplier" ? j.supplier_id === rid : false))
-        .slice(0, 6)
-    : [];
-  const theirQuotes = rid
-    ? (quotesQ.data ?? [])
-        .filter((q) => (kind === "client" && q.client_id === rid) || (kind === "lead" && q.lead_id === rid))
-        .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
-        .slice(0, 5)
-    : [];
-  const linked = msg.job_id ? jobs.find((j) => j.id === msg.job_id) : undefined;
-
-  /** The sender as a new lead (Other / Unknown). */
-  async function createLeadFromSender(): Promise<{ id: string; company: string }> {
-    const email = msg.from_email ?? "";
-    const domain = email.split("@")[1] ?? "";
-    const company = msg.from_name && !msg.from_name.includes("@") ? msg.from_name : domain || email;
-    const lead = await saveLead.mutateAsync({ patch: { company, contact: msg.from_name || null, email, source: "Email" } });
-    return { id: lead.id, company };
-  }
-  async function makeLead() {
-    try {
-      const { company } = await createLeadFromSender();
-      qc.invalidateQueries({ queryKey: ["inbox"] });
-      toast(`${company} added as a lead`);
-    } catch (e) {
-      error(e instanceof Error ? e.message : "Could not create the lead");
-    }
-  }
-  /** The Quote Builder on this customer / lead (an unknown sender becomes a lead first). */
-  async function createQuotation() {
-    try {
-      let leadId = kind === "lead" ? rid : null;
-      const clientId = kind === "client" ? rid : null;
-      if (!leadId && !clientId) leadId = (await createLeadFromSender()).id;
-      navigate("/quotes/new", { state: { prefill: clientId ? { clientId } : { leadId } } });
-    } catch (e) {
-      error(e instanceof Error ? e.message : "Could not start the quotation");
-    }
-  }
-  /** Motion AI's panel, opened with this email ready to ask about. */
-  function askAi() {
-    const head = `About this email from ${who ?? "someone"}${msg.from_email && incoming ? ` <${msg.from_email}>` : ""}, "${msg.subject || "(no subject)"}" (${formatDateTime(msg.sent_at)}):`;
-    const body = text.replace(/\s+\n/g, "\n").trim().slice(0, 3000);
-    window.dispatchEvent(new CustomEvent("motion-ai:ask", { detail: { text: `${head}\n\n${body}\n\n` } }));
-  }
-
-  return (
-    <div className="inbox-side-in">
-      <section>
-        <h4>{incoming ? "From" : "To"}</h4>
-        <div className="inbox-side-who">
-          <strong>{who || "—"}</strong>
-          {incoming && msg.from_name && <div className="muted inbox-side-email">{msg.from_email}</div>}
-        </div>
-        <div className="inbox-side-tags">
-          <span className={`inbox-chip cat-${c}`}>
-            {CATEGORY_LABEL[c]}
-            {msg.record_name ? `: ${msg.record_name}` : ""}
-          </span>
-          {msg.is_bulk && <span className="inbox-chip">Bulk / automated</span>}
-        </div>
-        {kind && rid ? (
-          <button type="button" className="link-btn" onClick={() => navigate(`${RECORD_ROUTE[kind]}/${rid}?tab=mail`)}>
-            Open {CATEGORY_LABEL[c].toLowerCase()} record ›
-          </button>
-        ) : (
-          c === "unknown" &&
-          incoming &&
-          msg.from_email && (
-            <div className="inbox-side-actions">
-              <button type="button" className="btn small outline" onClick={makeLead} disabled={saveLead.isPending}>
-                + Make a lead
-              </button>
-              <button type="button" className="btn small outline" onClick={onAddAs} title="Add as a shipper, agent, transporter, clearing or destination agent">
-                + Add as…
-              </button>
-            </div>
-          )
-        )}
-      </section>
-
-      <section>
-        <h4>Shipment</h4>
-        <select
-          className="inbox-job"
-          value={msg.job_id ?? ""}
-          onChange={(e) =>
-            patch(
-              // A hand-picked (or cleared) link is never overwritten by auto-linking.
-              { job_id: e.target.value || null, job_linked_by: "manual" },
-              e.target.value ? "Linked to the shipment" : "Unlinked from the shipment",
-            )
-          }
-          title="Shipment this email belongs to"
-        >
-          <option value="">Not linked to a shipment</option>
-          {jobs.map((j) => (
-            <option key={j.id} value={j.id}>
-              {jobLabel(j)}
-            </option>
-          ))}
-        </select>
-        {linked && (
-          <button type="button" className="link-btn" onClick={() => navigate(`/jobs/${linked.id}?comms=1`)}>
-            Open {linked.reference} ›
-          </button>
-        )}
-      </section>
-
-      {theirJobs.length > 0 && (
-        <section>
-          <h4>Their open shipments</h4>
-          <ul className="inbox-side-list">
-            {theirJobs.map((j) => (
-              <li key={j.id}>
-                <button type="button" className="link-btn" onClick={() => navigate(`/jobs/${j.id}`)} title="Open the shipment">
-                  {j.reference}
-                </button>
-                <span className="muted"> {j.shipment_status || j.milestone}</span>
-                {j.id === msg.job_id ? (
-                  <span className="inbox-chip job">Linked</span>
-                ) : (
-                  <button
-                    type="button"
-                    className="btn ghost small"
-                    onClick={() => patch({ job_id: j.id, job_linked_by: "manual" }, `Linked to ${j.reference}`)}
-                    title="Link this email to the shipment"
-                  >
-                    Link
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {theirQuotes.length > 0 && (
-        <section>
-          <h4>Their quotes</h4>
-          <ul className="inbox-side-list">
-            {theirQuotes.map((q) => (
-              <li key={q.id}>
-                <button type="button" className="link-btn" onClick={() => navigate(`/quotes/${q.id}/view`)}>
-                  {q.reference}
-                </button>
-                <span className="muted"> {QUOTE_STATUS_LABEL[q.status] ?? q.status}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {incoming && (
-        <section>
-          <h4>Reply</h4>
-          <p className="inbox-side-status">
-            {replied ? "Replied" : needs ? <span className="inbox-chip needs">Needs reply</span> : msg.done_at ? "No reply needed" : "No reply expected"}
-          </p>
-        </section>
-      )}
-
-      <section>
-        <h4>Next</h4>
-        <div className="inbox-side-actions">
-          {incoming && msg.from_email && (c === "unknown" || c === "lead" || c === "customer") && (
-            <button type="button" className="btn small outline" onClick={createQuotation} disabled={saveLead.isPending}>
-              Create quotation
-            </button>
-          )}
-          <button type="button" className="btn small outline" onClick={onTask}>
-            Create task
-          </button>
-          {can("motion_ai") && (
-            <button type="button" className="btn small outline" onClick={askAi} title="Open Motion AI with this email, then ask your question">
-              ✦ Ask Motion AI
-            </button>
-          )}
-        </div>
-      </section>
-    </div>
-  );
-}
-
-const QUOTE_STATUS_LABEL: Record<string, string> = {
-  open: "New lead",
-  sent: "Quote sent",
-  accepted: "Accepted",
-  completed: "Completed",
-  lost: "Not proceeding",
-};
-
-type PartnerType = "supplier" | "agent" | "transporter" | "clearing_agent" | "destination_agent";
-const PARTNER_TYPES: { key: PartnerType; label: string }[] = [
-  { key: "supplier", label: "Shipper" },
-  { key: "agent", label: "Agent" },
-  { key: "transporter", label: "Transporter" },
-  { key: "clearing_agent", label: "Clearing Agent" },
-  { key: "destination_agent", label: "Destination Agent" },
-];
-const FREE_MAIL = /^(gmail|googlemail|outlook|hotmail|live|msn|yahoo|icloud|me|aol|proton|protonmail|mweb|telkomsa|webmail|vodamail|iafrica|qq|163|126|gmx|zoho|yandex)\./i;
-
-/** "Add as…": the sender as one or more supplier / partner records, filled
- *  from the email (company from the domain, contact, email, a phone number
- *  found in the message), all editable before saving. */
-function AddPartnerModal({ msg, text, onClose }: { msg: InboxMessage; text: string; onClose: () => void }) {
-  const saves: Record<PartnerType, ReturnType<typeof useSaveAgent>> = {
-    supplier: useSaveSupplier() as unknown as ReturnType<typeof useSaveAgent>,
-    agent: useSaveAgent(),
-    transporter: useSaveTransporter() as unknown as ReturnType<typeof useSaveAgent>,
-    clearing_agent: useSaveClearingAgent() as unknown as ReturnType<typeof useSaveAgent>,
-    destination_agent: useSaveDestinationAgent() as unknown as ReturnType<typeof useSaveAgent>,
-  };
-  const qc = useQueryClient();
-  const { toast, error } = useToast();
-  const email = (msg.from_email ?? "").toLowerCase();
-  const domain = email.split("@")[1] ?? "";
-  const fromDomain = domain && !FREE_MAIL.test(domain)
-    ? domain.split(".")[0].replace(/[-_]+/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase())
-    : "";
-  // A phone number from the signature (prefer lines that say tel / cell / contact).
-  const phone = (() => {
-    const lines = text.split(/\n/);
-    const rx = /(\+?\d[\d ()-]{7,}\d)/;
-    const labelled = lines.find((l) => /(tel|phone|cell|mobile|mob|contact|whatsapp)/i.test(l) && rx.test(l));
-    return ((labelled ?? lines.find((l) => rx.test(l)) ?? "").match(rx)?.[1] ?? "").trim();
-  })();
-  const [company, setCompany] = useState(fromDomain || msg.from_name || "");
-  const [contact, setContact] = useState(msg.from_name && msg.from_name !== company ? msg.from_name : "");
-  const [mail, setMail] = useState(email);
-  const [tel, setTel] = useState(phone);
-  const [address, setAddress] = useState("");
-  const [types, setTypes] = useState<PartnerType[]>([]);
-  const [saving, setSaving] = useState(false);
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    if (!company.trim()) {
-      error("Enter the company name");
-      return;
-    }
-    if (types.length === 0) {
-      error("Tick at least one: shipper, agent, transporter, clearing or destination agent");
-      return;
-    }
-    setSaving(true);
-    try {
-      for (const t of types) {
-        await saves[t].mutateAsync({
-          values: {
-            company: company.trim(),
-            contact: contact.trim() || null,
-            email: mail.trim() || null,
-            phone: tel.trim() || null,
-            address: address.trim() || null,
-          },
-        });
-      }
-      qc.invalidateQueries({ queryKey: ["inbox"] });
-      toast(
-        `${company.trim()} added as ${types
-          .map((t) => PARTNER_TYPES.find((p) => p.key === t)?.label)
-          .join(" and ")}, this email now sits under Suppliers & Agents`,
-      );
-      onClose();
-    } catch (err) {
-      error(err instanceof Error ? err.message : "Could not add the record");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Modal title="Add the sender as…" onClose={onClose}>
-      <form onSubmit={submit}>
-        <div className="field">
-          <label>Type (tick all that apply)</label>
-          <div className="chips">
-            {PARTNER_TYPES.map((p) => {
-              const on = types.includes(p.key);
-              return (
-                <button
-                  key={p.key}
-                  type="button"
-                  className={`chip${on ? " on" : ""}`}
-                  onClick={() => setTypes(on ? types.filter((x) => x !== p.key) : [...types, p.key])}
-                >
-                  {p.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-        <div className="grid2">
-          <div className="field">
-            <label>Company name</label>
-            <input value={company} onChange={(e) => setCompany(e.target.value)} />
-          </div>
-          <div className="field">
-            <label>Contact person</label>
-            <input value={contact} onChange={(e) => setContact(e.target.value)} />
-          </div>
-          <div className="field">
-            <label>Email</label>
-            <input value={mail} onChange={(e) => setMail(e.target.value)} />
-          </div>
-          <div className="field">
-            <label>Phone</label>
-            <input value={tel} onChange={(e) => setTel(e.target.value)} />
-          </div>
-        </div>
-        <div className="field">
-          <label>Address</label>
-          <textarea rows={2} value={address} onChange={(e) => setAddress(e.target.value)} />
-        </div>
-        <span className="hint">Filled from the email, check and correct before saving. Coverage can be added on the record.</span>
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 12 }}>
-          <button type="button" className="btn outline" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" className="btn" disabled={saving}>
-            {saving ? "Saving…" : "Add"}
-          </button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
-/** Blob URL -> base64 (no data: prefix), for re-attaching on a forward. */
-async function blobUrlBase64(url: string): Promise<string> {
-  const bytes = new Uint8Array(await (await fetch(url)).arrayBuffer());
-  let bin = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(bin);
-}
-/** A picked file -> base64 (no data: prefix). */
-function fileBase64(f: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(String(r.result).split(",")[1] ?? "");
-    r.onerror = () => reject(r.error);
-    r.readAsDataURL(f);
-  });
-}
-// /api/send-mail caps attachments at 15 MB together.
-const ATTACH_LIMIT = 14 * 1024 * 1024;
-const kb = (n: number) => `${Math.max(1, Math.round(n / 1024))} KB`;
-const escHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-
-/** An email's html, ready to sit under a reply / forward: only its <body>,
- *  no scripts or <head> styles (they'd restyle the whole email). A reply
- *  also drops cid: images, their parts only go along with a forward. */
-function quotableHtml(raw: string, keepCid: boolean): string {
-  const body = raw.match(/<body\b[^>]*>([\s\S]*)<\/body>/i)?.[1] ?? raw;
-  const out = body.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<head\b[\s\S]*?<\/head>/gi, "");
-  return keepCid ? out : out.replace(/<img\b[^>]*\bsrc=("|')cid:[^"']*\1[^>]*>/gi, "");
-}
-
-/** The original message under a reply or forward, Outlook style: a rule,
- *  its From / Sent / To / Cc / Subject, then the message itself. */
-function originalBlock(msg: InboxMessage, parsed: Parsed | undefined, forward: boolean): string {
-  const raw = parsed?.rawHtml ?? msg.body_html;
-  const content = raw
-    ? quotableHtml(raw, forward)
-    : escHtml(parsed?.text ?? msg.body_text ?? msg.snippet ?? "").replace(/\n/g, "<br>");
-  const from = msg.from_name ? `${escHtml(msg.from_name)} &lt;${escHtml(msg.from_email ?? "")}&gt;` : escHtml(msg.from_email ?? "");
-  return (
-    `<br><div style="border-top:1px solid #e1e1e1;padding-top:8px;margin-top:8px">` +
-    (forward ? `---------- Forwarded message ----------<br>` : "") +
-    `<b>From:</b> ${from}<br><b>Sent:</b> ${formatDateTime(msg.sent_at)}<br>` +
-    `<b>To:</b> ${escHtml(msg.to_emails.join(", "))}<br>` +
-    (msg.cc_emails.length ? `<b>Cc:</b> ${escHtml(msg.cc_emails.join(", "))}<br>` : "") +
-    `<b>Subject:</b> ${escHtml(msg.subject ?? "")}</div><br>${content}`
-  );
-}
-
-interface ComposeState {
-  replyTo?: InboxMessage;
-  /** Reply all: everyone on the original stays on the reply (Cc). */
-  replyAll?: boolean;
-  /** The parsed original (reply / forward), for quoting it in full. */
-  parsed?: Parsed;
-  forward?: InboxMessage;
-  /** Reopening a saved draft (0180). */
-  draft?: InboxDraft;
-  /** A reply Motion AI wrote (HTML), put above the signature to edit. */
-  aiDraft?: string;
-}
-
-/** Saves a draft this long after the last change. */
-const DRAFT_DELAY = 1500;
-
-function ComposeModal({
-  replyTo,
-  replyAll,
-  parsed: parsedProp,
-  forward: fwd,
-  draft,
-  aiDraft,
-  draftsOn,
-  book,
-  jobs,
-  onClose,
-  inline,
-  closeRef,
-}: ComposeState & {
-  /** Drafts table present (0180 run); otherwise nothing is autosaved. */
-  draftsOn: boolean;
-  book: BookEntry[];
-  jobs: Job[];
-  onClose: () => void;
-  /** In the reading pane under the email (a reply), not a popup. */
-  inline?: boolean;
-  /** Lets the Inbox close it (saving the draft) before opening another email. */
-  closeRef?: { current: (() => Promise<boolean>) | null };
-}) {
-  const original = replyTo ?? fwd;
-  // A reopened draft loads its original's .eml here (the reading pane does it otherwise).
-  const parsedQ = useQuery({
-    queryKey: ["inbox_raw", original?.raw_path],
-    queryFn: () => parseRaw(original?.raw_path as string),
-    enabled: !parsedProp && !!original?.raw_path,
-    staleTime: Infinity,
-  });
-  const parsed = parsedProp ?? parsedQ.data;
-  const fwdFiles = fwd ? parsed?.attachments ?? [] : [];
-  // Forwarded attachments still ticked, by name (null = all of them).
-  const [keepNames, setKeepNames] = useState<string[] | null>(draft?.forward_files ?? null);
-  const kept = (name: string) => keepNames === null || keepNames.includes(name);
-  const [dragging, setDragging] = useState(false);
-  const settingsQ = useCompanySettings();
-  const settings = settingsQ.data;
-  const templatesQ = useMailTemplates();
-  const saveTemplate = useSaveMailTemplate();
-  const uploadAsset = useUploadMailAsset();
-  const update = useUpdateInboxMessage();
-  const qc = useQueryClient();
-  const { toast, error } = useToast();
-
-  // Reply all: the sender in To, everyone else on the original in Cc
-  // (never our own support@ / reply-to address).
-  const [to, setTo] = useState(draft?.to_emails ?? replyTo?.from_email ?? "");
-  const [cc, setCc] = useState(() => {
-    if (draft) return draft.cc_emails;
-    if (!replyTo || !replyAll) return "";
-    const skip = new Set(
-      ["support@expac.co.za", settings?.mail_reply_to ?? "", replyTo.from_email ?? ""].map((e) => e.toLowerCase()),
-    );
-    const seen = new Set<string>();
-    return [...replyTo.to_emails, ...replyTo.cc_emails]
-      .filter((e) => {
-        const k = e.trim().toLowerCase();
-        if (!k || skip.has(k) || seen.has(k)) return false;
-        seen.add(k);
-        return true;
-      })
-      .join(", ");
-  });
-  const [bcc, setBcc] = useState(draft?.bcc_emails ?? "");
-  const [showBcc, setShowBcc] = useState(!!draft?.bcc_emails);
-  const [subject, setSubject] = useState(
-    draft
-      ? draft.subject
-      : replyTo
-        ? /^re:/i.test(replyTo.subject ?? "")
-          ? replyTo.subject ?? ""
-          : `Re: ${replyTo.subject ?? ""}`
-        : fwd
-          ? /^(fw|fwd):/i.test(fwd.subject ?? "")
-            ? fwd.subject ?? ""
-            : `Fwd: ${fwd.subject ?? ""}`
-          : "",
-  );
-  const [includeOriginal, setIncludeOriginal] = useState(draft?.include_original ?? true);
-
-  // The signature sits in the body (edit or delete it before sending), with
-  // two blank lines above it to type in, like Outlook. A draft keeps its own.
-  const sig = settings?.mail_signature_html?.trim() || "";
-  const blank = "<div><br></div><div><br></div>";
-  const [body, setBody] = useState(draft?.body_html ?? "");
-  const [seed, setSeed] = useState<string | null>(draft ? draft.body_html : null);
-  useEffect(() => {
-    // Settings failing to load just means no signature, never a stuck editor.
-    if (seed !== null || settingsQ.isLoading) return;
-    const top = aiDraft ? `${aiDraft}<div><br></div>` : blank;
-    const s = sig ? `${top}${sig}` : top;
-    setSeed(s);
-    setBody((b) => (b.trim() ? b : s));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settingsQ.isLoading]);
-  const [sending, setSending] = useState(false);
-
-  // Attachments: files saved with the draft (storage) and ones picked since
-  // (uploaded on the next save). Refs are the truth so overlapping saves
-  // never upload a file twice; `bump` re-renders.
-  const savedFiles = useRef<InboxDraftFile[]>(draft?.attachments ?? []);
-  const newFiles = useRef<File[]>([]);
-  const [, setBump] = useState(0);
-  const bump = () => setBump((n) => n + 1);
-
-  const typed = htmlToText(body).replace(htmlToText(sig), "").trim() !== "";
-  const hasFiles = savedFiles.current.length + newFiles.current.length > 0;
-  // Worth keeping as a draft: something written, attached or addressed.
-  const worthSaving = typed || hasFiles || (!original && (!!to.trim() || !!subject.trim()));
-
-  /* ---------- Drafts (0180) ---------- */
-  const draftId = useRef<string | null>(draft?.id ?? null);
-  const chain = useRef<Promise<void>>(Promise.resolve());
-  const latest = useRef({ to, cc, bcc, subject, body, includeOriginal, keepNames });
-  latest.current = { to, cc, bcc, subject, body, includeOriginal, keepNames };
-  const [savedAt, setSavedAt] = useState<string | null>(draft ? draft.updated_at : null);
-  const [saveError, setSaveError] = useState(false);
-  // Set once sent or discarded: no more saves.
-  const stopped = useRef(false);
-  const lastSaveOk = useRef(true);
-
-  /** Queue a save (one at a time, so a new draft is only inserted once). */
-  function saveDraft(): Promise<void> {
-    chain.current = chain.current.then(async () => {
-      if (stopped.current) return;
-      const v = latest.current;
-      const row = {
-        to_emails: v.to,
-        cc_emails: v.cc,
-        bcc_emails: v.bcc,
-        subject: v.subject,
-        body_html: v.body,
-        reply_to_id: replyTo?.id ?? null,
-        reply_all: !!replyAll,
-        forward_id: fwd?.id ?? null,
-        include_original: v.includeOriginal,
-        forward_files: v.keepNames,
-      };
-      try {
-        let saved = await saveInboxDraft(draftId.current, { ...row, attachments: savedFiles.current });
-        draftId.current = saved.id;
-        const pending = [...newFiles.current];
-        if (pending.length) {
-          const up: InboxDraftFile[] = [];
-          for (const f of pending) up.push(await uploadInboxDraftFile(saved.id, f));
-          newFiles.current = newFiles.current.filter((f) => !pending.includes(f));
-          savedFiles.current = [...savedFiles.current, ...up];
-          saved = await saveInboxDraft(saved.id, { attachments: savedFiles.current });
-          bump();
-        }
-        setSavedAt(saved.updated_at);
-        setSaveError(false);
-        lastSaveOk.current = true;
-        qc.invalidateQueries({ queryKey: ["inbox_drafts"] });
-      } catch {
-        setSaveError(true);
-        lastSaveOk.current = false;
-      }
-    });
-    return chain.current;
-  }
-
-  // Autosave a moment after each change (not on open: nothing changed yet).
-  const timer = useRef<number | undefined>(undefined);
-  const snap = JSON.stringify([to, cc, bcc, subject, body, includeOriginal, keepNames, savedFiles.current.length, newFiles.current.length]);
-  const lastSnap = useRef<string | null>(null);
-  const pending = useRef(false);
-  useEffect(() => {
-    if (!draftsOn || sending || seed === null) return;
-    if (lastSnap.current === null) {
-      lastSnap.current = snap;
-      return;
-    }
-    if (snap === lastSnap.current) return;
-    if (!worthSaving && !draftId.current) return;
-    lastSnap.current = snap;
-    window.clearTimeout(timer.current);
-    pending.current = true;
-    timer.current = window.setTimeout(() => {
-      pending.current = false;
-      void saveDraft();
-    }, DRAFT_DELAY);
-    return () => window.clearTimeout(timer.current);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [snap, seed, draftsOn]);
-
-  /** Closes it, saving the draft first; false when the person chose to keep it open. */
-  async function close(): Promise<boolean> {
-    window.clearTimeout(timer.current);
-    // Unsaved changes (a save waiting, or not yet scheduled) are saved first.
-    const needsSave = pending.current || snap !== lastSnap.current || (!draftId.current && worthSaving);
-    pending.current = false;
-    if (draftsOn && (needsSave || draftId.current)) {
-      if (needsSave) await saveDraft();
-      else await chain.current;
-      if (lastSaveOk.current) {
-        stopped.current = true;
-        toast("Saved to Drafts");
-        onClose();
-        return true;
-      }
-      // The save failed: say so before anything is lost.
-      if (!window.confirm("The draft couldn't be saved. Close anyway and lose what you've written?")) return false;
-      onClose();
-      return true;
-    }
-    if ((typed || hasFiles) && !sending && !window.confirm("Discard this email? What you've written will be lost."))
-      return false;
-    onClose();
-    return true;
-  }
-  useEffect(() => {
-    if (!closeRef) return;
-    closeRef.current = close;
-    return () => {
-      closeRef.current = null;
-    };
-  });
-  async function discard() {
-    if ((typed || hasFiles) && !window.confirm("Discard this email? The draft will be deleted.")) return;
-    window.clearTimeout(timer.current);
-    stopped.current = true;
-    await chain.current;
-    if (draftId.current) {
-      try {
-        await deleteInboxDraft({ id: draftId.current, attachments: savedFiles.current });
-      } catch {
-        /* best effort, it stays in Drafts */
-      }
-      qc.invalidateQueries({ queryKey: ["inbox_drafts"] });
-    }
-    onClose();
-  }
-
-  function addFiles(list: FileList | File[] | null) {
-    if (!list?.length) return;
-    // Copy now: the picker is reset right after, which empties its FileList.
-    newFiles.current = [...newFiles.current, ...list];
-    bump();
-  }
-  function removeNewFile(f: File) {
-    newFiles.current = newFiles.current.filter((x) => x !== f);
-    bump();
-  }
-  function removeSavedFile(a: InboxDraftFile) {
-    savedFiles.current = savedFiles.current.filter((x) => x.path !== a.path);
-    bump();
-    void removeInboxDraftFiles([a.path]).catch(() => undefined);
-  }
-
-  /* ---------- Templates ---------- */
-  const firstTo = to.split(/[,;\s]+/).find((x) => x.includes("@"))?.toLowerCase() ?? "";
-  const person = book.find((b) => b.email === firstTo);
-  const job = original?.job_id ? jobs.find((j) => j.id === original.job_id) : undefined;
-  const mergeCtx: MergeContext = {
-    name:
-      person?.name ||
-      (replyTo && firstTo === (replyTo.from_email ?? "").toLowerCase() ? replyTo.from_name ?? "" : ""),
-    company: person?.org || original?.record_name || job?.client?.company || "",
-    customerName: job?.client?.company || (original?.category === "customer" ? original.record_name ?? "" : ""),
-    shipmentNumber: job?.reference ?? original?.job_reference ?? "",
-    customerReference: job?.po_no ?? "",
-    origin: job?.origin ?? "",
-    destination: job?.destination ?? "",
-    mode: job?.mode ?? "",
-    awb: job?.awb_mbl ?? "",
-    containerNo: job?.container_no ?? "",
-    vesselName: job?.vessel_name ?? "",
-    carrierName: job?.carrier_name ?? "",
-    etd: job?.etd ?? "",
-    eta: job?.eta ?? "",
-  };
-  const [loadingTpl, setLoadingTpl] = useState(false);
-  async function applyTemplate(id: string) {
-    const t = templatesQ.data?.find((x) => x.id === id);
-    if (!t) return;
-    const html = resolveMergeFields(t.body, mergeCtx);
-    // Untouched: the template goes above the signature; otherwise on top.
-    setBody((b) => (typed ? `${html}<div><br></div>${b}` : `${html}<div><br></div>${sig}`));
-    if (!subject.trim() || (!original && !typed)) setSubject(resolveMergeFields(t.subject, mergeCtx));
-    if (t.attachments?.length) {
-      setLoadingTpl(true);
-      try {
-        const got = await Promise.all(
-          t.attachments.map(async (a) => {
-            const blob = await (await fetch(a.url)).blob();
-            return new File([blob], a.name, { type: blob.type });
-          }),
-        );
-        addFiles(got);
-      } catch {
-        error("The template's attachments couldn't be added, attach them by hand");
-      } finally {
-        setLoadingTpl(false);
-      }
-    }
-  }
-  async function saveAsTemplate() {
-    const name = window.prompt("Template name (e.g. Rate request to agent)", subject.replace(/^(re|fwd?):\s*/i, ""));
-    if (!name?.trim()) return;
-    // Without the signature: it's added to every email anyway.
-    const withoutSig = sig ? body.replace(sig, "") : body;
-    try {
-      await saveTemplate.mutateAsync({
-        patch: { name: name.trim(), subject: subject.replace(/^(re|fwd?):\s*/i, ""), body: withoutSig, attachments: [] },
-      });
-      toast(`Saved as template "${name.trim()}"`);
-    } catch (e) {
-      error(e instanceof Error ? e.message : "Could not save the template");
-    }
-  }
-
-  const list = (s: string) =>
-    s
-      .split(/[,;\s]+/)
-      .map((x) => x.trim())
-      .filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    const toList = list(to);
-    if (!toList.length) {
-      error("Enter at least one recipient");
-      return;
-    }
-    if (!typed && !fwd && !hasFiles) {
-      error("Write a message");
-      return;
-    }
-    const picked = fwdFiles.filter((a) => kept(a.name));
-    const total =
-      picked.reduce((n, a) => n + a.size, 0) +
-      savedFiles.current.reduce((n, a) => n + a.size, 0) +
-      newFiles.current.reduce((n, f) => n + f.size, 0);
-    if (total > ATTACH_LIMIT) {
-      error("The attachments are too large together (max about 14 MB), remove some");
-      return;
-    }
-    window.clearTimeout(timer.current);
-    setSending(true);
-    const html = `${linkifyHtml(body)}${original && (includeOriginal || fwd) ? originalBlock(original, parsed, !!fwd) : ""}`;
-    const text = htmlToText(body);
-    const references = replyTo
-      ? [replyTo.refs ?? "", replyTo.message_id ?? ""].join(" ").trim()
-      : undefined;
-    const ccList = list(cc);
-    try {
-      await chain.current;
-      const attachments = [
-        ...(await Promise.all(picked.map(async (a) => ({ filename: a.name, content: await blobUrlBase64(a.url) })))),
-        ...(await Promise.all(
-          savedFiles.current.map(async (a) => ({
-            filename: a.name,
-            content: await fileBase64(new File([await downloadInboxRaw(a.path)], a.name)),
-          })),
-        )),
-        ...(await Promise.all(newFiles.current.map(async (f) => ({ filename: f.name, content: await fileBase64(f) })))),
-      ];
-      // Your own mailbox (0227): sent from its address, a copy for its Sent folder when two-way.
-      const mb = qc.getQueryData<Mailbox | null>(["my_mailbox"]) ?? null;
-      const rowId = crypto.randomUUID();
-      const sentRes = await sendMail({
-        fromMailbox: !!mb,
-        copyToSent: mb?.write_back ? rowId : undefined,
-        to: toList,
-        cc: ccList,
-        bcc: list(bcc),
-        subject: subject || "(no subject)",
-        html,
-        text,
-        fromName: settings?.mail_sender_name || undefined,
-        replyTo: settings?.mail_reply_to || undefined,
-        inReplyTo: replyTo?.message_id ?? undefined,
-        references,
-        attachments: attachments.length ? attachments : undefined,
-      });
-      stopped.current = true;
-      // Keep the sent message in the conversation (and on its shipment).
-      await insertInboxMessage({
-        ...(mb ? { id: rowId, mailbox_id: mb.id } : {}),
-        ...(sentRes.copy
-          ? {
-              raw_path: sentRes.copy.rawPath,
-              message_id: sentRes.copy.messageId,
-              pending_append: true,
-              pending_at: new Date().toISOString(),
-            }
-          : {}),
-        direction: "out",
-        mailbox: mb ? mb.email.split("@")[0] : "support",
-        provider_id: sentRes.id,
-        delivery_status: "sent",
-        from_email: sentRes.mailbox?.email ?? mb?.email ?? "support@expac.co.za",
-        from_name: settings?.mail_sender_name || "ExPac",
-        to_emails: toList,
-        cc_emails: ccList,
-        subject: subject || "(no subject)",
-        snippet: text.replace(/\s+/g, " ").trim().slice(0, 180),
-        body_text: text,
-        body_html: html,
-        in_reply_to: replyTo?.message_id ?? null,
-        refs: references ?? null,
-        // A forward stays with the original's conversation and shipment.
-        thread_key: original?.thread_key ?? null,
-        job_id: original?.job_id ?? null,
-        job_linked_by: original?.job_id ? original?.job_linked_by ?? null : null,
-        has_attachments: attachments.length > 0,
-        sent_at: new Date().toISOString(),
-        seen: true,
-        answered: false,
-      });
-      if (sentRes.copy) void pushInbox();
-      if (replyTo) await update.mutateAsync({ id: replyTo.id, patch: { replied_at: new Date().toISOString() } });
-      // Sent: the draft (and its files) go.
-      await chain.current;
-      if (draftId.current) {
-        await deleteInboxDraft({ id: draftId.current, attachments: savedFiles.current }).catch(() => undefined);
-        qc.invalidateQueries({ queryKey: ["inbox_drafts"] });
-      }
-      qc.invalidateQueries({ queryKey: ["inbox"] });
-      qc.invalidateQueries({ queryKey: ["inbox_sent"] });
-      toast(replyTo ? "Reply sent" : fwd ? "Email forwarded" : "Email sent");
-      onClose();
-    } catch (err) {
-      stopped.current = false;
-      error(err instanceof Error ? err.message : "Could not send");
-    } finally {
-      setSending(false);
-    }
-  }
-
-  const templates = templatesQ.data ?? [];
-  const title = replyTo ? (replyAll ? "Reply all" : "Reply") : fwd ? "Forward" : "New email";
-  const form = (
-    <form
-      onSubmit={submit}
-      onKeyDown={(e) => {
-        if (!isSendShortcut(e)) return;
-        e.preventDefault();
-        if (!(sending || seed === null || loadingTpl)) e.currentTarget.requestSubmit();
-      }}
-      className={`inbox-compose${dragging ? " dragging" : ""}`}
-      onDragOver={(e) => {
-        if (![...e.dataTransfer.types].includes("Files")) return;
-        e.preventDefault();
-        setDragging(true);
-      }}
-      onDragLeave={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
-      }}
-      onDrop={(e) => {
-        if (!e.dataTransfer.files.length) return;
-        e.preventDefault();
-        setDragging(false);
-        addFiles(e.dataTransfer.files);
-      }}
-    >
-      <div className="field">
-        <label>
-          To
-          {!showBcc && (
-            <button type="button" className="link-btn inbox-bcc-toggle" onClick={() => setShowBcc(true)}>
-              Bcc
-            </button>
-          )}
-        </label>
-        <RecipientInput
-          value={to}
-          onChange={setTo}
-          book={book}
-          placeholder="Start typing a name or email"
-          autoFocus={!replyTo && !draft}
-        />
-      </div>
-      <div className={showBcc ? "grid2" : undefined}>
-        <div className="field">
-          <label>Cc</label>
-          <RecipientInput value={cc} onChange={setCc} book={book} />
-          <ExpacCcPicks value={cc} onChange={setCc} />
-        </div>
-        {showBcc && (
-          <div className="field">
-            <label>Bcc</label>
-            <RecipientInput value={bcc} onChange={setBcc} book={book} />
-          </div>
-        )}
-      </div>
-      {/* Above the subject: no scrolling past a long reply to send it. */}
-      <div className="inbox-compose-actions">
-        {draftsOn && (
-          <button type="button" className="btn outline warn" onClick={() => void discard()} style={{ marginRight: "auto" }}>
-            Discard
-          </button>
-        )}
-        <span className="hint send-hint">{SEND_SHORTCUT_HINT}</span>
-        <button type="button" className="btn outline" onClick={() => void close()}>
-          {draftsOn ? "Save draft & close" : "Cancel"}
-        </button>
-        <button
-          type="submit"
-          className="btn"
-          disabled={sending || seed === null || loadingTpl}
-          title={SEND_SHORTCUT_HINT}
-        >
-          {sending ? "Sending…" : "Send"}
-        </button>
-      </div>
-      <div className="field">
-        <label>Subject</label>
-        <input value={subject} onChange={(e) => setSubject(e.target.value)} />
-      </div>
-      <div className="inbox-compose-tools">
-        <select
-          value=""
-          onChange={(e) => void applyTemplate(e.target.value)}
-          disabled={!templates.length || loadingTpl}
-          title={templates.length ? "Insert a saved template, filled in for this email" : "No templates yet"}
-        >
-          <option value="">{loadingTpl ? "Adding the template's files…" : templates.length ? "Insert template…" : "No templates yet"}</option>
-          {templates.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          className="btn ghost small"
-          onClick={() => void saveAsTemplate()}
-          disabled={!typed || saveTemplate.isPending}
-          title="Save this message as a template for next time"
-        >
-          Save as template
-        </button>
-        <span className="inbox-draft-state">
-          {!draftsOn
-            ? ""
-            : saveError
-              ? "Draft not saved, check your connection"
-              : savedAt
-                ? `Draft saved ${shortDate(savedAt)}`
-                : ""}
-        </span>
-      </div>
-      <div className="field">
-        {seed === null ? (
-          <Loading />
-        ) : (
-          <RichTextEditor
-            mail
-            autoFocus={!!replyTo && !draft}
-            value={body}
-            onChange={setBody}
-            onUploadImage={(f) => uploadAsset.mutateAsync(f)}
-            trailing={
-              <label className="inbox-attach-btn" title="Attach files (or drop them on this window)">
-                📎 Attach
-                <input
-                  type="file"
-                  multiple
-                  hidden
-                  onChange={(e) => {
-                    addFiles(e.target.files);
-                    e.target.value = "";
-                  }}
-                />
-              </label>
-            }
-          />
-        )}
-        <span className="hint">
-          Sent from support@expac.co.za
-          {replyTo ? ", threaded under the original message" : ""}. Paste a screenshot straight into the message, or drop
-          files anywhere on this window to attach them.{draftsOn ? " Saved to Drafts as you write." : ""}
-        </span>
-      </div>
-      {(hasFiles || fwdFiles.length > 0) && (
-        <div className="field">
-          <label>Attachments</label>
-          <div className="inbox-attachments" style={{ marginTop: 0 }}>
-            {fwdFiles.map((a) => (
-              <label key={a.url} className="inbox-attachment" style={{ cursor: "pointer" }}>
-                <input
-                  type="checkbox"
-                  checked={kept(a.name)}
-                  onChange={() =>
-                    setKeepNames((k) => {
-                      const now = k ?? fwdFiles.map((x) => x.name);
-                      return now.includes(a.name) ? now.filter((n) => n !== a.name) : [...now, a.name];
-                    })
-                  }
-                />{" "}
-                {a.name}
-                <span className="muted"> {kb(a.size)}</span>
-              </label>
-            ))}
-            {savedFiles.current.map((a) => (
-              <span key={a.path} className="inbox-attachment">
-                📎 {a.name}
-                <span className="muted"> {kb(a.size)}</span>
-                <button
-                  type="button"
-                  className="inbox-attachment-x"
-                  title="Remove"
-                  aria-label={`Remove ${a.name}`}
-                  onClick={() => removeSavedFile(a)}
-                >
-                  ✕
-                </button>
-              </span>
-            ))}
-            {newFiles.current.map((f, i) => (
-              <span key={`${f.name}-${i}`} className="inbox-attachment">
-                📎 {f.name}
-                <span className="muted"> {kb(f.size)}</span>
-                <button
-                  type="button"
-                  className="inbox-attachment-x"
-                  title="Remove"
-                  aria-label={`Remove ${f.name}`}
-                  onClick={() => removeNewFile(f)}
-                >
-                  ✕
-                </button>
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-      {original && (
-        <div className="field">
-          {replyTo && (
-            <label className="inbox-include-original">
-              <input type="checkbox" checked={includeOriginal} onChange={(e) => setIncludeOriginal(e.target.checked)} />{" "}
-              Include the original message below my reply
-            </label>
-          )}
-          {(includeOriginal || fwd) && (
-            <details className="inbox-original">
-              <summary>
-                {fwd ? "Forwarded message" : "Original message"} from {original.from_name || original.from_email},{" "}
-                {formatDateTime(original.sent_at)}
-              </summary>
-              <iframe
-                title="Original message"
-                className="inbox-frame inbox-original-frame"
-                sandbox=""
-                srcDoc={`<style>body{font-family:Aptos,Calibri,"Segoe UI",sans-serif;font-size:13px;color:#2e2e2e;margin:10px;word-wrap:break-word}img{max-width:100%;height:auto}</style>${originalBlock(original, parsed, false)}`}
-              />
-            </details>
-          )}
-        </div>
-      )}
-    </form>
-  );
-  if (inline) {
-    return (
-      <section className="inbox-inline-compose" aria-label={title}>
-        <div className="inbox-inline-head">
-          <strong>{title}</strong>
-          <button type="button" className="btn ghost small" onClick={() => void close()}>
-            Close
-          </button>
-        </div>
-        {form}
-      </section>
-    );
-  }
-  return (
-    <Modal title={title} onClose={() => void close()} wide>
-      {form}
-    </Modal>
   );
 }

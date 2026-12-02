@@ -65,6 +65,7 @@ import RfqDemoPage from "./pages/RfqDemoPage";
 import PartnerShipmentsDemo from "./pages/partner/PartnerShipmentsDemo";
 import RfqReplyPage from "./pages/RfqReplyPage";
 import CrmPage from "./pages/CrmPage";
+import InboxPage from "./pages/inbox/InboxPage";
 import RatesPage from "./pages/RatesPage";
 import PortalLayout from "./pages/portal/PortalLayout";
 import WmsPage from "./pages/WmsPage";
@@ -437,6 +438,7 @@ function AppRoutes() {
             <Route path="jobs/houses" element={<NeedsAnyPerm perms={["shipments", "warehouse"]}><MastersPage view="houses" /></NeedsAnyPerm>} />
             <Route path="clients" element={<NeedsPerm perm="customers"><ClientsPage /></NeedsPerm>} />
             <Route path="clients/:id" element={<NeedsPerm perm="customers"><CustomerRecordPage /></NeedsPerm>} />
+            <Route path="inbox" element={<NeedsPerm perm="inbox"><InboxPage /></NeedsPerm>} />
             <Route path="crm" element={<CrmPage />} />
             <Route path="crm/leads/:id" element={<NeedsPerm perm="leads"><LeadWorkspacePage /></NeedsPerm>} />
             <Route path="rates" element={<NeedsPerm perm="rates"><TierSheetsPage /></NeedsPerm>} />

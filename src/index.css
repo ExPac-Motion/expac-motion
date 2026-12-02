@@ -7313,6 +7313,13 @@ table.dt .task-title {
 .inbox-dot.cat-partner { background: var(--teal); }
 .inbox-dot.cat-unknown { background: #b9b9b2; }
 .inbox-dot.cat-all { background: var(--night); }
+/* Motion Inbox rail, To do views */
+.inbox-dot.view-today { background: var(--amber); }
+.inbox-dot.view-unread { background: var(--teal); }
+.inbox-dot.view-needs { background: var(--orange); }
+.inbox-dot.view-flagged { background: transparent; border: 2px solid var(--orange); }
+.inbox-dot.view-job { background: transparent; border: 2px solid var(--teal); }
+.inbox-nav-select { margin: 2px 4px 6px; }
 .inbox-list {
   overflow-y: auto;
 }
@@ -16495,4 +16502,24 @@ select.job-owner {
 }
 .mai-starter-group .mai-starters {
   margin-top: 8px;
+}
+
+/* Motion Inbox: linked-shipment card in the reader's side panel */
+.inbox-side-card {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--teal);
+  border-radius: 0 8px 8px 0;
+  background: var(--teal-tint);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.8rem;
+}
+.inbox-side-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
 }
