@@ -141,6 +141,7 @@ export default function MotionAiActionCard({
                 Detail
                 <textarea rows={2} value={edit.body} onChange={(e) => setEdit({ ...edit, body: e.target.value })} />
               </label>
+              {action.tool === "create_task" && (
               <div className="mai-card-row">
                 <label>
                   Due date
@@ -157,6 +158,7 @@ export default function MotionAiActionCard({
                   </label>
                 )}
               </div>
+              )}
             </>
           )}
         </div>
