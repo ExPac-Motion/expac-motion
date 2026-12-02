@@ -10,12 +10,14 @@
  * shipment's Comms history (messages). A problem marks the row failed with
  * the reason, so it shows in Control Tower › Outbox.
  *
- * Quotation mails are never automatic (their PDF is made in the browser).
+ * Supplier mails (0288) use src/lib/supplierMail and the recipients on the
+ * row. Quotation mails are never automatic (their PDF is made in the browser).
  *
  * Env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, CRON_SECRET
  * Not part of the Vite / tsc build; Cloudflare builds functions/ on its own.
  */
 import { buildShipmentEmail } from "../../src/lib/mailTemplates";
+import { buildSupplierEmail } from "../../src/lib/supplierMail";
 
 const BCC = ["support@expac.co.za"];
 
@@ -61,6 +63,61 @@ function rest(env) {
 
 const enc = encodeURIComponent;
 
+/** A supplier mail (0288): recipients come from the row (supplier email +
+ *  portal logins); no customer name or PO; not put in the customer's Comms
+ *  history. Returns 1 when sent; throws with the reason otherwise. */
+async function sendSupplier(db, env, origin, item, wf) {
+  const to = Array.isArray(item.to_emails) ? item.to_emails.filter(Boolean) : [];
+  if (!to.length) throw new Error("No email address for the supplier");
+  let job = null;
+  let ownerName = "";
+  if (item.job_id) {
+    job = (await db.get(
+      "jobs?id=eq." + item.job_id +
+        "&select=id,reference,mode,origin,destination,etd,eta,provisional_delivery_date,shipment_status,vessel_name,voyage_no,carrier_name,awb_mbl,container_no,ops_owner_id",
+    ))[0] || null;
+    if (!job) throw new Error("Shipment not found");
+    if (job.ops_owner_id) {
+      const p = (await db.get("profiles?select=full_name&id=eq." + job.ops_owner_id))[0];
+      ownerName = (p && p.full_name ? String(p.full_name) : "").trim();
+    }
+  }
+  let quoteRef = null;
+  if (item.quote_id) {
+    const q = (await db.get("quotes?select=reference&id=eq." + item.quote_id))[0];
+    quoteRef = q ? q.reference : null;
+  }
+  const ctx = item.context || {};
+  const mail = buildSupplierEmail({
+    label: wf.label || "Update",
+    partnerKind: item.partner_kind || "",
+    company: ctx.company || "",
+    remarks: item.remarks || "",
+    job,
+    quoteRef,
+    rfqToken: ctx.token || null,
+    signatureName: ownerName,
+  });
+  const res = await fetch(origin + "/api/send-mail", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-cron-key": env.CRON_SECRET },
+    body: JSON.stringify({
+      jobId: job ? job.id : undefined,
+      to,
+      cc: [],
+      bcc: BCC,
+      subject: mail.subject,
+      html: mail.html,
+      text: mail.text,
+      fromName: ownerName ? ownerName + " | ExPac Forwarding" : undefined,
+    }),
+  });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok || out.error || !out.id) throw new Error(out.error || "Mail service returned " + res.status);
+  await db.patch("mail_outbox?id=eq." + item.id, { error: null }, false);
+  return 1;
+}
+
 export async function onRequestPost(context) {
   const env = context.env || {};
   const cronKey = context.request.headers.get("x-cron-key");
@@ -94,6 +151,10 @@ export async function onRequestPost(context) {
     if (!claimed || !claimed.length) continue;
     try {
       const wf = workflows.get(item.workflow_key);
+      if (wf && wf.template === "supplier") {
+        sent += await sendSupplier(db, env, origin, item, wf);
+        continue;
+      }
       if (!wf || wf.template !== "shipment" || !item.job_id) throw new Error("Only shipment mails are sent automatically");
       const job = (await db.get(
         "jobs?id=eq." + item.job_id +

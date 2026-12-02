@@ -9,14 +9,14 @@ export type WorkflowMode = "off" | "draft" | "auto";
 export interface MailWorkflow {
   key: string;
   label: string;
-  audience: "customer" | "agent" | "transporter" | "clearing_agent" | "destination_agent";
+  audience: "customer" | "supplier" | "agent" | "transporter" | "clearing_agent" | "destination_agent";
   event_type: string;
   statuses: string[];
   mode: WorkflowMode;
   delay_minutes: number;
   modes: string[];
   message: string;
-  template: "shipment" | "quote";
+  template: "shipment" | "quote" | "supplier";
   sort: number;
 }
 
@@ -28,6 +28,12 @@ export interface OutboxItem {
   job_id: string | null;
   quote_id: string | null;
   client_id: string | null;
+  /** Supplier mails (0288): which supplier, its recipients, and extras
+   *  (company name, RFQ reply token). */
+  partner_kind?: string | null;
+  partner_id?: string | null;
+  to_emails?: string[] | null;
+  context?: { company?: string; token?: string; rfq_recipient_id?: string } | null;
   status: OutboxStatus;
   send_at: string;
   remarks: string | null;
@@ -139,5 +145,15 @@ export function triggerLabel(w: Pick<MailWorkflow, "event_type" | "statuses">): 
   if (w.event_type === "quote.changed") return "A sent quotation changes";
   if (w.event_type === "shipment.eta_changed") return "ETA moves 1+ day after departure";
   if (w.event_type === "shipment.docs_missing") return "Commercial invoice / packing list missing 3 days before ETD";
+  const SUPPLIER: Record<string, string> = {
+    "supplier.accept_pending": "Not accepted 24 h after the shipment was created",
+    "supplier.booking_missing": "Accepted 2+ days ago, no MBL / AWB or ETD",
+    "shipment.dates_changed": "ExPac changes ETD / ETA / delivery date",
+    "supplier.docs_missing": "HBL / HAWB or packing list missing 2 days before ETD",
+    "supplier.pod_missing": "Delivered 24 h ago, no proof of delivery",
+    "supplier.invoice_status": "Supplier invoice approved, queried or paid",
+    "supplier.rfq_reminder": "No reply, rates due tomorrow",
+  };
+  if (SUPPLIER[w.event_type]) return SUPPLIER[w.event_type];
   return w.event_type;
 }
