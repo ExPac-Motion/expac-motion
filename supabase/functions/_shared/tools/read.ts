@@ -8,6 +8,7 @@ import type { ReadTool } from "./types.ts";
 const ARRIVED_OR_LATER = [
   "Arrived",
   "Unloaded",
+  "Destination Received",
   "Customs",
   "Detained",
   "Released",
@@ -111,7 +112,7 @@ export const getShipment: ReadTool = {
   name: "get_shipment",
   kind: "read",
   description:
-    "Full detail of one shipment: parties, booking details, status history, timeline steps, live tracking summary, packing list, open tasks, and Motion WMS warehouse status.",
+    "Full detail of one shipment: parties, booking details, operations owner, status history, timeline steps and the last confirmed milestone, live tracking summary, documents on file (type, name, date, no contents), packing list, open tasks, and Motion WMS warehouse status.",
   input_schema: {
     type: "object",
     properties: {
@@ -131,7 +132,7 @@ export const getShipment: ReadTool = {
     if (error) throw new Error(error.message);
     if (!job) return { found: false };
 
-    const [history, steps, tracking, tasks, hubs, packing] = await Promise.all([
+    const [history, steps, tracking, tasks, hubs, packing, docs, owner] = await Promise.all([
       ctx.db.from("job_status_history").select("status,changed_at").eq("job_id", job.id).order("changed_at"),
       ctx.db
         .from("job_timeline_steps")
@@ -155,10 +156,24 @@ export const getShipment: ReadTool = {
             .select("position,qty_ctns,qty_pcs,length_cm,width_cm,height_cm,actual_kg,cbm")
             .eq("quote_id", job.quote_id)
         : Promise.resolve({ data: [] }),
+      ctx.db
+        .from("shipment_documents")
+        .select("doc_type,name,created_at")
+        .eq("job_id", job.id)
+        .order("created_at"),
+      job.ops_owner_id
+        ? ctx.db.from("profiles").select("full_name").eq("id", job.ops_owner_id).maybeSingle()
+        : Promise.resolve({ data: null }),
     ]);
+    type Step = { step: string; done?: boolean | null; actual_date?: string | null };
+    const doneSteps = ((steps.data ?? []) as Step[]).filter((s) => s.done);
+    const last = doneSteps[doneSteps.length - 1];
     return compact({
       found: true,
       shipment: job,
+      operations_owner: (owner as { data: { full_name?: string } | null }).data?.full_name ?? "Not assigned",
+      last_confirmed_milestone: last ? { step: last.step, date: last.actual_date } : "None confirmed yet",
+      documents: docs.data,
       status_history: history.data,
       timeline: steps.data,
       tracking: tracking.data,
@@ -473,12 +488,62 @@ export const listTasks: ReadTool = {
   },
 };
 
-/** The figures behind both get_alerts and build_briefing. */
+/** Statuses from Departed onwards (the shipment is moving or has moved). */
+const DEPARTED_OR_LATER = [
+  "Departed",
+  "In Transit",
+  "Clearance Started",
+  ...ARRIVED_OR_LATER,
+];
+const TRANSPORT_DOC = /(\bbl\b|b\/l|bill of lading|awb|hawb|mawb|hbl|mbl|waybill|cmr)/i;
+
+type Priority = "critical" | "high" | "normal" | "low";
+interface Exception {
+  priority: Priority;
+  type: string;
+  reference: string;
+  customer?: string;
+  issue: string;
+}
+const PRIORITY_ORDER: Record<Priority, number> = { critical: 0, high: 1, normal: 2, low: 3 };
+
+type JobRow = {
+  reference: string;
+  mode?: string | null;
+  shipment_status?: string | null;
+  eta?: string | null;
+  client?: { company?: string } | null;
+};
+type QuoteRow = {
+  reference: string;
+  valid_until?: string | null;
+  sent_at?: string | null;
+  client?: { company?: string } | null;
+  lead?: { company?: string } | null;
+};
+type TaskRow = {
+  title: string;
+  priority?: string | null;
+  due_date?: string | null;
+  job?: { reference?: string } | null;
+  quote?: { reference?: string } | null;
+  client?: { company?: string } | null;
+};
+
+const dmy = (iso?: string | null) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "");
+
+/** The figures behind both get_alerts and build_briefing. Every exception
+ *  also goes into one list with a priority worked out here (v2), most
+ *  urgent first. */
 async function gatherAttention(ctx: Parameters<ReadTool["run"]>[0]) {
   const today = sastDate(0);
   const in5 = sastDate(5);
   const in7 = sastDate(7);
-  const [health, overdueTasks, dueToday, etaSoon, etaPast, held, expiring, followUp, tracking] = await Promise.all([
+  const stale = new Date(Date.now() - 48 * 3_600_000).toISOString();
+  const [
+    health, overdueTasks, dueToday, etaSoon, etaPast, held, expiring, followUp, tracking,
+    released, delivered, noOwner, unassigned, moving,
+  ] = await Promise.all([
     ctx.db.from("system_health").select("label,ok,detail,failing_since").eq("ok", false),
     ctx.db.from("ops_tasks").select(TASK_COLS).neq("status", "done").lt("due_date", today).order("due_date").limit(30),
     ctx.db.from("ops_tasks").select(TASK_COLS).neq("status", "done").eq("due_date", today).limit(30),
@@ -493,20 +558,155 @@ async function gatherAttention(ctx: Parameters<ReadTool["run"]>[0]) {
       .lte("sent_at", new Date(Date.now() - 3 * 86_400_000).toISOString())
       .order("sent_at")
       .limit(30),
-    ctx.db.from("job_tracking").select("status,eta,pod_eta,job:jobs!inner(reference,ops_completed_at)").is("job.ops_completed_at", null),
+    ctx.db
+      .from("job_tracking")
+      .select("status,eta,pod_eta,synced_at,job:jobs!inner(reference,shipment_status,ops_completed_at,client:clients(company))")
+      .is("job.ops_completed_at", null),
+    // Released but not yet out for delivery.
+    ctx.db.from("jobs").select(JOB_LIST_COLS).is("ops_completed_at", null).eq("shipment_status", "Released").limit(30),
+    // Delivered, not completed: is the POD on file?
+    ctx.db
+      .from("jobs")
+      .select("reference,shipment_status,client:clients(company),docs:shipment_documents(doc_type)")
+      .is("ops_completed_at", null)
+      .eq("shipment_status", "Delivered")
+      .limit(60),
+    ctx.db.from("jobs").select(JOB_LIST_COLS).is("ops_completed_at", null).is("ops_owner_id", null).limit(30),
+    ctx.db.from("ops_tasks").select(TASK_COLS).eq("kind", "task").neq("status", "done").is("assigned_to", null).limit(30),
+    // Moving shipments, for missing documents.
+    ctx.db
+      .from("jobs")
+      .select("reference,mode,shipment_status,client:clients(company),docs:shipment_documents(doc_type)")
+      .is("ops_completed_at", null)
+      .in("shipment_status", DEPARTED_OR_LATER)
+      .limit(150),
   ]);
-  const trackingExceptions = (tracking.data ?? []).filter((t: { status?: string | null }) =>
-    /(detain|hold|delay|roll|exception|problem|cancel)/i.test(t.status ?? ""),
+
+  type TrackRow = {
+    status?: string | null;
+    synced_at?: string | null;
+    job?: { reference?: string; shipment_status?: string | null; client?: { company?: string } | null } | null;
+  };
+  const trackRows = (tracking.data ?? []) as TrackRow[];
+  const trackingExceptions = trackRows.filter((r) => /(detain|hold|delay|roll|exception|problem|cancel)/i.test(r.status ?? ""));
+  const trackingStale = trackRows.filter(
+    (r) => r.job?.shipment_status !== "Delivered" && (!r.synced_at || r.synced_at < stale) && notArrived({ shipment_status: r.job?.shipment_status }),
   );
+  type DocJob = JobRow & { docs?: { doc_type?: string | null }[] | null };
+  const hasDoc = (j: DocJob, test: (d: string) => boolean) => (j.docs ?? []).some((d) => test(d.doc_type ?? ""));
+  const deliveredNoPod = ((delivered.data ?? []) as DocJob[]).filter((j) => !hasDoc(j, (d) => d === "Proof of Delivery"));
+  const missingDocs = ((moving.data ?? []) as DocJob[])
+    .map((j) => {
+      const missing: string[] = [];
+      if (!hasDoc(j, (d) => TRANSPORT_DOC.test(d))) missing.push("Bill of Lading / AWB");
+      if (!hasDoc(j, (d) => /commercial invoice/i.test(d))) missing.push("Commercial Invoice");
+      if (!hasDoc(j, (d) => /packing list/i.test(d))) missing.push("Packing List");
+      return { reference: j.reference, customer: j.client?.company, status: j.shipment_status, missing };
+    })
+    .filter((j) => j.missing.length)
+    .slice(0, 30);
+
+  // One prioritised list.
+  const ex: Exception[] = [];
+  const cust = (r: { client?: { company?: string } | null; lead?: { company?: string } | null }) =>
+    r.client?.company ?? r.lead?.company ?? undefined;
+  for (const h of health.data ?? []) {
+    ex.push({ priority: "high", type: "system_health", reference: String(h.label), issue: `System check failing: ${h.detail ?? h.label}` });
+  }
+  for (const j of (held.data ?? []) as JobRow[]) {
+    ex.push({
+      priority: j.shipment_status === "Detained" ? "critical" : "high",
+      type: "customs_or_detained",
+      reference: j.reference,
+      customer: cust(j),
+      issue: `Shipment is "${j.shipment_status}"`,
+    });
+  }
+  for (const r of trackingExceptions) {
+    ex.push({
+      priority: /(detain|hold)/i.test(r.status ?? "") ? "critical" : "high",
+      type: "tracking_exception",
+      reference: r.job?.reference ?? "",
+      customer: r.job?.client?.company,
+      issue: `Tracking reports: ${r.status}`,
+    });
+  }
+  for (const j of (etaPast.data ?? []) as JobRow[]) {
+    ex.push({ priority: "high", type: "eta_passed", reference: j.reference, customer: cust(j), issue: `ETA ${dmy(j.eta)} has passed, arrival not confirmed` });
+  }
+  for (const j of (etaSoon.data ?? []) as JobRow[]) {
+    ex.push({ priority: "high", type: "arriving_soon", reference: j.reference, customer: cust(j), issue: `Arriving ${dmy(j.eta)}: check clearance and delivery are arranged` });
+  }
+  for (const j of (released.data ?? []) as JobRow[]) {
+    ex.push({ priority: "high", type: "awaiting_delivery", reference: j.reference, customer: cust(j), issue: "Released, delivery not yet under way" });
+  }
+  for (const j of missingDocs) {
+    const transport = j.missing.includes("Bill of Lading / AWB");
+    ex.push({
+      priority: transport ? "high" : "normal",
+      type: "missing_documents",
+      reference: j.reference,
+      customer: j.customer,
+      issue: `"${j.status}" but no ${j.missing.join(", ")} on file`,
+    });
+  }
+  for (const t of (overdueTasks.data ?? []) as TaskRow[]) {
+    ex.push({
+      priority: t.priority === "high" ? "high" : "normal",
+      type: "task_overdue",
+      reference: t.job?.reference ?? t.quote?.reference ?? t.client?.company ?? "Task",
+      issue: `Task overdue since ${dmy(t.due_date)}: ${t.title}`,
+    });
+  }
+  for (const j of deliveredNoPod) {
+    ex.push({ priority: "normal", type: "awaiting_pod", reference: j.reference, customer: cust(j), issue: "Delivered, no Proof of Delivery on file" });
+  }
+  for (const r of trackingStale) {
+    ex.push({
+      priority: "normal",
+      type: "tracking_outdated",
+      reference: r.job?.reference ?? "",
+      customer: r.job?.client?.company,
+      issue: r.synced_at ? `Tracking not updated since ${dmy(r.synced_at)}` : "Tracking has never updated",
+    });
+  }
+  for (const q of (expiring.data ?? []) as QuoteRow[]) {
+    ex.push({ priority: "normal", type: "quote_expiring", reference: q.reference, customer: cust(q), issue: `Quotation expires ${dmy(q.valid_until)}` });
+  }
+  for (const q of (followUp.data ?? []) as QuoteRow[]) {
+    ex.push({ priority: "normal", type: "quote_follow_up", reference: q.reference, customer: cust(q), issue: `Sent ${dmy(q.sent_at)}, no answer yet` });
+  }
+  for (const j of (noOwner.data ?? []) as JobRow[]) {
+    ex.push({ priority: "low", type: "no_owner", reference: j.reference, customer: cust(j), issue: "No operations owner assigned" });
+  }
+  for (const t of (unassigned.data ?? []) as TaskRow[]) {
+    ex.push({
+      priority: "low",
+      type: "task_unassigned",
+      reference: t.job?.reference ?? t.quote?.reference ?? t.client?.company ?? "Task",
+      issue: `Open task with nobody assigned: ${t.title}`,
+    });
+  }
+  ex.sort((a, b) => PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority]);
+  const counts = ex.reduce((m, e) => ((m[e.priority] = (m[e.priority] ?? 0) + 1), m), {} as Record<string, number>);
+
   return {
     today,
+    exception_counts: counts,
+    exceptions: ex.slice(0, 80),
     system_health_failing: health.data ?? [],
     tasks_overdue: overdueTasks.data ?? [],
     tasks_due_today: dueToday.data ?? [],
     shipments_eta_within_5_days_not_arrived: etaSoon.data ?? [],
     shipments_eta_passed_not_arrived: etaPast.data ?? [],
     shipments_in_customs_or_detained: held.data ?? [],
+    shipments_released_awaiting_delivery: released.data ?? [],
+    shipments_delivered_no_pod: deliveredNoPod.map((j) => ({ reference: j.reference, customer: j.client?.company })),
+    shipments_missing_documents: missingDocs,
+    shipments_no_owner: noOwner.data ?? [],
+    tasks_unassigned: unassigned.data ?? [],
     tracking_exceptions: trackingExceptions,
+    tracking_outdated_48h: trackingStale.map((r) => ({ reference: r.job?.reference, last_update: r.synced_at, status: r.job?.shipment_status })),
     quotes_expiring_within_7_days: (expiring.data ?? []).map(withStatusLabel),
     quotes_sent_3_plus_days_no_answer: (followUp.data ?? []).map(withStatusLabel),
   };
@@ -516,7 +716,7 @@ export const getAlerts: ReadTool = {
   name: "get_alerts",
   kind: "read",
   description:
-    "Control Tower alerts right now: failing system health checks, overdue tasks, shipments due within 5 days or past ETA without arriving, shipments in Customs or Detained, tracking exceptions, quotes expiring and quotes awaiting follow-up.",
+    "Control Tower alerts right now, as one list 'exceptions' sorted by priority (critical, high, normal, low) with reference, customer and issue, plus the detail per type: failing system checks, Detained / Customs, tracking exceptions, ETA passed, arriving within 5 days, released awaiting delivery, missing documents (Bill of Lading / AWB, commercial invoice, packing list once departed), overdue tasks, delivered without POD, tracking not updated for 48 hours, quotes expiring or awaiting follow-up, shipments with no owner and unassigned tasks.",
   input_schema: { type: "object", properties: {}, additionalProperties: false },
   async run(ctx) {
     return compact(await gatherAttention(ctx));

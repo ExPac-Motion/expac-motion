@@ -206,6 +206,108 @@ function taskTool(kind: "task" | "note"): ActionTool {
   };
 }
 
+// ---------- record notes (0285) ----------
+
+/** create_note (v2): a note in the Notes section of the shipment, quote or
+ *  customer it is about (record_notes), written as the person who approves
+ *  it. A note needs a record. */
+const noteTool: ActionTool = {
+  name: "create_note",
+  kind: "action",
+  description:
+    "Add a note to the Notes section of a shipment, quotation or customer record (one of them is required). Keep confirmed facts, third-party information and recommendations apart. Goes through the action's autonomy level (may need approval).",
+  input_schema: {
+    type: "object",
+    properties: {
+      title: { type: "string", description: "Short heading for the note." },
+      body: { type: "string", description: "The note itself, optional when the heading says it all." },
+      shipment_reference: { type: "string", description: "Shipment number the note is about." },
+      quote_reference: { type: "string", description: "Quotation number the note is about." },
+      customer_name: { type: "string", description: "Customer the note is about." },
+    },
+    required: ["title"],
+    additionalProperties: false,
+  },
+  async prepare(ctx, input) {
+    const title = str(input.title).slice(0, 200);
+    if (!title) throw new Error("A title is required.");
+    const body = str(input.body).slice(0, 7000);
+    let rec: { kind: string; id: string; ref: string } | null = null;
+    const sref = str(input.shipment_reference);
+    const qref = str(input.quote_reference);
+    const cname = str(input.customer_name);
+    if (sref) {
+      const job = await jobByRef(ctx, sref);
+      rec = { kind: "job", id: job.id, ref: job.reference };
+    } else if (qref) {
+      const { data } = await ctx.db.from("quotes").select("id,reference").ilike("reference", qref).maybeSingle();
+      if (!data) throw new Error(`No quote numbered ${qref}.`);
+      rec = { kind: "quote", id: data.id, ref: data.reference };
+    } else if (cname) {
+      const { data } = await ctx.db.from("clients").select("id,company").ilike("company", `%${cname}%`).limit(2);
+      if (!data?.length) throw new Error(`No customer matching "${cname}".`);
+      if (data.length > 1) throw new Error(`More than one customer matches "${cname}"; use the full name.`);
+      rec = { kind: "client", id: data[0].id, ref: data[0].company };
+    }
+    if (!rec) throw new Error("A note goes on a record: give the shipment number, quotation number or customer.");
+    const text = body ? `${title}\n${body}` : title;
+    // The same note already on the record (last 7 days).
+    const since = new Date(Date.now() - 7 * 86400000).toISOString();
+    const { data: dup } = await ctx.db
+      .from("record_notes")
+      .select("id")
+      .eq("record_kind", rec.kind)
+      .eq("record_id", rec.id)
+      .eq("body", text)
+      .gte("created_at", since)
+      .limit(1);
+    if (dup?.length) throw new DuplicateActionError(`The same note is already on ${rec.ref}.`);
+    const out: Record<string, unknown> = { title, record_kind: rec.kind, record_id: rec.id, link_label: rec.ref };
+    if (body) out.body = body;
+    return {
+      input: out,
+      summary: taskSummary("note", out),
+      target_type: rec.kind,
+      target_id: rec.id,
+      target_ref: rec.ref,
+      dedupe_key: `note:${rec.kind}:${rec.id}:${text.toLowerCase().replace(/\s+/g, " ").slice(0, 300)}`,
+    };
+  },
+  applyEdit(stored, changes) {
+    const next = { ...stored };
+    if (changes.title !== undefined) {
+      const v = str(changes.title).slice(0, 200);
+      if (!v) throw new Error("A title is required.");
+      next.title = v;
+    }
+    if (changes.body !== undefined) {
+      const b = str(changes.body).slice(0, 7000);
+      if (b) next.body = b;
+      else delete next.body;
+    }
+    return { input: next, summary: taskSummary("note", next) };
+  },
+  async execute(ctx, input) {
+    const text = input.body ? `${input.title}\n${input.body}` : String(input.title);
+    const row: Record<string, unknown> = {
+      record_kind: String(input.record_kind),
+      record_id: String(input.record_id),
+      body: text,
+    };
+    // The approver is the author (RLS: author_id = auth.uid()). An Auto
+    // note in a trigger run has no person.
+    if (ctx.userId) row.author_id = ctx.userId;
+    const { data, error } = await ctx.db.from("record_notes").insert(row).select("id").single();
+    if (error) throw new Error(error.message);
+    return { result: { note_id: data.id, on: input.link_label }, undo: { note_id: data.id } };
+  },
+  async revert(ctx, undo) {
+    const { error } = await ctx.svc.from("record_notes").delete().eq("id", String(undo.note_id));
+    if (error) throw new Error(error.message);
+    return { removed: undo.note_id };
+  },
+};
+
 // ---------- shipment status ----------
 
 /** Motion AI only moves a status forward (skipping steps is fine). */
@@ -320,4 +422,4 @@ export const updateShipmentStatus: ActionTool = {
   },
 };
 
-export const ACTION_TOOLS: ActionTool[] = [taskTool("task"), taskTool("note"), updateShipmentStatus];
+export const ACTION_TOOLS: ActionTool[] = [taskTool("task"), noteTool, updateShipmentStatus];
