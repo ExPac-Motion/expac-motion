@@ -19,6 +19,8 @@
 --   Invoice update           supplier invoice approved / queried / paid  Auto
 --   RFQ reply reminder       agent hasn't replied, reply-by is tomorrow  Auto
 -- The "new shipment for you to accept" email (0250) carries on as it is.
+-- Reminders only look at the last 14 days, so nothing goes out about old
+-- shipments when this is switched on.
 --
 -- Run in the Supabase SQL editor after 0287. Self-contained & idempotent.
 -- =====================================================================
@@ -172,7 +174,7 @@ begin
   if exists (select 1 from public.mail_workflows where key = 'supplier.accept_reminder' and mode <> 'off') then
     for j in select id, reference, client_id from public.jobs
               where ops_completed_at is null and btrim(coalesce(shipment_status, '')) in ('', 'Created')
-                and created_at < now() - interval '24 hours'
+                and created_at < now() - interval '24 hours' and created_at > now() - interval '14 days'
     loop
       for s in select * from public.job_suppliers(j.id) loop
         if s.kind <> 'clearing_agent'
@@ -196,7 +198,7 @@ begin
                from public.jobs j
                join public.job_partner_assignments a on a.job_id = j.id and a.partner_kind = 'agent' and a.status = 'accepted'
               where j.ops_completed_at is null
-                and a.responded_at < now() - interval '2 days'
+                and a.responded_at < now() - interval '2 days' and a.responded_at > now() - interval '14 days'
                 and (j.awb_mbl is null or j.etd is null)
                 and public.shipment_status_rank(j.shipment_status) < public.shipment_status_rank('Departed')
                 and not exists (select 1 from public.mail_outbox o
@@ -241,7 +243,7 @@ begin
                 and not exists (select 1 from public.shipment_documents x where x.job_id = jb.id and x.doc_type = 'Proof of Delivery')
                 and coalesce((select max(e.created_at) from public.job_events e
                                where e.job_id = jb.id and e.note like 'Shipment Status set to "Delivered"%'), jb.created_at)
-                    < now() - interval '24 hours'
+                    between now() - interval '14 days' and now() - interval '24 hours'
     loop
       for s in select * from public.job_suppliers(j.id) where kind in ('transporter', 'destination_agent') loop
         continue when exists (select 1 from public.mail_outbox o
