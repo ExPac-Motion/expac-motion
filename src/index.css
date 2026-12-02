@@ -16237,3 +16237,9 @@ button.sa-link:hover .v b {
   gap: 8px;
   flex-wrap: wrap;
 }
+
+/* Notifications board: a ticked card (bulk select). */
+.task-card.selected {
+  outline: 2px solid var(--teal);
+  outline-offset: -2px;
+}

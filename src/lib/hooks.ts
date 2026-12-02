@@ -630,6 +630,18 @@ export function useSetNotificationState() {
   });
 }
 
+/** Bulk: the same read / archive change on many notifications at once. */
+export function useSetNotificationStates() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: {
+      keys: string[];
+      patch: Partial<Pick<NotificationState, "read_at" | "archived_at">>;
+    }) => db.setNotificationStates(input.keys, input.patch),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["notification_state"] }),
+  });
+}
+
 /* ---------- Ops Control Tower: Live Tracking ---------- */
 
 /** Live subscription: the ShipsGo webhook writes job_tracking / tracking_events
