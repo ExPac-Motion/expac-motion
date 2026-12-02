@@ -10,7 +10,7 @@ import {
   SearchInput,
 } from "../../components/common";
 import { useMyRateSheet } from "../../lib/hooks";
-import { money } from "../../lib/format";
+import { currencySymbol, money } from "../../lib/format";
 
 /** Tariff Sheet, the internal rate sheet, sell price only (client_rate_sheet
  *  in 0071 collapses buy/margin into `sell` before this ever reaches the
@@ -46,7 +46,7 @@ export default function PortalRatesPage() {
         width: 130,
         sortValue: (r) => r.sell,
         render: (r) => (
-          <strong>{r.cur === "ZAR" ? money(r.sell) : `${r.cur} ${r.sell.toFixed(2)}`}</strong>
+          <strong>{r.cur === "ZAR" ? money(r.sell) : `${currencySymbol(r.cur)} ${r.sell.toFixed(2)}`}</strong>
         ),
       },
     ],

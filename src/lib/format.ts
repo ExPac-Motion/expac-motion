@@ -17,6 +17,13 @@ const CURRENCY_SYMBOL: Record<string, string> = {
   GBP: "£ ",
 };
 
+/** The currency's symbol (R, $, ¥, €, £), shown instead of its code
+ *  everywhere in Motion; an unknown code is shown as it is. */
+export function currencySymbol(currency: string | null | undefined): string {
+  const cur = currency || "ZAR";
+  return (CURRENCY_SYMBOL[cur] ?? cur).trim();
+}
+
 /** Money in an arbitrary currency (symbol + comma-grouped 2dp), e.g. "€ 1 234.56". */
 export function moneyCur(
   n: number | string | null | undefined,

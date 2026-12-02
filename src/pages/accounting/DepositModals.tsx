@@ -1,3 +1,4 @@
+import { currencySymbol } from "../../lib/format";
 // Deposits (0260): a deposit request (pro forma, no VAT: VAT is charged on
 // the final tax invoice) and recording the deposit when it is received
 // (held on account until a tax invoice uses it).
@@ -166,7 +167,7 @@ export function DepositRequestModal({
           <DateInput value={issueDate} onChange={(v) => v && setIssueDate(v)} />
         </div>
         <div className="field">
-          <label>Amount ({currency})</label>
+          <label>Amount ({currencySymbol(currency)})</label>
           <input type="number" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
           {quotedInCur > 0 && (
             <span className="inv-pcts">

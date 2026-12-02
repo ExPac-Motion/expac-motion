@@ -1,7 +1,7 @@
 // A customer's statement in one currency (0261): ageing, open invoices and
 // every transaction with a running balance. Used in Accounting ›
 // Statements, its print page and the customer portal.
-import { formatDate } from "../../lib/format";
+import { currencySymbol, formatDate } from "../../lib/format";
 import { money } from "../../lib/arDocuments";
 import {
   AGE_BUCKETS,
@@ -33,7 +33,7 @@ export default function StatementView({
     <div className="st-view">
       <div className="st-summary">
         <div className="st-balance">
-          <span>Balance ({currency})</span>
+          <span>Balance ({currencySymbol(currency)})</span>
           <b>{money(currency, balance)}</b>
           {Number(statement.unallocated) > 0 && (
             <span className="hint">incl. {money(currency, Number(statement.unallocated))} received not yet allocated</span>

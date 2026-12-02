@@ -10,7 +10,7 @@ import Modal from "../../components/Modal";
 import DateInput from "../../components/DateInput";
 import { EmptyState, ErrorNote, Loading, PageHeader, PageTools, RowActions, RowActionsHead } from "../../components/common";
 import { useToast } from "../../components/Toast";
-import { formatDate } from "../../lib/format";
+import { currencySymbol, formatDate } from "../../lib/format";
 import { useVaultTodos } from "../../lib/hooks";
 import { money, useArDocuments } from "../../lib/arDocuments";
 import { useQuery } from "@tanstack/react-query";
@@ -80,7 +80,7 @@ function AccountModal({ account, onClose }: { account: Partial<BankAccount> | nu
       <div className="pb-grid">
         <div className="field">
           <label>Account name</label>
-          <input value={a.name ?? ""} placeholder="e.g. FNB Business Current (ZAR)" onChange={(e) => set("name", e.target.value)} />
+          <input value={a.name ?? ""} placeholder="e.g. FNB Business Current" onChange={(e) => set("name", e.target.value)} />
         </div>
         <div className="field">
           <label>Bank</label>
@@ -126,7 +126,7 @@ function AccountModal({ account, onClose }: { account: Partial<BankAccount> | nu
       </label>
       <p className="hint">
         Motion counts everything from the opening date: customer payments and deposits, supplier invoices marked paid,
-        business budget expenses paid (ZAR) and the bank entries you add.
+        business budget expenses paid (R) and the bank entries you add.
       </p>
     </Modal>
   );
@@ -181,7 +181,7 @@ function EntryModal({ accounts, accountId, onClose }: { accounts: BankAccount[];
           <select value={acc} onChange={(e) => setAcc(e.target.value)}>
             {accounts.map((a) => (
               <option key={a.id} value={a.id}>
-                {a.name} ({a.currency})
+                {a.name} ({currencySymbol(a.currency)})
               </option>
             ))}
           </select>
@@ -374,7 +374,7 @@ export default function BankingPage() {
               <select value={account?.id ?? ""} onChange={(e) => setPicked(e.target.value)} style={{ width: "auto" }} aria-label="Account">
                 {accounts.map((a) => (
                   <option key={a.id} value={a.id}>
-                    {a.name} ({a.currency})
+                    {a.name} ({currencySymbol(a.currency)})
                   </option>
                 ))}
               </select>
@@ -436,7 +436,7 @@ export default function BankingPage() {
                     </span>
                   </div>
                   <span className="hint">
-                    {[a.bank, a.account_no].filter(Boolean).join(" · ")} · {a.currency}
+                    {[a.bank, a.account_no].filter(Boolean).join(" · ")} · {currencySymbol(a.currency)}
                   </span>
                   <span className="bk-label">Should have</span>
                   <span className="bk-amount">{movQ.isLoading ? "…" : money(a.currency, have)}</span>

@@ -8,7 +8,7 @@ import {
   usePartnerRateStructures,
   useSavePartnerRateStructure,
 } from "../../lib/hooks";
-import { formatDate } from "../../lib/format";
+import { currencySymbol, formatDate } from "../../lib/format";
 import type {
   PartnerKind,
   PartnerRateStructure,
@@ -245,7 +245,7 @@ export function emptyStructure(
 const num = (v: number | null | undefined, cur: string) =>
   v == null
     ? "—"
-    : `${cur} ${Number(v).toLocaleString("en-ZA", {
+    : `${currencySymbol(cur)} ${Number(v).toLocaleString("en-ZA", {
         minimumFractionDigits: 2,
         maximumFractionDigits: 3,
       })}`;

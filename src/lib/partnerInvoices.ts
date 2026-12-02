@@ -3,6 +3,7 @@
  * invoice per shipment on the portal; ExPac approves, queries or marks it
  * paid. The statement is built from these rows (no Sage sync).
  */
+import { currencySymbol } from "./format";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabase";
 import type { PartnerKind } from "./types";
@@ -97,7 +98,7 @@ export function statementByCurrency(invoices: PartnerInvoice[]): CurrencyStateme
 }
 
 export const money = (cur: string, v: number) =>
-  `${cur} ${v.toLocaleString("en-ZA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  `${currencySymbol(cur)} ${v.toLocaleString("en-ZA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /* ---------- Partner ---------- */
 

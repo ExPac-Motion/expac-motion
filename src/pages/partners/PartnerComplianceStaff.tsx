@@ -5,7 +5,7 @@ import { useState } from "react";
 import Modal from "../../components/Modal";
 import { EmptyState, ErrorNote, Loading } from "../../components/common";
 import { useToast } from "../../components/Toast";
-import { formatDate } from "../../lib/format";
+import { currencySymbol, formatDate } from "../../lib/format";
 import type { PartnerKind } from "../../lib/types";
 import {
   CREDIT_FIELDS,
@@ -87,7 +87,7 @@ function CreditModal({ a, onClose }: { a: StaffAcceptance; onClose: () => void }
       ) : (
         <p>
           <b>{a.review_status === "approved" ? "Approved" : "Declined"}</b>
-          {a.review_status === "approved" && ` · ${a.credit_currency} ${Number(a.credit_limit).toLocaleString()} · ${a.payment_terms}`}
+          {a.review_status === "approved" && ` · ${currencySymbol(a.credit_currency)} ${Number(a.credit_limit).toLocaleString()} · ${a.payment_terms}`}
           {a.review_note ? ` · ${a.review_note}` : ""}
           {a.reviewed_at ? ` (${formatDate(a.reviewed_at)})` : ""}
         </p>
@@ -169,7 +169,7 @@ export default function PartnerComplianceStaff({ kind, partnerId }: { kind: Part
                         {a.review_status === "pending"
                           ? "Review credit"
                           : a.review_status === "approved"
-                            ? `Approved ${a.credit_currency} ${Number(a.credit_limit).toLocaleString()}`
+                            ? `Approved ${currencySymbol(a.credit_currency)} ${Number(a.credit_limit).toLocaleString()}`
                             : "Declined"}
                       </button>
                     )}

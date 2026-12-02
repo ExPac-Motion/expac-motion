@@ -10,7 +10,7 @@ import Modal from "../../components/Modal";
 import DateInput from "../../components/DateInput";
 import { EmptyState, ErrorNote, Loading, PageHeader, PageTools, RowActions, RowActionsHead, SearchInput } from "../../components/common";
 import { useToast } from "../../components/Toast";
-import { formatDate } from "../../lib/format";
+import { currencySymbol, formatDate } from "../../lib/format";
 import { supabase } from "../../lib/supabase";
 import { useJobs, useOpsTasks } from "../../lib/hooks";
 import { sendMail, SUPPORT_BCC } from "../../lib/mail";
@@ -207,7 +207,7 @@ export function InvoicesGrid() {
       sortValue: (d) => d.status,
       render: (d) => <span className={`inv-status is-${d.status.toLowerCase()}`}>{AR_STATUS_LABEL[d.status]}</span>,
     },
-    { key: "zar", header: "Total (ZAR)", width: 130, defaultHidden: true, render: (d) => money("ZAR", Number(d.total_zar)) },
+    { key: "zar", header: "Total (R)", width: 130, defaultHidden: true, render: (d) => money("ZAR", Number(d.total_zar)) },
   ];
 
   return (
@@ -725,7 +725,7 @@ function MarkPaidModal({ inv, onClose }: { inv: CreditorInvoice; onClose: () => 
     >
       <div className="pb-grid">
         <div className="field">
-          <label>Amount paid ({inv.currency})</label>
+          <label>Amount paid ({currencySymbol(inv.currency)})</label>
           <input type="number" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
         </div>
         <div className="field">
@@ -736,7 +736,7 @@ function MarkPaidModal({ inv, onClose }: { inv: CreditorInvoice; onClose: () => 
           <label>Payment reference</label>
           <input value={ref} onChange={(e) => setRef(e.target.value)} />
         </div>
-        <ZarField label="Paid from the ZAR account" currency={inv.currency} amount={Number(amount) || 0} date={date} value={zar} onChange={setZar} />
+        <ZarField label="Paid from the Rand account (R)" currency={inv.currency} amount={Number(amount) || 0} date={date} value={zar} onChange={setZar} />
       </div>
       <p className="hint">The supplier sees it as paid on the Supplier Portal.</p>
     </Modal>

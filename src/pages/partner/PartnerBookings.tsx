@@ -11,7 +11,7 @@ import Modal from "../../components/Modal";
 import DateInput from "../../components/DateInput";
 import { EmptyState, ErrorNote, Loading, PageHeader } from "../../components/common";
 import { useToast } from "../../components/Toast";
-import { formatDate, money } from "../../lib/format";
+import { currencySymbol, formatDate, money } from "../../lib/format";
 import { LOCODE_OPTIONS } from "../../lib/locodes";
 import { portalTotals } from "../../lib/portal";
 import { INCOTERMS_ANY_MODE, INCOTERMS_SEA, type QuoteMode } from "../../lib/types";
@@ -173,7 +173,7 @@ function QuotationModal({ b, onClose }: { b: PartnerBooking; onClose: () => void
                   {l.qty} {l.unit ?? ""}
                 </td>
                 <td className="num">
-                  {l.cur} {Number(l.sell).toLocaleString("en-ZA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  {currencySymbol(l.cur)} {Number(l.sell).toLocaleString("en-ZA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </td>
                 <td>{Number(l.vat_pct) ? `${l.vat_pct}%` : "-"}</td>
               </tr>

@@ -8,7 +8,7 @@ import BackButton from "../../components/BackButton";
 import { EmptyState, ErrorNote, Loading, PageHeader } from "../../components/common";
 import { useToast } from "../../components/Toast";
 import { COMPANY } from "../../lib/company";
-import { formatDate } from "../../lib/format";
+import { currencySymbol, formatDate } from "../../lib/format";
 import { supabase } from "../../lib/supabase";
 import { useClients, useCompanySettings } from "../../lib/hooks";
 import { money } from "../../lib/arDocuments";
@@ -187,13 +187,13 @@ export function RecordPaymentModal({
       {customerId && (
         <>
           <div className="inv-lines-head">
-            <b>Allocate to open {currency} invoices</b>
+            <b>Allocate to open {currencySymbol(currency)} invoices</b>
             <button type="button" className="btn small outline" disabled={!(amt > 0) || !open.length} onClick={oldestFirst}>
               Oldest first
             </button>
           </div>
           {open.length === 0 ? (
-            <p className="hint">No open {currency} invoices for this customer; the payment is held on account.</p>
+            <p className="hint">No open {currencySymbol(currency)} invoices for this customer; the payment is held on account.</p>
           ) : (
             <table className="charge-table inv-list">
               <thead>
@@ -241,7 +241,7 @@ function AllocateModal({ receipt, onClose }: { receipt: Receipt; onClose: () => 
   return (
     <Modal title={`Allocate ${money(receipt.currency, left)} from ${receipt.customer?.company ?? "payment"}`} onClose={onClose}>
       {open.length === 0 ? (
-        <p className="hint">No open {receipt.currency} invoices for this customer.</p>
+        <p className="hint">No open {currencySymbol(receipt.currency)} invoices for this customer.</p>
       ) : (
         <table className="charge-table inv-list">
           <tbody>
@@ -368,7 +368,7 @@ export function StatementsPage() {
                 {debtors.map((d) => (
                   <tr key={`${d.customer_id}|${d.currency}`}>
                     <td>{name(d.customer_id)}</td>
-                    <td>{d.currency}</td>
+                    <td>{currencySymbol(d.currency)}</td>
                     <td>{money(d.currency, d.outstanding)}</td>
                     <td>{d.overdue > 0 ? <b className="st-late">{money(d.currency, d.overdue)}</b> : "-"}</td>
                     <td style={{ textAlign: "right" }}>

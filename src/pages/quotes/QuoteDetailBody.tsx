@@ -16,7 +16,7 @@ import {
   sellInCur,
   volumetricFactor,
 } from "../../lib/calc";
-import { currencyAmount, formatDate, money } from "../../lib/format";
+import { currencySymbol, currencyAmount, formatDate, money } from "../../lib/format";
 import type { useQuote } from "../../lib/hooks";
 
 export type QuoteFull = NonNullable<ReturnType<typeof useQuote>["data"]>;
@@ -233,7 +233,7 @@ export default function QuoteDetailBody({ q }: { q: QuoteFull }) {
                       <td>{l.unit || "—"}</td>
                       <td style={{ textAlign: "right" }}>{Number(l.qty) || 0}</td>
                       <td style={{ textAlign: "right" }}>
-                        {l.cur} {(Number(l.buy) || 0).toFixed(2)}
+                        {currencySymbol(l.cur)} {(Number(l.buy) || 0).toFixed(2)}
                       </td>
                       <td style={{ textAlign: "right" }}>
                         {(Number(l.margin) || 0).toFixed(1)}%
@@ -242,11 +242,11 @@ export default function QuoteDetailBody({ q }: { q: QuoteFull }) {
                         {lineVatPct(l).toFixed(1)}%
                       </td>
                       <td style={{ textAlign: "right" }}>
-                        {l.cur} {sellInCur(l.buy, l.margin).toFixed(2)}
+                        {currencySymbol(l.cur)} {sellInCur(l.buy, l.margin).toFixed(2)}
                       </td>
                       <td style={{ textAlign: "right" }}>{money(l.sell)}</td>
                       <td style={{ textAlign: "right" }}>
-                        {l.cur} {lineBuyTotal(l).toFixed(2)}
+                        {currencySymbol(l.cur)} {lineBuyTotal(l).toFixed(2)}
                       </td>
                       <td style={{ textAlign: "right", fontWeight: 700 }}>
                         {money(lineNet(l))}
@@ -296,7 +296,7 @@ export default function QuoteDetailBody({ q }: { q: QuoteFull }) {
           Excl. VAT: {money(t.sell)} · VAT: {money(t.vat)}
         </div>
         <div style={{ fontSize: ".75rem", color: "var(--muted)" }}>
-          Cost (ZAR): {money(t.cost)} · GP: {money(t.gp)} · Margin:{" "}
+          Cost (R): {money(t.cost)} · GP: {money(t.gp)} · Margin:{" "}
           {t.margin.toFixed(1)}%
         </div>
         <div style={{ fontSize: ".7rem", color: "var(--muted)" }}>
