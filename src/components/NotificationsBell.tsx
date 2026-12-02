@@ -1,24 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useUnreadClientChat } from "../lib/clientChat";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import {
-  useFollowUpLog,
-  useJobs,
-  useLeads,
-  useMailCampaigns,
-  useNotificationState,
-  useOpsTasks,
-  useQuotes,
-  useSetNotificationState,
-  useUnreadMessages,
-} from "../lib/hooks";
 import { timeAgo } from "../lib/format";
-import {
-  buildNotifications,
-  type NotificationDomain,
-  type NotificationItem,
-} from "../lib/notifications";
-import type { Message } from "../lib/types";
+import type { NotificationDomain } from "../lib/notifications";
+import { useNotificationFeed, type FeedItem } from "../lib/notificationFeed";
 
 const BELL = (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -55,57 +39,19 @@ const DOMAIN_ICON: Record<NotificationDomain, ReactNode> = {
   ),
 };
 
-/** Bell in the top nav. Shares its feed logic (src/lib/notifications.ts) with
- *  the full Notifications tab, and the same per-item read state
- *  (notification_state) -- this dropdown is just a lightweight recent-unread
- *  view onto the same data, not a second implementation. */
+/** Bell in the top nav: the same feed as Control Tower › Notifications
+ *  (src/lib/notificationFeed.ts), your own notifications with your own
+ *  read state, newest first. */
 export default function NotificationsBell() {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   // Snapshot "now" once per mount, keeps the feed calc pure across re-renders.
   const [now] = useState(() => Date.now());
   const ref = useRef<HTMLDivElement>(null);
+  const feed = useNotificationFeed(now);
 
-  const leads = useLeads().data;
-  const quotes = useQuotes().data;
-  const jobs = useJobs().data;
-  const tasks = useOpsTasks().data;
-  const campaigns = useMailCampaigns().data;
-  const followUps = useFollowUpLog().data;
-  const unreadMessages = useUnreadMessages().data;
-  const unreadGeneral = useUnreadClientChat().data;
-  const stateQ = useNotificationState();
-  const setState = useSetNotificationState();
-
-  const stateByKey = useMemo(() => {
-    const m = new Map<string, { read_at: string | null; archived_at: string | null }>();
-    for (const s of stateQ.data ?? []) m.set(s.notification_key, s);
-    return m;
-  }, [stateQ.data]);
-
-  const items = useMemo<NotificationItem[]>(() => {
-    // Unread inbound replies only, in the shape buildNotifications expects,
-    // keeps the bell's own query lightweight (no full messages/documents
-    // fetch here; the full Notifications tab covers those).
-    const messages: Message[] = (unreadMessages ?? []).map((m) => ({
-      ...m,
-      direction: "in",
-      subject: null,
-    })) as Message[];
-    return buildNotifications(now, {
-      leads,
-      quotes,
-      jobs,
-      tasks,
-      campaigns,
-      followUps,
-      messages,
-      generalMessages: (unreadGeneral ?? []).map((g) => ({ ...g, company: g.clients?.company ?? null })),
-    });
-  }, [now, leads, quotes, jobs, tasks, campaigns, followUps, unreadMessages, unreadGeneral]);
-
-  const visible = items.filter((n) => !stateByKey.get(n.key)?.archived_at);
-  const unread = visible.filter((n) => !stateByKey.get(n.key)?.read_at);
+  const visible = feed.items.filter((n) => !n.archived);
+  const unread = visible.filter((n) => !n.read);
 
   useEffect(() => {
     if (!open) return;
@@ -117,21 +63,11 @@ export default function NotificationsBell() {
   }, [open]);
 
   function markRead(keys: string[]) {
-    const now2 = new Date().toISOString();
-    for (const key of keys) setState.mutate({ key, patch: { read_at: now2 } });
+    if (keys.length > 0) void feed.setRead(keys, true).catch(() => undefined);
   }
 
-  function openPanel() {
-    const next = !open;
-    setOpen(next);
-    // let the unread highlight show for a beat, then clear the badge
-    if (next && unread.length > 0) {
-      window.setTimeout(() => markRead(unread.map((n) => n.key)), 1200);
-    }
-  }
-
-  function go(n: NotificationItem) {
-    markRead([n.key]);
+  function go(n: FeedItem) {
+    if (!n.read) markRead([n.key]);
     navigate(n.to, n.navState ? { state: n.navState } : undefined);
     setOpen(false);
   }
@@ -142,22 +78,17 @@ export default function NotificationsBell() {
         className={`icon-btn${open ? " active" : ""}`}
         title="Notifications"
         aria-label="Notifications"
-        onClick={openPanel}
+        onClick={() => setOpen((v) => !v)}
       >
         {BELL}
-        {unread.length > 0 && (
-          <span className="notif-badge">{unread.length > 9 ? "9+" : unread.length}</span>
-        )}
+        {unread.length > 0 && <span className="notif-badge">{unread.length > 9 ? "9+" : unread.length}</span>}
       </button>
       {open && (
         <div className="notif-panel" role="dialog" aria-label="Notifications">
           <div className="notif-head">
             <strong>Notifications</strong>
-            {visible.length > 0 && (
-              <button
-                className="link-btn"
-                onClick={() => markRead(visible.map((n) => n.key))}
-              >
+            {unread.length > 0 && (
+              <button className="link-btn" onClick={() => markRead(unread.map((n) => n.key))}>
                 Mark all read
               </button>
             )}
@@ -167,17 +98,14 @@ export default function NotificationsBell() {
               <p className="notif-empty">You’re all caught up.</p>
             ) : (
               visible.slice(0, 40).map((n) => (
-                <button
-                  key={n.key}
-                  className={`notif-item${
-                    !stateByKey.get(n.key)?.read_at ? " unread" : ""
-                  }`}
-                  onClick={() => go(n)}
-                >
-                  <span className={`notif-ico ${n.domain}`}>
-                    {DOMAIN_ICON[n.domain]}
+                <button key={n.key} className={`notif-item${n.read ? "" : " unread"}`} onClick={() => go(n)}>
+                  <span className={`notif-ico ${n.domain}`}>{DOMAIN_ICON[n.domain]}</span>
+                  <span className="notif-text">
+                    {(n.priority === "high" || n.priority === "urgent") && (
+                      <span className={`notif-prio ${n.priority}`}>{n.priority === "urgent" ? "Urgent" : "High"}</span>
+                    )}
+                    {n.text}
                   </span>
-                  <span className="notif-text">{n.text}</span>
                   <span className="notif-when">{timeAgo(n.when)}</span>
                 </button>
               ))
