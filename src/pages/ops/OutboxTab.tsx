@@ -28,6 +28,22 @@ import {
   type OutboxItem,
 } from "../../lib/outbox";
 import type { Job, Quote } from "../../lib/types";
+import { SUPPORT_BCC, sendMail } from "../../lib/mail";
+import { buildSupplierEmail } from "../../lib/supplierMail";
+
+/** A supplier mail for this Outbox row (0288). */
+function supplierMail(r: Row, remarks: string, signatureName: string) {
+  return buildSupplierEmail({
+    label: r.workflow?.label ?? "Update",
+    partnerKind: r.item.partner_kind ?? "",
+    company: r.item.context?.company ?? "",
+    remarks,
+    job: r.job ?? null,
+    quoteRef: r.quote?.reference ?? null,
+    rfqToken: r.item.context?.token ?? null,
+    signatureName,
+  });
+}
 
 const splitEmails = (s: string) =>
   s
@@ -69,17 +85,24 @@ export default function OutboxTab() {
     return (outboxQ.data ?? []).map((item) => {
       const job = item.job_id ? jobs.get(item.job_id) : undefined;
       const quote = item.quote_id ? quotes.get(item.quote_id) : undefined;
-      // The customer's main email plus contacts ticked for shipment updates.
+      const workflow = wf.get(item.workflow_key);
+      const supplier = workflow?.template === "supplier";
+      // Customer: main email plus contacts ticked for shipment updates.
+      // Supplier (0288): worked out by the database (email + portal logins).
       const main = job?.client?.email ?? quote?.client?.email ?? "";
       const extra = item.client_id ? contactsQ.data?.get(item.client_id) ?? [] : [];
-      const to = [main, ...extra.filter((e) => e.toLowerCase() !== main.toLowerCase())].filter(Boolean).join(", ");
+      const to = supplier
+        ? (item.to_emails ?? []).join(", ")
+        : [main, ...extra.filter((e) => e.toLowerCase() !== main.toLowerCase())].filter(Boolean).join(", ");
       return {
         item,
-        workflow: wf.get(item.workflow_key),
+        workflow,
         job,
         quote,
         ref: job?.reference ?? quote?.reference ?? "-",
-        customer: job?.client?.company ?? quote?.client?.company ?? "-",
+        customer: supplier
+          ? `Supplier: ${item.context?.company ?? "-"}`
+          : job?.client?.company ?? quote?.client?.company ?? "-",
         to,
         link: job ? `/jobs/${job.id}?comms=1` : quote ? `/quotes/${quote.id}/view` : "/ops?tab=outbox",
       };
@@ -90,14 +113,28 @@ export default function OutboxTab() {
   if (outboxQ.data === null) return <ErrorNote error={new Error("The Outbox needs migration 0286 in Supabase.")} />;
   if (outboxQ.error) return <ErrorNote error={outboxQ.error} />;
 
+  const ownerName = (r: Row) => profiles.find((p) => p.id === r.job?.ops_owner_id)?.full_name?.trim() || "";
   const waiting = rows.filter((r) => r.item.status === "waiting" || r.item.status === "scheduled");
   const done = rows.filter((r) => r.item.status !== "waiting" && r.item.status !== "scheduled");
   const fail = (e: unknown) => error(e instanceof Error ? e.message : "Could not send");
 
   /** Send one item; returns false when it can't go (no recipient / record gone). */
   async function send(r: Row, to: string[], cc: string[], remarks: string): Promise<boolean> {
-    if (to.length === 0) throw new Error(`${r.ref}: no email address for the customer`);
-    if (r.workflow?.template === "quote") {
+    if (to.length === 0) throw new Error(`${r.ref}: no email address`);
+    if (r.workflow?.template === "supplier") {
+      // Supplier mails go straight out (not into the customer's Comms thread).
+      const mail = supplierMail(r, remarks, ownerName(r));
+      await sendMail({
+        jobId: r.job?.id,
+        to,
+        cc,
+        bcc: SUPPORT_BCC,
+        subject: mail.subject,
+        html: mail.html,
+        text: mail.text,
+        fromName: ownerName(r) ? `${ownerName(r)} | ExPac Forwarding` : undefined,
+      });
+    } else if (r.workflow?.template === "quote") {
       if (!r.quote) throw new Error(`${r.ref}: quotation not found`);
       await sendQuote.mutateAsync({ quote: r.quote, remarks, to, cc, attachQuote: true });
     } else {
@@ -289,6 +326,7 @@ export default function OutboxTab() {
       {open && (
         <SendModal
           row={open}
+          signatureName={ownerName(open)}
           onClose={() => setOpen(null)}
           onSend={async (to, cc, remarks) => {
             try {
@@ -314,11 +352,13 @@ function SendModal({
   onClose,
   onSend,
   onCancel,
+  signatureName,
 }: {
   row: Row;
   onClose: () => void;
   onSend: (to: string[], cc: string[], remarks: string) => Promise<void>;
   onCancel: () => void;
+  signatureName: string;
 }) {
   const settings = useCompanySettings().data;
   const [to, setTo] = useState(row.to);
@@ -327,6 +367,7 @@ function SendModal({
   const [sending, setSending] = useState(false);
 
   const mail = useMemo(() => {
+    if (row.workflow?.template === "supplier") return supplierMail(row, remarks, signatureName);
     if (row.workflow?.template === "quote") {
       return row.quote
         ? buildQuoteCommsEmail(row.quote, remarks, settings?.quotation_comms, settings?.mail_signature_html)
@@ -335,7 +376,7 @@ function SendModal({
     return row.job
       ? buildShipmentEmail(row.job, undefined, remarks, settings?.shipment_comms, settings?.mail_signature_html)
       : null;
-  }, [row, remarks, settings]);
+  }, [row, remarks, settings, signatureName]);
 
   return (
     <Modal
@@ -373,7 +414,7 @@ function SendModal({
           </div>
         </div>
         <div className="field">
-          <label>Message (goes above the {row.workflow?.template === "quote" ? "quotation" : "shipment"} details)</label>
+          <label>Message (goes above the {row.workflow?.template === "quote" ? "quotation" : "shipment"} details{row.workflow?.template === "supplier" ? ", the supplier never sees the customer" : ""})</label>
           <textarea value={remarks} onChange={(e) => setRemarks(e.target.value)} rows={3} />
         </div>
         {row.workflow?.template === "quote" && <p className="muted small">The updated quotation PDF is attached.</p>}

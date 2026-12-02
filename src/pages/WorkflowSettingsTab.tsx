@@ -16,6 +16,7 @@ import {
 
 const AUDIENCE: Record<MailWorkflow["audience"], string> = {
   customer: "Customer",
+  supplier: "Any supplier on the shipment",
   agent: "Agent",
   transporter: "Transporter",
   clearing_agent: "Clearing agent",
@@ -101,7 +102,7 @@ export default function WorkflowSettingsTab() {
                   )}
                 </td>
                 <td>
-                  {w.template === "quote" ? (
+                  {w.template === "quote" || w.event_type === "supplier.rfq_reminder" ? (
                     <span className="muted">All</span>
                   ) : (
                     <div className="chips">
