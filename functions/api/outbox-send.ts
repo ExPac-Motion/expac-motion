@@ -24,6 +24,10 @@ import { buildAckEmail, buildSupplierEmail } from "../../src/lib/supplierMail";
 const BCC = ["support@expac.co.za"];
 // Support is copied (CC) on every triggered mail (send-mail drops the BCC copy).
 const CC = ["support@expac.co.za"];
+// Every triggered mail: this sender name (on the verified send.expac.co.za
+// address) and replies to support@, which receives mail (send.expac.co.za does not).
+const FROM_NAME = "Support | EXPAC (ZAJNB)";
+const REPLY_TO = "support@expac.co.za";
 
 function json(data, status) {
   return new Response(JSON.stringify(data), {
@@ -115,7 +119,8 @@ async function sendSupplier(db, env, origin, item, wf, settings) {
       subject: mail.subject,
       html: mail.html,
       text: mail.text,
-      fromName: ownerName ? ownerName + " | ExPac Forwarding" : undefined,
+      fromName: FROM_NAME,
+      replyTo: REPLY_TO,
     }),
   });
   const out = await res.json().catch(() => ({}));
@@ -165,7 +170,7 @@ export async function onRequestPost(context) {
         const res = await fetch(origin + "/api/send-mail", {
           method: "POST",
           headers: { "content-type": "application/json", "x-cron-key": env.CRON_SECRET },
-          body: JSON.stringify({ to, cc: CC.filter((a) => !to.includes(a)), bcc: BCC, subject: mail.subject, html: mail.html, text: mail.text }),
+          body: JSON.stringify({ to, cc: CC.filter((a) => !to.includes(a)), bcc: BCC, subject: mail.subject, html: mail.html, text: mail.text, fromName: FROM_NAME, replyTo: REPLY_TO }),
         });
         const out = await res.json().catch(() => ({}));
         if (!res.ok || out.error || !out.id) throw new Error(out.error || "Mail service returned " + res.status);
@@ -213,8 +218,8 @@ export async function onRequestPost(context) {
           subject: mail.subject,
           html: mail.html,
           text: mail.text,
-          fromName: ownerName ? ownerName + " | ExPac Forwarding" : settings.mail_sender_name || undefined,
-          replyTo: settings.mail_reply_to || undefined,
+          fromName: FROM_NAME,
+          replyTo: REPLY_TO,
         }),
       });
       const out = await res.json().catch(() => ({}));

@@ -770,6 +770,9 @@ export function useSendMessage() {
       template?: "update" | "reply";
       /** Shipment documents / vault files / quotation to attach. */
       attachments?: ShipmentAttachmentPick[];
+      /** Triggered mails (Outbox): sender name and reply-to instead of Settings'. */
+      fromName?: string;
+      replyTo?: string;
     }) => {
       const { job, remarks, to, cc, template = "update", attachments: picks = [] } = input;
       const settings = await db.getCompanySettings().catch(() => null);
@@ -803,8 +806,8 @@ export function useSendMessage() {
           html: mail.html,
           text: mail.text,
           attachments,
-          fromName: settings?.mail_sender_name || undefined,
-          replyTo: settings?.mail_reply_to || undefined,
+          fromName: input.fromName || settings?.mail_sender_name || undefined,
+          replyTo: input.replyTo || settings?.mail_reply_to || undefined,
         });
         return db.createMessage({
           job_id: job.id,
@@ -913,6 +916,9 @@ export function useSendQuoteMessage() {
       attachQuote?: boolean;
       /** Shipment documents / vault files / files from the computer. */
       attachments?: ShipmentAttachmentPick[];
+      /** Triggered mails (Outbox): sender name and reply-to instead of Settings'. */
+      fromName?: string;
+      replyTo?: string;
     }) => {
       const {
         quote,
@@ -951,8 +957,8 @@ export function useSendQuoteMessage() {
           html: mail.html,
           text: mail.text,
           attachments,
-          fromName: settings?.mail_sender_name || undefined,
-          replyTo: settings?.mail_reply_to || undefined,
+          fromName: input.fromName || settings?.mail_sender_name || undefined,
+          replyTo: input.replyTo || settings?.mail_reply_to || undefined,
         });
         return db.createQuoteMessage({
           quote_id: quote.id,
