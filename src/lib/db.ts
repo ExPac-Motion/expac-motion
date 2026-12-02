@@ -16,6 +16,8 @@ import type {
   Mailbox,
   MailboxFolder,
   MailboxPatch,
+  InboxThread,
+  InboxNote,
   InboxDraft,
   InboxDraftFile,
   InboxDraftPatch,
@@ -3413,3 +3415,57 @@ export async function deleteVaultNotesBulk(ids: string[]): Promise<void> {
   unwrap(await supabase.from("acc_notes").delete().in("id", ids));
 }
 
+
+/* ---------- Motion Inbox team work (0295) ---------- */
+const before0295 = (e: { code?: string; message?: string } | null) =>
+  !!e && (e.code === "42P01" || e.code === "PGRST205" || e.code === "PGRST202" || /inbox_threads|inbox_notes|mailbox_members|my_mailbox_ids/.test(e.message ?? ""));
+
+/** Every mailbox you work in: your own and the shared ones you're a member of. */
+export async function listMyMailboxes(): Promise<Mailbox[]> {
+  const rows = unwrap<Mailbox[]>(await supabase.from("mailboxes").select("*").order("email").limit(50));
+  const ids = await supabase.rpc("my_mailbox_ids");
+  if (ids.error) return rows;
+  const mine = new Set((ids.data as string[] | null) ?? []);
+  return rows.filter((r) => mine.has(r.id));
+}
+export async function listInboxThreads(): Promise<InboxThread[]> {
+  const res = await supabase.from("inbox_threads").select("mailbox_id,thread_key,assigned_to,assigned_at,status,status_at,subject").limit(5000);
+  if (before0295(res.error)) return [];
+  return unwrap<InboxThread[]>(res);
+}
+export async function saveInboxThread(input: {
+  mailbox_id: string;
+  thread_key: string;
+  subject: string | null;
+  patch: Partial<Pick<InboxThread, "assigned_to" | "status">>;
+}): Promise<void> {
+  unwrap(
+    await supabase
+      .from("inbox_threads")
+      .upsert({ mailbox_id: input.mailbox_id, thread_key: input.thread_key, subject: input.subject, ...input.patch }, { onConflict: "mailbox_id,thread_key" }),
+  );
+}
+export async function listInboxNotes(mailboxId: string, threadKey: string): Promise<InboxNote[]> {
+  const res = await supabase
+    .from("inbox_notes")
+    .select("id,mailbox_id,thread_key,author_id,body,mentions,created_at")
+    .eq("mailbox_id", mailboxId)
+    .eq("thread_key", threadKey)
+    .order("created_at");
+  if (before0295(res.error)) return [];
+  return unwrap<InboxNote[]>(res);
+}
+export async function addInboxNote(input: { mailbox_id: string; thread_key: string; body: string; mentions: string[]; subject: string | null }): Promise<void> {
+  unwrap(await supabase.from("inbox_notes").insert(input));
+}
+export async function deleteInboxNote(id: string): Promise<void> {
+  unwrap(await supabase.from("inbox_notes").delete().eq("id", id));
+}
+export async function listMailboxMembers(mailboxId: string): Promise<string[]> {
+  const res = await supabase.from("mailbox_members").select("user_id").eq("mailbox_id", mailboxId);
+  if (before0295(res.error)) return [];
+  return unwrap<{ user_id: string }[]>(res).map((r) => r.user_id);
+}
+export async function setMailboxMembers(mailboxId: string, users: string[]): Promise<void> {
+  unwrap(await supabase.rpc("mailbox_set_members", { p_mailbox: mailboxId, p_users: users }));
+}

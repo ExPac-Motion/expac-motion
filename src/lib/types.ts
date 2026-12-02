@@ -2301,8 +2301,33 @@ export interface Mailbox {
   pending: number | null;
   last_push_at: string | null;
   push_error: string | null;
+  /** A team mailbox: members work its mail too (0295). */
+  shared?: boolean;
 }
 export type MailboxPatch = Partial<Pick<Mailbox, "display_name" | "enabled" | "write_back">>;
+
+/* ---------- Motion Inbox team work (0295) ---------- */
+export type InboxThreadStatus = "open" | "waiting" | "done";
+/** One conversation (mailbox + thread): its owner and status. */
+export interface InboxThread {
+  mailbox_id: string;
+  thread_key: string;
+  assigned_to: string | null;
+  assigned_at: string | null;
+  status: InboxThreadStatus;
+  status_at: string;
+  subject: string | null;
+}
+/** An internal note on a conversation (never sent). */
+export interface InboxNote {
+  id: string;
+  mailbox_id: string;
+  thread_key: string;
+  author_id: string;
+  body: string;
+  mentions: string[];
+  created_at: string;
+}
 
 /** mailbox_folders (0227): a folder on the mail server. */
 export interface MailboxFolder {

@@ -30,6 +30,9 @@ import {
   useInboxDrafts,
   useInboxSearch,
   useMyMailbox,
+  useMyMailboxes,
+  useInboxThreads,
+  useMyProfile,
   useMailboxFolders,
   useUpdateMailbox,
   useConnectMailbox,
@@ -61,9 +64,12 @@ import type {
 } from "../../lib/types";
 import { checkSafety } from "../../lib/mailSafety";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BY_WHO, CATEGORY_LABEL, FOLDERS, type Folder, type LastOut, ORGANISE_FOLDERS, type Parsed, VIEWS, type View, backFromSnooze, cat, forToday, holdRemoteImages, isSnoozed, isUnread, jobLabel, lastOutByThread, listDate, needsReply, parseRaw, shortDate, snoozeChoices } from "./shared";
+import { STATUS_LABEL, personName, threadKeyOf, useStaff, BY_WHO, CATEGORY_LABEL, FOLDERS, TEAM_VIEWS, type Folder, type LastOut, ORGANISE_FOLDERS, type Parsed, VIEWS, type View, backFromSnooze, cat, forToday, holdRemoteImages, isSnoozed, isUnread, jobLabel, lastOutByThread, listDate, needsReply, parseRaw, shortDate, snoozeChoices } from "./shared";
 import { ComposeModal, type ComposeState } from "./ComposeModal";
 import { AddPartnerModal, SenderPanel } from "./SenderPanel";
+import { MailboxMembers, ThreadTeam } from "./TeamWork";
+import { useAuth } from "../../auth/AuthProvider";
+import { useSearchParams } from "react-router-dom";
 
 export default function InboxTab() {
   const qc = useQueryClient();
@@ -75,7 +81,34 @@ export default function InboxTab() {
   const { toast, error } = useToast();
   // Your own mailbox and its folders (0227; before it, the shared support@ inbox).
   const mailboxQ = useMyMailbox();
-  const mailbox = mailboxQ.data ?? null;
+  // Every mailbox you work in (0295: your own + shared ones); pick one in the rail.
+  const mailboxesQ = useMyMailboxes();
+  const myMailboxes = useMemo(() => mailboxesQ.data ?? [], [mailboxesQ.data]);
+  const [pickedMailbox, setPickedMailbox] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem("inbox.mailbox");
+    } catch {
+      return null;
+    }
+  });
+  const mailbox = myMailboxes.find((b) => b.id === pickedMailbox) ?? mailboxQ.data ?? myMailboxes[0] ?? null;
+  const multiMailbox = myMailboxes.length > 1;
+  const { user } = useAuth();
+  const me = user?.id ?? null;
+  const staff = useStaff();
+  // Conversation owners and statuses (0295).
+  const threadsQ = useInboxThreads();
+  const threadMap = useMemo(
+    () => new Map((threadsQ.data ?? []).map((th) => [`${th.mailbox_id}|${th.thread_key}`, th])),
+    [threadsQ.data],
+  );
+  const threadOf = (m: InboxMessage) => (m.mailbox_id ? threadMap.get(`${m.mailbox_id}|${threadKeyOf(m)}`) : undefined);
+  /** Waiting or Done: off the to-do views until a new email reopens it. */
+  const parked = (m: InboxMessage) => {
+    const s = threadOf(m)?.status;
+    return s === "waiting" || s === "done";
+  };
+  const teamOn = !!mailbox?.shared || (threadsQ.data?.length ?? 0) > 0;
   const twoWay = !!mailbox?.write_back;
   const foldersQ = useMailboxFolders(mailbox?.id);
   const roleOf = useMemo(() => {
@@ -110,6 +143,7 @@ export default function InboxTab() {
   const [jobFilter, setJobFilter] = useState("");
   const [search, setSearch] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
+  const [params, setParams] = useSearchParams();
   const [tasking, setTasking] = useState<InboxMessage | null>(null);
   const [compose, setCompose] = useState<ComposeState | null>(null);
   // Double-click a message: the reading pane takes the whole width.
@@ -133,7 +167,7 @@ export default function InboxTab() {
   // The panel runs from where it starts down to the bottom of the window,
   // whatever sits above it (header, tabs, notices); see .panel.inbox.
   const panelRef = useRef<HTMLDivElement>(null);
-  const noMailbox = mailboxQ.isSuccess && !mailbox;
+  const noMailbox = mailboxQ.isSuccess && mailboxesQ.isFetched && !mailbox;
   useEffect(() => {
     const el = panelRef.current;
     if (!el) return;
@@ -173,7 +207,10 @@ export default function InboxTab() {
 
   // The list holds the newest mail; a search (3+ letters) also looks through
   // the whole history on the server and adds what it finds.
-  const recent = useMemo(() => q.data ?? [], [q.data]);
+  const recent = useMemo(
+    () => (q.data ?? []).filter((m) => !multiMailbox || !mailbox || !m.mailbox_id || m.mailbox_id === mailbox.id),
+    [q.data, multiMailbox, mailbox],
+  );
   const [searchTerm, setSearchTerm] = useState("");
   useEffect(() => {
     const t = window.setTimeout(() => setSearchTerm(search.trim()), 400);
@@ -186,6 +223,24 @@ export default function InboxTab() {
     return extra.length ? [...recent, ...extra] : recent;
   }, [recent, foundQ.data]);
   const lastOut = useMemo(() => lastOutByThread(all), [all]);
+  // ?thread=<key> (a notification link): open that conversation's newest email.
+  const wantThread = params.get("thread");
+  useEffect(() => {
+    if (!wantThread || !q.data) return;
+    const hit = (q.data ?? [])
+      .filter((m) => threadKeyOf(m) === wantThread)
+      .sort((a, b) => b.sent_at.localeCompare(a.sent_at))[0];
+    if (hit) {
+      if (hit.mailbox_id && hit.mailbox_id !== mailbox?.id && myMailboxes.some((b) => b.id === hit.mailbox_id)) setPickedMailbox(hit.mailbox_id);
+      setFolder("all");
+      setView("all");
+      setOpenId(hit.id);
+    }
+    const next = new URLSearchParams(params);
+    next.delete("thread");
+    setParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantThread, q.data]);
   const jobs = useMemo(() => jobsQ.data ?? [], [jobsQ.data]);
   const sentQ = useSentMail();
   const sent = useMemo(() => sentQ.data ?? [], [sentQ.data]);
@@ -242,13 +297,34 @@ export default function InboxTab() {
     if (m.archived_at && !needle) return false;
     return folder === "all" || cat(m) === folder;
   };
+  // Team views list each conversation once (its newest email).
+  const newestOfThread = useMemo(() => {
+    const best = new Map<string, InboxMessage>();
+    for (const m of all) {
+      if (m.direction !== "in") continue;
+      const k = `${m.mailbox_id ?? ""}|${threadKeyOf(m)}`;
+      const had = best.get(k);
+      if (!had || m.sent_at > had.sent_at) best.set(k, m);
+    }
+    return new Set([...best.values()].map((m) => m.id));
+  }, [all]);
+  const teamView = (v: View, m: InboxMessage) => {
+    const th = threadOf(m);
+    if (!newestOfThread.has(m.id)) return false;
+    if (v === "mine") return !!me && th?.assigned_to === me && th.status !== "done";
+    if (v === "unassigned") return !th?.assigned_to && !parked(m) && needsReply(m, lastOut);
+    if (v === "waiting") return th?.status === "waiting";
+    return false;
+  };
   const inView = (m: InboxMessage) =>
-    view === "today"
-      ? forToday(m, lastOut)
+    view === "mine" || view === "unassigned" || view === "waiting"
+      ? teamView(view, m)
+      : view === "today"
+      ? forToday(m, lastOut) && !parked(m)
       : view === "unread"
       ? isUnread(m)
       : view === "needs"
-        ? needsReply(m, lastOut)
+        ? needsReply(m, lastOut) && !parked(m)
         : view === "flagged"
           ? !!m.flagged
           : view === "job"
@@ -313,12 +389,14 @@ export default function InboxTab() {
             ? incoming.filter((m) => m.spam && !m.deleted_at && isUnread(m)).length
             : incoming.filter((m) => live(m) && (f === "all" || cat(m) === f) && isUnread(m)).length;
   const viewCount = (v: View) =>
-    v === "today"
-      ? incoming.filter((m) => live(m) && forToday(m, lastOut)).length
+    v === "mine" || v === "unassigned" || v === "waiting"
+      ? incoming.filter((m) => live(m) && teamView(v, m)).length
+      : v === "today"
+      ? incoming.filter((m) => live(m) && forToday(m, lastOut) && !parked(m)).length
       : v === "unread"
       ? incoming.filter((m) => live(m) && isUnread(m)).length
       : v === "needs"
-        ? incoming.filter((m) => live(m) && needsReply(m, lastOut)).length
+        ? incoming.filter((m) => live(m) && needsReply(m, lastOut) && !parked(m)).length
         : v === "flagged"
           ? incoming.filter((m) => live(m) && m.flagged).length
           : v === "job"
@@ -535,13 +613,13 @@ export default function InboxTab() {
         : "Not synced yet";
 
   // 0227 is run but this login has no mailbox yet: connect it first.
-  if (mailboxQ.isSuccess && !mailbox) return <MailboxConnect />;
+  if (noMailbox) return <MailboxConnect />;
 
   return (
     <>
       {newFolder && <NewFolderModal folders={myFolders} onClose={() => setNewFolder(false)} />}
       {showMailbox && mailbox && (
-        <MailboxPanel mailbox={mailbox} folders={foldersQ.data ?? []} onClose={() => setShowMailbox(false)} />
+        <MailboxPanel mailbox={mailbox} folders={foldersQ.data ?? []} me={me} onClose={() => setShowMailbox(false)} />
       )}
       <PageTools
         search={<SearchInput value={search} onChange={setSearch} placeholder="Search sender, subject, shipment…" />}
@@ -589,8 +667,38 @@ export default function InboxTab() {
         <nav className="inbox-nav">
           {/* Motion Inbox rail: what needs doing first, then who it's from,
               then the mail folders. One pick at a time. */}
+          {multiMailbox && (
+            <>
+              <div className="inbox-nav-head">Mailboxes</div>
+              {myMailboxes.map((b) => {
+                const n = (q.data ?? []).filter((m) => m.mailbox_id === b.id && live(m) && isUnread(m)).length;
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    className={`inbox-nav-item${mailbox?.id === b.id ? " on" : ""}`}
+                    title={b.shared ? "Shared team mailbox" : "Your own mailbox"}
+                    onClick={() => {
+                      setPickedMailbox(b.id);
+                      try {
+                        localStorage.setItem("inbox.mailbox", b.id);
+                      } catch {
+                        /* private mode */
+                      }
+                      setOpenId(null);
+                      pickFolder("all");
+                    }}
+                  >
+                    <span className={`inbox-dot ${b.shared ? "mb-shared" : "mb-own"}`} />
+                    {b.display_name || b.email}
+                    {n > 0 && <span className="inbox-count">{n}</span>}
+                  </button>
+                );
+              })}
+            </>
+          )}
           <div className="inbox-nav-head">To do</div>
-          {VIEWS.map((v) => {
+          {VIEWS.filter((v) => teamOn || !TEAM_VIEWS.includes(v.key)).map((v) => {
             const n = viewCount(v.key);
             return (
               <button
@@ -938,7 +1046,23 @@ export default function InboxTab() {
                       ⚠ Suspicious
                     </span>
                   )}
-                  {needsReply(m, lastOut) && <span className="inbox-chip needs">Needs reply</span>}
+                  {needsReply(m, lastOut) && !parked(m) && <span className="inbox-chip needs">Needs reply</span>}
+                  {teamOn &&
+                    (() => {
+                      const th = threadOf(m);
+                      if (!th) return null;
+                      const who = th.assigned_to ? staff.find((p) => p.id === th.assigned_to) : undefined;
+                      return (
+                        <>
+                          {th.assigned_to && (
+                            <span className="inbox-chip owner" title={`Owner: ${personName(who)}`}>
+                              {th.assigned_to === me ? "Mine" : personName(who).split(/[\s@]/)[0]}
+                            </span>
+                          )}
+                          {th.status !== "open" && <span className={`inbox-chip st-${th.status}`}>{STATUS_LABEL[th.status]}</span>}
+                        </>
+                      );
+                    })()}
                   {m.direction === "out" && <span className="inbox-chip">Sent</span>}
                   {isSnoozed(m) && <span className="inbox-chip">Snoozed until {shortDate(m.snoozed_until as string)}</span>}
                   {backFromSnooze(m) && <span className="inbox-chip job">Back from snooze</span>}
@@ -1000,6 +1124,7 @@ export default function InboxTab() {
             <Reader
               key={open.id}
               msg={open}
+              team={teamOn ? <ThreadTeam msg={open} thread={threadOf(open)} /> : undefined}
               thread={all.filter((m) => open.thread_key && m.thread_key === open.thread_key && m.id !== open.id)}
               jobs={jobs}
               replyDraft={drafts.find((d) => d.reply_to_id === open.id)}
@@ -1292,8 +1417,11 @@ function MailboxConnect() {
 }
 
 /** Inbox › Mailbox: the connection, its folders, and two-way with Outlook. */
-function MailboxPanel({ mailbox, folders, onClose }: { mailbox: Mailbox; folders: MailboxFolder[]; onClose: () => void }) {
+function MailboxPanel({ mailbox, folders, me, onClose }: { mailbox: Mailbox; folders: MailboxFolder[]; me: string | null; onClose: () => void }) {
   const update = useUpdateMailbox();
+  const isAdmin = useMyProfile().data?.role === "admin";
+  // Connection and two-way stay with the owner (or an admin for an unowned one).
+  const isOwner = mailbox.owner_id ? mailbox.owner_id === me : isAdmin;
   const { toast, error } = useToast();
   const [reconnect, setReconnect] = useState(false);
   const synced = folders.filter((f) => !f.hidden);
@@ -1311,7 +1439,7 @@ function MailboxPanel({ mailbox, folders, onClose }: { mailbox: Mailbox; folders
     );
   }
   return (
-    <Modal title="Your mailbox" onClose={onClose}>
+    <Modal title={isOwner ? "Your mailbox" : "Shared mailbox"} onClose={onClose}>
       <p>
         <strong>{mailbox.email}</strong>
         <br />
@@ -1327,6 +1455,10 @@ function MailboxPanel({ mailbox, folders, onClose }: { mailbox: Mailbox; folders
         {backlog > 0 ? ` · ${backlog} older emails still coming in (a batch every minute)` : ""}
       </p>
 
+      <MailboxMembers mailbox={mailbox} isAdmin={isAdmin} />
+
+      {isOwner && (
+        <>
       <h3>Two-way with Outlook</h3>
       <label className="inbox-check-row">
         <input type="checkbox" checked={mailbox.write_back} disabled={update.isPending} onChange={(e) => setTwoWay(e.target.checked)} />
@@ -1349,6 +1481,8 @@ function MailboxPanel({ mailbox, folders, onClose }: { mailbox: Mailbox; folders
         <button type="button" className="btn outline small" onClick={() => setReconnect(true)}>
           {mailbox.secret_id ? "Change the password or mailbox" : "Connect with its own password"}
         </button>
+      )}
+        </>
       )}
     </Modal>
   );
@@ -1823,8 +1957,11 @@ function Reader({
   onTask,
   composer,
   viewToggle,
+  team,
 }: {
   msg: InboxMessage;
+  /** Owner, status and notes of the conversation (0295). */
+  team?: ReactNode;
   /** Full view / Close, beside the subject. */
   viewToggle?: ReactNode;
   /** The reply being written to this email, shown under it. */
@@ -2208,6 +2345,7 @@ function Reader({
           </div>
         )}
 
+        {team}
         <div className="inbox-convo2">
           {/* Newest email first, like Outlook. */}
           {[...convo].reverse().map((t) =>
