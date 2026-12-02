@@ -1,26 +1,10 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import { Loading } from "../../components/common";
+import { ErrorNote, Loading } from "../../components/common";
 import { useToast } from "../../components/Toast";
-import {
-  useFollowUpLog,
-  useJobs,
-  useLeads,
-  useMailCampaigns,
-  useMessagesForJobs,
-  useNotificationState,
-  useOpsTasks,
-  useQuotes,
-  useSaveOpsTask,
-  useSetNotificationState,
-  useSetNotificationStates,
-  useShipmentDocumentsForJobs,
-} from "../../lib/hooks";
-import {
-  buildNotifications,
-  type NotificationDomain,
-  type NotificationItem,
-} from "../../lib/notifications";
+import { useSaveOpsTask } from "../../lib/hooks";
+import type { NotificationDomain } from "../../lib/notifications";
+import { useNotificationFeed, type FeedItem } from "../../lib/notificationFeed";
 import { timeAgo } from "../../lib/format";
 import TaskEditModal from "./TaskEditModal";
 import type { OpsTaskPatch } from "../../lib/types";
@@ -33,7 +17,7 @@ const DOMAIN_LABEL: Record<NotificationDomain, string> = {
   mail: "Mail",
 };
 
-const DOMAIN_ICON: Record<NotificationDomain, ReactNode> = {
+export const DOMAIN_ICON: Record<NotificationDomain, ReactNode> = {
   sales: (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
       <path d="M3 3v18h18" />
@@ -61,6 +45,12 @@ const DOMAIN_ICON: Record<NotificationDomain, ReactNode> = {
   ),
 };
 
+/** High / urgent marker next to a notification. */
+export function PriorityTag({ n }: { n: FeedItem }) {
+  if (n.priority !== "high" && n.priority !== "urgent") return null;
+  return <span className={`notif-prio ${n.priority}`}>{n.priority === "urgent" ? "Urgent" : "High"}</span>;
+}
+
 type Filter = "all" | "unread";
 type View = "list" | "board";
 
@@ -68,86 +58,30 @@ export default function NotificationsTab() {
   const navigate = useNavigate();
   const { toast, error } = useToast();
   const saveTask = useSaveOpsTask();
-  const setStates = useSetNotificationStates();
-  const leadsQ = useLeads();
-  const quotesQ = useQuotes();
-  const jobsQ = useJobs();
-  const tasksQ = useOpsTasks();
-  const campaignsQ = useMailCampaigns();
-  const followUpQ = useFollowUpLog();
-  const stateQ = useNotificationState();
-  const setState = useSetNotificationState();
-
-  const jobs = useMemo(() => jobsQ.data ?? [], [jobsQ.data]);
-  const jobIds = useMemo(() => jobs.map((j) => j.id), [jobs]);
-  const messagesQ = useMessagesForJobs(jobIds);
-  const documentsQ = useShipmentDocumentsForJobs(jobIds);
+  // Snapshot "now" once per mount, keeps the feed calc pure across re-renders.
+  const [now] = useState(() => Date.now());
+  const feed = useNotificationFeed(now);
 
   const [filter, setFilter] = useState<Filter>("all");
   const [view, setView] = useState<View>("board");
   const [showArchived, setShowArchived] = useState(false);
-  const [taskDefaults, setTaskDefaults] = useState<Partial<OpsTaskPatch> | null>(
-    null,
-  );
+  const [taskDefaults, setTaskDefaults] = useState<Partial<OpsTaskPatch> | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  // Snapshot "now" once per mount, keeps the feed calc pure across re-renders.
-  const [now] = useState(() => Date.now());
 
-  const isLoading =
-    leadsQ.isLoading ||
-    quotesQ.isLoading ||
-    jobsQ.isLoading ||
-    tasksQ.isLoading ||
-    campaignsQ.isLoading ||
-    followUpQ.isLoading ||
-    stateQ.isLoading;
-
-  const stateByKey = useMemo(() => {
-    const m = new Map<string, { read_at: string | null; archived_at: string | null }>();
-    for (const s of stateQ.data ?? []) m.set(s.notification_key, s);
-    return m;
-  }, [stateQ.data]);
-
-  const items = useMemo(() => {
-    return buildNotifications(now, {
-      leads: leadsQ.data ?? [],
-      quotes: quotesQ.data ?? [],
-      jobs,
-      tasks: tasksQ.data ?? [],
-      campaigns: campaignsQ.data ?? [],
-      followUps: followUpQ.data ?? [],
-      messages: messagesQ.data ?? [],
-      documents: documentsQ.data ?? [],
-    });
-  }, [
-    now,
-    leadsQ.data,
-    quotesQ.data,
-    jobs,
-    tasksQ.data,
-    campaignsQ.data,
-    followUpQ.data,
-    messagesQ.data,
-    documentsQ.data,
-  ]);
-
-  const visible = items.filter((n) => {
-    const s = stateByKey.get(n.key);
-    if (!showArchived && s?.archived_at) return false;
-    if (filter === "unread" && s?.read_at) return false;
+  const visible = feed.items.filter((n) => {
+    if (!showArchived && n.archived) return false;
+    if (filter === "unread" && n.read) return false;
     return true;
   });
 
-  function markRead(n: NotificationItem, read: boolean) {
-    setState.mutate({ key: n.key, patch: { read_at: read ? new Date().toISOString() : null } });
+  const fail = (e: unknown) => error(e instanceof Error ? e.message : "Could not update");
+  function markRead(n: FeedItem, read: boolean) {
+    feed.setRead([n.key], read).catch(fail);
   }
-  function archive(n: NotificationItem) {
-    setState.mutate({ key: n.key, patch: { archived_at: new Date().toISOString() } });
+  function archive(n: FeedItem, archived: boolean) {
+    feed.setArchived([n.key], archived).catch(fail);
   }
-  function unarchive(n: NotificationItem) {
-    setState.mutate({ key: n.key, patch: { archived_at: null } });
-  }
-  function createTask(n: NotificationItem) {
+  function createTask(n: FeedItem) {
     setTaskDefaults({
       title: n.text,
       job_id: n.jobId ?? null,
@@ -155,7 +89,7 @@ export default function NotificationsTab() {
       client_id: n.clientId ?? null,
       source_notification_key: n.key,
     });
-    markRead(n, true);
+    if (!n.read) markRead(n, true);
   }
 
   function toggleSelect(key: string) {
@@ -168,9 +102,7 @@ export default function NotificationsTab() {
   }
   function toggleSelectAll() {
     setSelected((prev) =>
-      prev.size === visible.length && visible.length > 0
-        ? new Set()
-        : new Set(visible.map((n) => n.key)),
+      prev.size === visible.length && visible.length > 0 ? new Set() : new Set(visible.map((n) => n.key)),
     );
   }
   /** Tick / untick a whole board column. */
@@ -185,28 +117,16 @@ export default function NotificationsTab() {
       return next;
     });
   }
-  function bulk(patch: { read_at?: string | null; archived_at?: string | null }, done: string) {
+  function bulk(run: (keys: string[]) => Promise<unknown>, done: string) {
     const keys = [...selected];
-    setStates.mutate(
-      { keys, patch },
-      {
-        onSuccess: () => toast(`${keys.length} notification${keys.length === 1 ? "" : "s"} ${done}`),
-        onError: (e) => error(e instanceof Error ? e.message : "Could not update"),
-      },
+    run(keys).then(
+      () => toast(`${keys.length} notification${keys.length === 1 ? "" : "s"} ${done}`),
+      fail,
     );
     setSelected(new Set());
   }
-  function bulkMarkRead(read: boolean) {
-    bulk({ read_at: read ? new Date().toISOString() : null }, read ? "marked read" : "marked unread");
-  }
-  function bulkArchive() {
-    bulk({ archived_at: new Date().toISOString(), read_at: new Date().toISOString() }, "archived");
-  }
-  function bulkUnarchive() {
-    bulk({ archived_at: null }, "unarchived");
-  }
   async function bulkCreateTasks() {
-    const chosen = items.filter((n) => selected.has(n.key));
+    const chosen = feed.items.filter((n) => selected.has(n.key));
     for (const n of chosen) {
       await saveTask.mutateAsync({
         values: {
@@ -217,57 +137,65 @@ export default function NotificationsTab() {
           source_notification_key: n.key,
         },
       });
-      setState.mutate({ key: n.key, patch: { read_at: new Date().toISOString() } });
     }
+    await feed.setRead(chosen.map((n) => n.key), true).catch(fail);
     toast(`Created ${chosen.length} task${chosen.length === 1 ? "" : "s"}`);
     setSelected(new Set());
   }
-  function open(n: NotificationItem) {
-    markRead(n, true);
+  function open(n: FeedItem) {
+    if (!n.read) markRead(n, true);
     navigate(n.to, n.navState ? { state: n.navState } : undefined);
   }
 
-  if (isLoading) return <Loading />;
+  if (feed.isLoading) return <Loading />;
+  const busy = feed.update.isPending;
+
+  const actions = (n: FeedItem) => (
+    <>
+      <button className="btn ghost btn-sm" onClick={() => markRead(n, !n.read)}>
+        {n.read ? "Mark unread" : "Mark read"}
+      </button>
+      <button className="btn ghost btn-sm" onClick={() => createTask(n)}>
+        Create task
+      </button>
+      <button className="btn ghost btn-sm" onClick={() => archive(n, !n.archived)}>
+        {n.archived ? "Unarchive" : "Archive"}
+      </button>
+    </>
+  );
 
   return (
     <div className="panel">
       <div className="panel-head">
         <div>
           <h2>Notifications</h2>
-          <p>Everything across quotations, shipments, customers and mail.</p>
+          <p>
+            {feed.legacy
+              ? "Everything across quotations, shipments, customers and mail."
+              : "What concerns you: your shipments, customers, leads and tasks."}
+          </p>
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <div className="chips">
             {(["list", "board"] as View[]).map((v) => (
-              <button
-                key={v}
-                className={`chip${view === v ? " on" : ""}`}
-                onClick={() => setView(v)}
-              >
+              <button key={v} className={`chip${view === v ? " on" : ""}`} onClick={() => setView(v)}>
                 {v === "list" ? "List" : "Board"}
               </button>
             ))}
           </div>
-          <button
-            className={`btn btn-sm${filter === "all" ? "" : " outline"}`}
-            onClick={() => setFilter("all")}
-          >
+          <button className={`btn btn-sm${filter === "all" ? "" : " outline"}`} onClick={() => setFilter("all")}>
             All
           </button>
-          <button
-            className={`btn btn-sm${filter === "unread" ? "" : " outline"}`}
-            onClick={() => setFilter("unread")}
-          >
+          <button className={`btn btn-sm${filter === "unread" ? "" : " outline"}`} onClick={() => setFilter("unread")}>
             Unread
           </button>
-          <button
-            className={`btn btn-sm${showArchived ? "" : " outline"}`}
-            onClick={() => setShowArchived((v) => !v)}
-          >
+          <button className={`btn btn-sm${showArchived ? "" : " outline"}`} onClick={() => setShowArchived((v) => !v)}>
             {showArchived ? "Hide archived" : "Show archived"}
           </button>
         </div>
       </div>
+
+      {feed.error && <ErrorNote error={feed.error} />}
 
       {visible.length > 0 && (
         <div className="notif-tab-bulkbar">
@@ -275,10 +203,7 @@ export default function NotificationsTab() {
             type="checkbox"
             checked={selected.size > 0 && selected.size === visible.length}
             ref={(el) => {
-              if (el) {
-                el.indeterminate =
-                  selected.size > 0 && selected.size < visible.length;
-              }
+              if (el) el.indeterminate = selected.size > 0 && selected.size < visible.length;
             }}
             onChange={toggleSelectAll}
             aria-label="Select all"
@@ -286,17 +211,17 @@ export default function NotificationsTab() {
           {selected.size > 0 ? (
             <>
               <span className="muted small">{selected.size} selected</span>
-              <button className="btn ghost btn-sm" onClick={() => bulkMarkRead(true)} disabled={setStates.isPending}>
+              <button className="btn ghost btn-sm" disabled={busy} onClick={() => bulk((k) => feed.setRead(k, true), "marked read")}>
                 Mark read
               </button>
-              <button className="btn ghost btn-sm" onClick={() => bulkMarkRead(false)} disabled={setStates.isPending}>
+              <button className="btn ghost btn-sm" disabled={busy} onClick={() => bulk((k) => feed.setRead(k, false), "marked unread")}>
                 Mark unread
               </button>
-              <button className="btn ghost btn-sm" onClick={bulkArchive} disabled={setStates.isPending}>
+              <button className="btn ghost btn-sm" disabled={busy} onClick={() => bulk((k) => feed.setArchived(k, true), "archived")}>
                 Archive
               </button>
               {showArchived && (
-                <button className="btn ghost btn-sm" onClick={bulkUnarchive} disabled={setStates.isPending}>
+                <button className="btn ghost btn-sm" disabled={busy} onClick={() => bulk((k) => feed.setArchived(k, false), "unarchived")}>
                   Unarchive
                 </button>
               )}
@@ -316,50 +241,20 @@ export default function NotificationsTab() {
       {visible.length === 0 ? (
         <p className="muted">Nothing here.</p>
       ) : view === "list" ? (
-        <>
-          <div className="notif-tab-list">
-          {visible.map((n) => {
-            const s = stateByKey.get(n.key);
-            const unread = !s?.read_at;
-            const archived = !!s?.archived_at;
-            return (
-              <div key={n.key} className={`notif-tab-row${unread ? " unread" : ""}`}>
-                <input
-                  type="checkbox"
-                  checked={selected.has(n.key)}
-                  onChange={() => toggleSelect(n.key)}
-                  aria-label="Select notification"
-                />
-                <span className={`notif-ico ${n.domain}`}>{DOMAIN_ICON[n.domain]}</span>
-                <button className="notif-tab-text" onClick={() => open(n)}>
-                  {n.text}
-                </button>
-                <span className="notif-tab-when">{timeAgo(n.when)}</span>
-                <div className="notif-tab-actions">
-                  <button
-                    className="btn ghost btn-sm"
-                    onClick={() => markRead(n, unread ? true : false)}
-                  >
-                    {unread ? "Mark read" : "Mark unread"}
-                  </button>
-                  <button className="btn ghost btn-sm" onClick={() => createTask(n)}>
-                    Create task
-                  </button>
-                  {archived ? (
-                    <button className="btn ghost btn-sm" onClick={() => unarchive(n)}>
-                      Unarchive
-                    </button>
-                  ) : (
-                    <button className="btn ghost btn-sm" onClick={() => archive(n)}>
-                      Archive
-                    </button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-          </div>
-        </>
+        <div className="notif-tab-list">
+          {visible.map((n) => (
+            <div key={n.key} className={`notif-tab-row${n.read ? "" : " unread"}`}>
+              <input type="checkbox" checked={selected.has(n.key)} onChange={() => toggleSelect(n.key)} aria-label="Select notification" />
+              <span className={`notif-ico ${n.domain}`}>{DOMAIN_ICON[n.domain]}</span>
+              <button className="notif-tab-text" onClick={() => open(n)}>
+                <PriorityTag n={n} />
+                {n.text}
+              </button>
+              <span className="notif-tab-when">{timeAgo(n.when)}</span>
+              <div className="notif-tab-actions">{actions(n)}</div>
+            </div>
+          ))}
+        </div>
       ) : (
         <div
           style={{
@@ -373,14 +268,7 @@ export default function NotificationsTab() {
             const colItems = visible.filter((n) => n.domain === domain);
             return (
               <div key={domain} className="panel" style={{ margin: 0 }}>
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    marginBottom: 10,
-                  }}
-                >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
                   <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
                     <input
                       type="checkbox"
@@ -389,9 +277,7 @@ export default function NotificationsTab() {
                       onChange={() => toggleSelectMany(colItems.map((n) => n.key))}
                       aria-label={`Select all ${DOMAIN_LABEL[domain]}`}
                     />
-                    <strong style={{ fontSize: "0.85rem" }}>
-                      {DOMAIN_LABEL[domain]}
-                    </strong>
+                    <strong style={{ fontSize: "0.85rem" }}>{DOMAIN_LABEL[domain]}</strong>
                   </label>
                   <span className="muted small">{colItems.length}</span>
                 </div>
@@ -399,64 +285,29 @@ export default function NotificationsTab() {
                   {colItems.length === 0 ? (
                     <p className="muted small">Nothing here.</p>
                   ) : (
-                    colItems.map((n) => {
-                      const s = stateByKey.get(n.key);
-                      const unread = !s?.read_at;
-                      const archived = !!s?.archived_at;
-                      return (
-                        <div key={n.key} className={`task-card${selected.has(n.key) ? " selected" : ""}`}>
-                          <div className="task-card-top">
-                            <input
-                              type="checkbox"
-                              checked={selected.has(n.key)}
-                              onChange={() => toggleSelect(n.key)}
-                              aria-label="Select notification"
-                              style={{ marginTop: 3 }}
-                            />
-                            <span className={`notif-ico ${n.domain}`}>
-                              {DOMAIN_ICON[n.domain]}
-                            </span>
-                            <button
-                              className="task-title"
-                              onClick={() => open(n)}
-                            >
-                              {n.text}
-                            </button>
-                          </div>
-                          <div className="task-card-foot">
-                            <span className="due-badge">{timeAgo(n.when)}</span>
-                            {unread && <span className="chip sm on">Unread</span>}
-                            <button
-                              className="btn ghost btn-sm"
-                              onClick={() => markRead(n, unread ? true : false)}
-                            >
-                              {unread ? "Mark read" : "Mark unread"}
-                            </button>
-                            <button
-                              className="btn ghost btn-sm"
-                              onClick={() => createTask(n)}
-                            >
-                              Create task
-                            </button>
-                            {archived ? (
-                              <button
-                                className="btn ghost btn-sm"
-                                onClick={() => unarchive(n)}
-                              >
-                                Unarchive
-                              </button>
-                            ) : (
-                              <button
-                                className="btn ghost btn-sm"
-                                onClick={() => archive(n)}
-                              >
-                                Archive
-                              </button>
-                            )}
-                          </div>
+                    colItems.map((n) => (
+                      <div key={n.key} className={`task-card${selected.has(n.key) ? " selected" : ""}`}>
+                        <div className="task-card-top">
+                          <input
+                            type="checkbox"
+                            checked={selected.has(n.key)}
+                            onChange={() => toggleSelect(n.key)}
+                            aria-label="Select notification"
+                            style={{ marginTop: 3 }}
+                          />
+                          <span className={`notif-ico ${n.domain}`}>{DOMAIN_ICON[n.domain]}</span>
+                          <button className="task-title" onClick={() => open(n)}>
+                            <PriorityTag n={n} />
+                            {n.text}
+                          </button>
                         </div>
-                      );
-                    })
+                        <div className="task-card-foot">
+                          <span className="due-badge">{timeAgo(n.when)}</span>
+                          {!n.read && <span className="chip sm on">Unread</span>}
+                          {actions(n)}
+                        </div>
+                      </div>
+                    ))
                   )}
                 </div>
               </div>
@@ -465,13 +316,7 @@ export default function NotificationsTab() {
         </div>
       )}
 
-      {taskDefaults && (
-        <TaskEditModal
-          task={null}
-          defaults={taskDefaults}
-          onClose={() => setTaskDefaults(null)}
-        />
-      )}
+      {taskDefaults && <TaskEditModal task={null} defaults={taskDefaults} onClose={() => setTaskDefaults(null)} />}
     </div>
   );
 }

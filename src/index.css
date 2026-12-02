@@ -16243,3 +16243,23 @@ button.sa-link:hover .v b {
   outline: 2px solid var(--teal);
   outline-offset: -2px;
 }
+
+/* Notifications: High / Urgent marker (0281). */
+.notif-prio {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.5;
+  vertical-align: 1px;
+}
+.notif-prio.high {
+  background: var(--amber-tint);
+  color: var(--amber-ink);
+}
+.notif-prio.urgent {
+  background: var(--orange);
+  color: #fff;
+}
