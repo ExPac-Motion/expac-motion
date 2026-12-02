@@ -24,6 +24,7 @@ import {
 } from "./hooks";
 import { buildNotifications, type NotificationDomain, type NotificationItem } from "./notifications";
 import { setNotificationStates } from "./db";
+import { useNotificationRules } from "./notificationSettings";
 
 export type NotificationPriority = "low" | "normal" | "high" | "urgent";
 
@@ -166,6 +167,7 @@ export function useNotificationFeed(now: number) {
   const meQ = useMyProfile();
   const tasksQ = useOpsTasks();
   const stateQ = useNotificationState();
+  const rulesQ = useNotificationRules();
   const legacy = rowsQ.data === null;
   // Only needed for the fallback feed; cached and shared with other pages.
   const leadsQ = useLeads();
@@ -195,8 +197,11 @@ export function useNotificationFeed(now: number) {
         followUps: followUpQ.data ?? [],
       }).map(withState);
     }
+    // Once the database sends task reminders / overdue notices (0284), the
+    // browser stops working them out (no doubles).
+    const dbTasks = (rulesQ.data ?? []).some((r) => r.event_type === "task.overdue");
     const me = meQ.data?.id;
-    const myTasks = (tasksQ.data ?? []).filter((t) => !t.assigned_to || t.assigned_to === me);
+    const myTasks = dbTasks ? [] : (tasksQ.data ?? []).filter((t) => !t.assigned_to || t.assigned_to === me);
     const taskItems = buildNotifications(now, { tasks: myTasks })
       .filter((n) => n.key.startsWith("task-"))
       .map(withState);
@@ -215,7 +220,7 @@ export function useNotificationFeed(now: number) {
       priority: r.priority,
     }));
     return [...rowItems, ...taskItems].sort((a, b) => new Date(b.when).getTime() - new Date(a.when).getTime());
-  }, [now, legacy, rowsQ.data, meQ.data, tasksQ.data, stateByKey, leadsQ.data, quotesQ.data, jobsQ.data, campaignsQ.data, followUpQ.data]);
+  }, [now, legacy, rowsQ.data, meQ.data, tasksQ.data, rulesQ.data, stateByKey, leadsQ.data, quotesQ.data, jobsQ.data, campaignsQ.data, followUpQ.data]);
 
   /** Read / archive changes for any mix of personal rows and computed items. */
   const update = useMutation({

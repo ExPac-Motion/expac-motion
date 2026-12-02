@@ -46,6 +46,8 @@ export default function NotificationSettingsTab() {
   }
 
   const byDept = new Map((defaultsQ.data ?? []).map((d) => [d.department, d]));
+  // The escalation delay arrives with 0284.
+  const hasEscalation = (defaultsQ.data ?? []).some((d) => d.escalate_after_days != null);
   const fail = (e: unknown) => error(e instanceof Error ? e.message : "Could not save");
 
   function setDefault(department: Department, key: "default_user_id" | "manager_user_id", value: string) {
@@ -100,6 +102,7 @@ export default function NotificationSettingsTab() {
               <th>Department</th>
               <th>Default person</th>
               <th>Manager</th>
+              {hasEscalation && <th>Escalate overdue tasks after</th>}
             </tr>
           </thead>
           <tbody>
@@ -110,6 +113,28 @@ export default function NotificationSettingsTab() {
                   <td>{d.label}</td>
                   <td>{person(row?.default_user_id ?? null, (v) => setDefault(d.key, "default_user_id", v), `${d.label} default person`)}</td>
                   <td>{person(row?.manager_user_id ?? null, (v) => setDefault(d.key, "manager_user_id", v), `${d.label} manager`)}</td>
+                  {hasEscalation && (
+                    <td>
+                      <select
+                        value={row?.escalate_after_days ?? 2}
+                        disabled={!isAdmin || saveDefault.isPending}
+                        onChange={(e) =>
+                          saveDefault.mutate(
+                            { department: d.key, patch: { escalate_after_days: Number(e.target.value) } },
+                            { onSuccess: () => toast("Saved"), onError: fail },
+                          )
+                        }
+                        aria-label={`${d.label} escalation delay`}
+                        style={{ width: "auto" }}
+                      >
+                        {[1, 2, 3, 5, 10].map((n) => (
+                          <option key={n} value={n}>
+                            {n} working day{n === 1 ? "" : "s"}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                  )}
                 </tr>
               );
             })}
