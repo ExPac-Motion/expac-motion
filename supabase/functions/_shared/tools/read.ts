@@ -727,7 +727,7 @@ export const buildBriefing: ReadTool = {
   name: "build_briefing",
   kind: "read",
   description:
-    "Everything for the daily operations briefing: all Control Tower alerts plus new leads, new website / portal enquiries and new quotes since the last working day. Call this when the user asks for a briefing, summary of the day or what needs attention.",
+    "Everything for the daily operations briefing: the prioritised Control Tower exceptions (critical, high, normal, low, as get_alerts) with their detail, plus new leads, new website / portal enquiries and new quotes since the last working day. Call this when the user asks for a briefing, summary of the day or what needs attention.",
   input_schema: { type: "object", properties: {}, additionalProperties: false },
   async run(ctx) {
     // Since the previous working day: Monday looks back to Friday morning.
