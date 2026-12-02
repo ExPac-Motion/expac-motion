@@ -6,6 +6,8 @@ import { audit, type Actor } from "./audit.ts";
 import type { Db } from "./env.ts";
 import type { ActionTool, ToolContext } from "./tools/index.ts";
 import { actionTool } from "./tools/index.ts";
+import { DuplicateActionError } from "./tools/types.ts";
+export { DuplicateActionError };
 
 export type Level = "suggest" | "draft" | "auto";
 
@@ -58,10 +60,6 @@ export interface ActionResult {
   result?: unknown;
 }
 
-/** Thrown by prepare() when the same thing already exists or is already
- *  waiting for approval; reported as outcome "refused_duplicate". */
-export class DuplicateActionError extends Error {}
-
 export function outcomeJson(r: ActionResult): string {
   return JSON.stringify(r);
 }
@@ -112,6 +110,20 @@ export async function proposeAction(p: ProposeInput): Promise<{ row: ActionRow; 
   // Finished in the app by a person (quote pricing, sending mail): an
   // approval card even when the level says Auto.
   if (p.tool.runsIn === "browser" && level === "auto") level = "draft";
+  // The same action already waiting for a person: say so, don't add another.
+  const dedupeKey = prepared.dedupe_key ?? null;
+  if (dedupeKey) {
+    const { data: waiting } = await p.svc
+      .from("ai_actions")
+      .select("id,summary")
+      .eq("bot_key", p.ctx.botKey)
+      .eq("dedupe_key", dedupeKey)
+      .eq("status", "pending")
+      .limit(1);
+    if (waiting?.length) {
+      throw new DuplicateActionError(`Already waiting for approval: "${waiting[0].summary}" (action ${waiting[0].id}).`);
+    }
+  }
   const { data, error } = await p.svc
     .from("ai_actions")
     .insert({
@@ -130,9 +142,12 @@ export async function proposeAction(p: ProposeInput): Promise<{ row: ActionRow; 
       trigger_key: p.actor.triggerKey ?? null,
       // Suggestions and auto actions are already known to the bot.
       reported: level !== "draft",
+      // Only waiting actions are unique per key (index ai_actions_pending_dedupe).
+      dedupe_key: dedupeKey,
     })
     .select("*")
     .single();
+  if (error?.code === "23505") throw new DuplicateActionError("The same action is already waiting for approval.");
   if (error || !data) throw new Error(`Could not record the action: ${error?.message}`);
   let row = data as ActionRow;
   await audit(p.svc, p.actor, {
