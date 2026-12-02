@@ -7,6 +7,7 @@ import type { NotificationDomain } from "../../lib/notifications";
 import { useNotificationFeed, type FeedItem } from "../../lib/notificationFeed";
 import { timeAgo } from "../../lib/format";
 import TaskEditModal from "./TaskEditModal";
+import NotificationPrefsModal from "./NotificationPrefsModal";
 import type { OpsTaskPatch } from "../../lib/types";
 
 const DOMAINS: NotificationDomain[] = ["sales", "shipments", "operations", "mail"];
@@ -67,6 +68,7 @@ export default function NotificationsTab() {
   const [showArchived, setShowArchived] = useState(false);
   const [taskDefaults, setTaskDefaults] = useState<Partial<OpsTaskPatch> | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [prefsOpen, setPrefsOpen] = useState(false);
 
   const visible = feed.items.filter((n) => {
     if (!showArchived && n.archived) return false;
@@ -192,6 +194,11 @@ export default function NotificationsTab() {
           <button className={`btn btn-sm${showArchived ? "" : " outline"}`} onClick={() => setShowArchived((v) => !v)}>
             {showArchived ? "Hide archived" : "Show archived"}
           </button>
+          {!feed.legacy && (
+            <button className="btn btn-sm outline" onClick={() => setPrefsOpen(true)}>
+              My settings
+            </button>
+          )}
         </div>
       </div>
 
@@ -317,6 +324,7 @@ export default function NotificationsTab() {
       )}
 
       {taskDefaults && <TaskEditModal task={null} defaults={taskDefaults} onClose={() => setTaskDefaults(null)} />}
+      {prefsOpen && <NotificationPrefsModal onClose={() => setPrefsOpen(false)} />}
     </div>
   );
 }
