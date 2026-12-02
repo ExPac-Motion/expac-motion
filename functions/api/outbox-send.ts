@@ -150,10 +150,14 @@ async function sendQuote(db, env, origin, item, settings) {
     );
     return 0;
   }
-  const to = [];
-  if (quote.client && quote.client.email) to.push(quote.client.email);
-  const contacts = await db.get("client_contacts?select=email&client_id=eq." + quote.client_id + "&gets_updates=is.true");
-  for (const c of contacts) if (c.email && !to.some((x) => x.toLowerCase() === c.email.toLowerCase())) to.push(c.email);
+  // A test row (context.test) goes only to the addresses on the row.
+  const isTest = !!(item.context && item.context.test) && Array.isArray(item.to_emails) && item.to_emails.length > 0;
+  const to = isTest ? item.to_emails.filter(Boolean) : [];
+  if (!isTest) {
+    if (quote.client && quote.client.email) to.push(quote.client.email);
+    const contacts = await db.get("client_contacts?select=email&client_id=eq." + quote.client_id + "&gets_updates=is.true");
+    for (const c of contacts) if (c.email && !to.some((x) => x.toLowerCase() === c.email.toLowerCase())) to.push(c.email);
+  }
   if (!to.length) throw new Error("No email address for the customer");
   const remarks = item.remarks || "";
   const mail = buildQuoteAutoEmail(quote, remarks, settings.quotation_comms, settings.mail_signature_html);
@@ -165,7 +169,7 @@ async function sendQuote(db, env, origin, item, settings) {
   });
   const out = await res.json().catch(() => ({}));
   if (!res.ok || out.error || !out.id) throw new Error(out.error || "Mail service returned " + res.status);
-  await db.post("quote_messages", {
+  if (!isTest) await db.post("quote_messages", {
     quote_id: quote.id,
     kind: "email",
     direction: "out",
