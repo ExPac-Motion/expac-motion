@@ -22,6 +22,8 @@ import { buildQuoteCommsEmail, buildShipmentEmail } from "../../lib/mailTemplate
 import {
   useMailWorkflows,
   useOutbox,
+  useAccountsContacts,
+  useOutboxDocs,
   useUpdateContacts,
   useUpdateOutbox,
   type MailWorkflow,
@@ -29,7 +31,10 @@ import {
 } from "../../lib/outbox";
 import type { Job, Quote } from "../../lib/types";
 import { SUPPORT_BCC, sendMail } from "../../lib/mail";
-import { buildSupplierEmail } from "../../lib/supplierMail";
+import { buildAckEmail, buildSupplierEmail } from "../../lib/supplierMail";
+import EmailDocument from "../accounting/EmailDocument";
+import { useInvoiceCustomer } from "../accounting/InvoicingTab";
+import { useArDocument } from "../../lib/arDocuments";
 
 /** A supplier mail for this Outbox row (0288). */
 function supplierMail(r: Row, remarks: string, signatureName: string) {
@@ -77,6 +82,13 @@ export default function OutboxTab() {
   const [open, setOpen] = useState<Row | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
+  const [invoiceRow, setInvoiceRow] = useState<Row | null>(null);
+  const accountsQ = useAccountsContacts();
+  const docIds = useMemo(
+    () => Array.from(new Set((outboxQ.data ?? []).map((i) => i.doc_id).filter((x): x is string => !!x))),
+    [outboxQ.data],
+  );
+  const docsQ = useOutboxDocs(docIds);
 
   const rows = useMemo<Row[]>(() => {
     const wf = new Map((workflowsQ.data ?? []).map((w) => [w.key, w]));
@@ -86,6 +98,33 @@ export default function OutboxTab() {
       const job = item.job_id ? jobs.get(item.job_id) : undefined;
       const quote = item.quote_id ? quotes.get(item.quote_id) : undefined;
       const workflow = wf.get(item.workflow_key);
+      // Invoices (0289): the invoice number, customer and billing email.
+      if (workflow?.template === "invoice") {
+        const doc = item.doc_id ? docsQ.data?.get(item.doc_id) : undefined;
+        return {
+          item,
+          workflow,
+          job,
+          quote,
+          ref: doc?.doc_number ?? job?.reference ?? "Invoice",
+          customer: doc?.company ?? job?.client?.company ?? "-",
+          to: "Billing email (set when you open it)",
+          link: item.doc_id ? `/accounting/invoices/${item.doc_id}` : "/ops?tab=outbox",
+        };
+      }
+      // Website enquiry thank-you (0289).
+      if (workflow?.template === "ack") {
+        return {
+          item,
+          workflow,
+          job,
+          quote,
+          ref: "Website enquiry",
+          customer: item.context?.company || item.context?.contact || "-",
+          to: (item.to_emails ?? []).join(", "),
+          link: item.lead_id ? `/crm/leads/${item.lead_id}` : "/ops?tab=outbox",
+        };
+      }
       const supplier = workflow?.template === "supplier";
       // Customer: main email plus contacts ticked for shipment updates.
       // Supplier (0288): worked out by the database (email + portal logins).
@@ -107,7 +146,7 @@ export default function OutboxTab() {
         link: job ? `/jobs/${job.id}?comms=1` : quote ? `/quotes/${quote.id}/view` : "/ops?tab=outbox",
       };
     });
-  }, [outboxQ.data, workflowsQ.data, jobsQ.data, quotesQ.data, contactsQ.data]);
+  }, [outboxQ.data, workflowsQ.data, jobsQ.data, quotesQ.data, contactsQ.data, docsQ.data]);
 
   if (outboxQ.isLoading || workflowsQ.isLoading || jobsQ.isLoading || quotesQ.isLoading) return <Loading />;
   if (outboxQ.data === null) return <ErrorNote error={new Error("The Outbox needs migration 0286 in Supabase.")} />;
@@ -120,8 +159,12 @@ export default function OutboxTab() {
 
   /** Send one item; returns false when it can't go (no recipient / record gone). */
   async function send(r: Row, to: string[], cc: string[], remarks: string): Promise<boolean> {
+    if (r.workflow?.template === "invoice") throw new Error(`${r.ref}: open it with Check & send (the invoice PDF is attached there)`);
     if (to.length === 0) throw new Error(`${r.ref}: no email address`);
-    if (r.workflow?.template === "supplier") {
+    if (r.workflow?.template === "ack") {
+      const mail = buildAckEmail({ company: r.item.context?.company, contact: r.item.context?.contact, remarks });
+      await sendMail({ to, cc, bcc: SUPPORT_BCC, subject: mail.subject, html: mail.html, text: mail.text });
+    } else if (r.workflow?.template === "supplier") {
       // Supplier mails go straight out (not into the customer's Comms thread).
       const mail = supplierMail(r, remarks, ownerName(r));
       await sendMail({
@@ -256,7 +299,7 @@ export default function OutboxTab() {
                       )}
                     </td>
                     <td style={{ whiteSpace: "nowrap" }}>
-                      <button className="btn btn-sm" onClick={() => setOpen(r)}>
+                      <button className="btn btn-sm" onClick={() => (r.workflow?.template === "invoice" ? setInvoiceRow(r) : setOpen(r))}>
                         Check &amp; send
                       </button>{" "}
                       <button className="btn ghost btn-sm" onClick={() => cancel([r.item.id])}>
@@ -343,7 +386,59 @@ export default function OutboxTab() {
           }}
         />
       )}
+      {invoiceRow && (
+        <InvoiceSend
+          row={invoiceRow}
+          extraTo={invoiceRow.item.client_id ? accountsQ.data?.get(invoiceRow.item.client_id) ?? [] : []}
+          onClose={() => setInvoiceRow(null)}
+          onSent={() => {
+            update.mutate({
+              ids: [invoiceRow.item.id],
+              patch: { status: "sent", sent_at: new Date().toISOString(), sent_by: me?.id ?? null, error: null },
+            });
+            setInvoiceRow(null);
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+/** Invoice issued / payment overdue (0289): the Accounting email window,
+ *  with the stored invoice PDF attached and the workflow's line on top. */
+function InvoiceSend({
+  row,
+  extraTo,
+  onClose,
+  onSent,
+}: {
+  row: Row;
+  extraTo: string[];
+  onClose: () => void;
+  onSent: () => void;
+}) {
+  const docQ = useArDocument(row.item.doc_id ?? undefined);
+  const doc = docQ.data?.doc;
+  const customerQ = useInvoiceCustomer(doc?.customer_id);
+  if (docQ.isLoading || (doc && customerQ.isLoading)) return null;
+  if (!doc) {
+    return (
+      <Modal title="Invoice" onClose={onClose}>
+        <ErrorNote error={new Error("This invoice can't be found.")} />
+      </Modal>
+    );
+  }
+  return (
+    <EmailDocument
+      doc={doc}
+      customer={customerQ.data ?? null}
+      jobRef={row.job?.reference ?? null}
+      intro={row.item.remarks ?? undefined}
+      extraTo={extraTo}
+      subjectPrefix={row.workflow?.key === "customer.payment_overdue" ? "Reminder: " : undefined}
+      onClose={onClose}
+      onSent={onSent}
+    />
   );
 }
 
@@ -368,6 +463,8 @@ function SendModal({
 
   const mail = useMemo(() => {
     if (row.workflow?.template === "supplier") return supplierMail(row, remarks, signatureName);
+    if (row.workflow?.template === "ack")
+      return buildAckEmail({ company: row.item.context?.company, contact: row.item.context?.contact, remarks });
     if (row.workflow?.template === "quote") {
       return row.quote
         ? buildQuoteCommsEmail(row.quote, remarks, settings?.quotation_comms, settings?.mail_signature_html)

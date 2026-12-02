@@ -43,6 +43,23 @@ const d = (iso: string | null | undefined) => {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
 };
 
+/** Website enquiry acknowledgement (0289): a short thank you to the sender. */
+export function buildAckEmail(i: { company?: string | null; contact?: string | null; remarks: string }): {
+  subject: string;
+  html: string;
+  text: string;
+} {
+  const name = (i.contact || "").trim().split(/\s+/)[0] || (i.company || "").trim() || "there";
+  const html =
+    `<div style="${EMAIL_BODY_STYLE}">` +
+    `<p>Dear ${esc(name)},</p>` +
+    `<p>${esc(i.remarks).replace(/\n/g, "<br>")}</p>` +
+    `<p>Kind regards<br>ExPac Forwarding<br>support@expac.co.za | +27 (0) 11 568 8281</p>` +
+    `</div>`;
+  const text = `Dear ${name},\n\n${i.remarks}\n\nKind regards\nExPac Forwarding\nsupport@expac.co.za | +27 (0) 11 568 8281`;
+  return { subject: "Thank you for your enquiry, ExPac Forwarding", html, text };
+}
+
 export function buildSupplierEmail(i: SupplierMailInput): { subject: string; html: string; text: string } {
   const transporter = i.partnerKind === "transporter";
   const j = i.job ?? null;

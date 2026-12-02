@@ -11,13 +11,15 @@
  * the reason, so it shows in Control Tower › Outbox.
  *
  * Supplier mails (0288) use src/lib/supplierMail and the recipients on the
- * row. Quotation mails are never automatic (their PDF is made in the browser).
+ * row. The website enquiry thank-you (0289) goes to the address on the row.
+ * Quotation and invoice mails are never automatic (their PDF is made in the
+ * browser).
  *
  * Env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, CRON_SECRET
  * Not part of the Vite / tsc build; Cloudflare builds functions/ on its own.
  */
 import { buildShipmentEmail } from "../../src/lib/mailTemplates";
-import { buildSupplierEmail } from "../../src/lib/supplierMail";
+import { buildAckEmail, buildSupplierEmail } from "../../src/lib/supplierMail";
 
 const BCC = ["support@expac.co.za"];
 
@@ -151,6 +153,21 @@ export async function onRequestPost(context) {
     if (!claimed || !claimed.length) continue;
     try {
       const wf = workflows.get(item.workflow_key);
+      if (wf && wf.template === "ack") {
+        const to = Array.isArray(item.to_emails) ? item.to_emails.filter(Boolean) : [];
+        if (!to.length) throw new Error("No email address on the enquiry");
+        const ctx = item.context || {};
+        const mail = buildAckEmail({ company: ctx.company, contact: ctx.contact, remarks: item.remarks || "" });
+        const res = await fetch(origin + "/api/send-mail", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-cron-key": env.CRON_SECRET },
+          body: JSON.stringify({ to, cc: [], bcc: BCC, subject: mail.subject, html: mail.html, text: mail.text }),
+        });
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok || out.error || !out.id) throw new Error(out.error || "Mail service returned " + res.status);
+        sent += 1;
+        continue;
+      }
       if (wf && wf.template === "supplier") {
         sent += await sendSupplier(db, env, origin, item, wf);
         continue;
