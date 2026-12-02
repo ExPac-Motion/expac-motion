@@ -1,0 +1,124 @@
+// Mail workflows and the Outbox (0286): customer / supplier mails that
+// triggers create, waiting for one-click approval (draft) or scheduled
+// (auto). Sent through the same path as a manual Comms mail.
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "./supabase";
+
+export type WorkflowMode = "off" | "draft" | "auto";
+
+export interface MailWorkflow {
+  key: string;
+  label: string;
+  audience: "customer" | "agent" | "transporter" | "clearing_agent" | "destination_agent";
+  event_type: string;
+  statuses: string[];
+  mode: WorkflowMode;
+  delay_minutes: number;
+  modes: string[];
+  message: string;
+  template: "shipment" | "quote";
+  sort: number;
+}
+
+export type OutboxStatus = "waiting" | "scheduled" | "sent" | "cancelled" | "failed";
+
+export interface OutboxItem {
+  id: string;
+  workflow_key: string;
+  job_id: string | null;
+  quote_id: string | null;
+  client_id: string | null;
+  status: OutboxStatus;
+  send_at: string;
+  remarks: string | null;
+  sent_at: string | null;
+  sent_by: string | null;
+  error: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+const missing = (m: string) => /mail_outbox|mail_workflows|does not exist|schema cache|PGRST205/i.test(m);
+
+/** Waiting / scheduled, plus the last 30 days of sent / cancelled / failed.
+ *  null before 0286. */
+export function useOutbox(enabled = true) {
+  return useQuery({
+    queryKey: ["mail_outbox"],
+    enabled,
+    retry: false,
+    queryFn: async (): Promise<OutboxItem[] | null> => {
+      const since = new Date(Date.now() - 30 * 86400000).toISOString();
+      const { data, error } = await supabase
+        .from("mail_outbox")
+        .select("*")
+        .or(`status.in.(waiting,scheduled),updated_at.gte.${since}`)
+        .order("created_at", { ascending: false })
+        .limit(500);
+      if (error) {
+        if (missing(error.message)) return null;
+        throw new Error(error.message);
+      }
+      return (data ?? []) as OutboxItem[];
+    },
+  });
+}
+
+export function useMailWorkflows() {
+  return useQuery({
+    queryKey: ["mail_workflows"],
+    retry: false,
+    queryFn: async (): Promise<MailWorkflow[] | null> => {
+      const { data, error } = await supabase.from("mail_workflows").select("*").order("sort");
+      if (error) {
+        if (missing(error.message)) return null;
+        throw new Error(error.message);
+      }
+      return (data ?? []) as MailWorkflow[];
+    },
+  });
+}
+
+export function useSaveMailWorkflow() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { key: string; patch: Partial<Pick<MailWorkflow, "mode" | "delay_minutes" | "modes" | "message">> }) => {
+      const { error } = await supabase
+        .from("mail_workflows")
+        .update({ ...v.patch, updated_at: new Date().toISOString() })
+        .eq("key", v.key);
+      if (error) throw new Error(error.message);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ["mail_workflows"] }),
+  });
+}
+
+export function useUpdateOutbox() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { ids: string[]; patch: Partial<Pick<OutboxItem, "status" | "remarks" | "sent_at" | "sent_by" | "error">> }) => {
+      if (v.ids.length === 0) return;
+      const { error } = await supabase
+        .from("mail_outbox")
+        .update({ ...v.patch, updated_at: new Date().toISOString() })
+        .in("id", v.ids);
+      if (error) throw new Error(error.message);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ["mail_outbox"] }),
+  });
+}
+
+/** Freight-mode choices for a workflow (prefix match on the shipment mode). */
+export const WORKFLOW_MODES: { value: string; label: string }[] = [
+  { value: "Air", label: "Air" },
+  { value: "Sea", label: "Sea" },
+  { value: "Road", label: "Road" },
+  { value: "Courier", label: "Courier" },
+];
+
+/** "Status: Departed" / "Quotation changed" for a workflow's trigger. */
+export function triggerLabel(w: Pick<MailWorkflow, "event_type" | "statuses">): string {
+  if (w.event_type === "shipment.status_changed") return `Status set to ${w.statuses.join(" / ")}`;
+  if (w.event_type === "quote.changed") return "A sent quotation changes";
+  return w.event_type;
+}

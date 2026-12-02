@@ -1,0 +1,361 @@
+// Control Tower › Outbox (0286): customer / supplier mails created by
+// triggers (Settings › Workflows). Drafts wait here for Send, Edit then
+// send, or Cancel; they go out exactly like a manual Comms mail, so they
+// land in the shipment's / quotation's Comms history and replies thread
+// into the Inbox.
+import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import Modal from "../../components/Modal";
+import { EmptyState, ErrorNote, Loading } from "../../components/common";
+import { useToast } from "../../components/Toast";
+import { formatDateTime } from "../../lib/format";
+import {
+  useCompanySettings,
+  useJobs,
+  useMyProfile,
+  useProfiles,
+  useQuotes,
+  useSendMessage,
+  useSendQuoteMessage,
+} from "../../lib/hooks";
+import { buildQuoteCommsEmail, buildShipmentEmail } from "../../lib/mailTemplates";
+import { useMailWorkflows, useOutbox, useUpdateOutbox, type MailWorkflow, type OutboxItem } from "../../lib/outbox";
+import type { Job, Quote } from "../../lib/types";
+
+const splitEmails = (s: string) =>
+  s
+    .split(/[,;\s]+/)
+    .map((x) => x.trim())
+    .filter((x) => x.includes("@"));
+
+interface Row {
+  item: OutboxItem;
+  workflow: MailWorkflow | undefined;
+  job: Job | undefined;
+  quote: Quote | undefined;
+  ref: string;
+  customer: string;
+  to: string;
+  link: string;
+}
+
+export default function OutboxTab() {
+  const { toast, error } = useToast();
+  const me = useMyProfile().data;
+  const profiles = useProfiles().data ?? [];
+  const outboxQ = useOutbox();
+  const workflowsQ = useMailWorkflows();
+  const jobsQ = useJobs();
+  const quotesQ = useQuotes();
+  const update = useUpdateOutbox();
+  const sendJob = useSendMessage();
+  const sendQuote = useSendQuoteMessage();
+  const [open, setOpen] = useState<Row | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+
+  const rows = useMemo<Row[]>(() => {
+    const wf = new Map((workflowsQ.data ?? []).map((w) => [w.key, w]));
+    const jobs = new Map((jobsQ.data ?? []).map((j) => [j.id, j]));
+    const quotes = new Map((quotesQ.data ?? []).map((q) => [q.id, q]));
+    return (outboxQ.data ?? []).map((item) => {
+      const job = item.job_id ? jobs.get(item.job_id) : undefined;
+      const quote = item.quote_id ? quotes.get(item.quote_id) : undefined;
+      return {
+        item,
+        workflow: wf.get(item.workflow_key),
+        job,
+        quote,
+        ref: job?.reference ?? quote?.reference ?? "-",
+        customer: job?.client?.company ?? quote?.client?.company ?? "-",
+        to: job?.client?.email ?? quote?.client?.email ?? "",
+        link: job ? `/jobs/${job.id}?comms=1` : quote ? `/quotes/${quote.id}/view` : "/ops?tab=outbox",
+      };
+    });
+  }, [outboxQ.data, workflowsQ.data, jobsQ.data, quotesQ.data]);
+
+  if (outboxQ.isLoading || workflowsQ.isLoading || jobsQ.isLoading || quotesQ.isLoading) return <Loading />;
+  if (outboxQ.data === null) return <ErrorNote error={new Error("The Outbox needs migration 0286 in Supabase.")} />;
+  if (outboxQ.error) return <ErrorNote error={outboxQ.error} />;
+
+  const waiting = rows.filter((r) => r.item.status === "waiting" || r.item.status === "scheduled");
+  const done = rows.filter((r) => r.item.status !== "waiting" && r.item.status !== "scheduled");
+  const fail = (e: unknown) => error(e instanceof Error ? e.message : "Could not send");
+
+  /** Send one item; returns false when it can't go (no recipient / record gone). */
+  async function send(r: Row, to: string[], cc: string[], remarks: string): Promise<boolean> {
+    if (to.length === 0) throw new Error(`${r.ref}: no email address for the customer`);
+    if (r.workflow?.template === "quote") {
+      if (!r.quote) throw new Error(`${r.ref}: quotation not found`);
+      await sendQuote.mutateAsync({ quote: r.quote, remarks, to, cc, attachQuote: true });
+    } else {
+      if (!r.job) throw new Error(`${r.ref}: shipment not found`);
+      await sendJob.mutateAsync({ job: r.job, remarks, to, cc });
+    }
+    await update.mutateAsync({
+      ids: [r.item.id],
+      patch: { status: "sent", remarks, sent_at: new Date().toISOString(), sent_by: me?.id ?? null, error: null },
+    });
+    return true;
+  }
+
+  async function sendSelected() {
+    setBusy(true);
+    let ok = 0;
+    for (const r of waiting.filter((x) => selected.has(x.item.id))) {
+      try {
+        await send(r, r.to ? [r.to] : [], [], r.item.remarks ?? "");
+        ok += 1;
+      } catch (e) {
+        await update.mutateAsync({ ids: [r.item.id], patch: { error: e instanceof Error ? e.message : "Could not send" } }).catch(() => undefined);
+        fail(e);
+      }
+    }
+    setBusy(false);
+    setSelected(new Set());
+    if (ok) toast(`${ok} email${ok === 1 ? "" : "s"} sent`);
+  }
+
+  function cancel(ids: string[]) {
+    update.mutate(
+      { ids, patch: { status: "cancelled" } },
+      { onSuccess: () => toast(`${ids.length} email${ids.length === 1 ? "" : "s"} cancelled`), onError: fail },
+    );
+    setSelected(new Set());
+  }
+
+  const nameOf = (id: string | null) => profiles.find((p) => p.id === id)?.full_name ?? "";
+  const toggle = (id: string) =>
+    setSelected((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+
+  return (
+    <div className="panel">
+      <div className="panel-head">
+        <div>
+          <h2>Outbox</h2>
+          <p>
+            Emails to customers and suppliers that Motion prepared when something happened (Settings › Workflows). Check
+            them and send, edit or cancel.
+          </p>
+        </div>
+      </div>
+
+      <h3 className="outbox-h">Waiting ({waiting.length})</h3>
+      {waiting.length === 0 ? (
+        <EmptyState>Nothing waiting. New drafts appear here when a shipment departs, arrives or is delivered, or a sent quotation changes.</EmptyState>
+      ) : (
+        <>
+          <div className="notif-tab-bulkbar">
+            <input
+              type="checkbox"
+              checked={selected.size > 0 && selected.size === waiting.length}
+              onChange={() => setSelected(selected.size === waiting.length ? new Set() : new Set(waiting.map((r) => r.item.id)))}
+              aria-label="Select all"
+            />
+            {selected.size > 0 ? (
+              <>
+                <span className="muted small">{selected.size} selected</span>
+                <button className="btn ghost btn-sm" disabled={busy} onClick={sendSelected}>
+                  {busy ? "Sending…" : "Send as they are"}
+                </button>
+                <button className="btn ghost btn-sm" disabled={busy} onClick={() => cancel([...selected])}>
+                  Cancel
+                </button>
+              </>
+            ) : (
+              <span className="muted small">Tick emails to send or cancel them together, or open one to check and edit it</span>
+            )}
+          </div>
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th />
+                  <th>Email</th>
+                  <th>Shipment / quote</th>
+                  <th>Customer</th>
+                  <th>To</th>
+                  <th>Created</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {waiting.map((r) => (
+                  <tr key={r.item.id}>
+                    <td>
+                      <input type="checkbox" checked={selected.has(r.item.id)} onChange={() => toggle(r.item.id)} aria-label="Select email" />
+                    </td>
+                    <td>
+                      {r.workflow?.label ?? r.item.workflow_key}
+                      {r.item.error && <div className="small" style={{ color: "var(--orange-ink)" }}>{r.item.error}</div>}
+                    </td>
+                    <td>
+                      <Link to={r.link}>{r.ref}</Link>
+                    </td>
+                    <td>{r.customer}</td>
+                    <td>{r.to || <span style={{ color: "var(--orange-ink)" }}>No email</span>}</td>
+                    <td>{formatDateTime(r.item.created_at)}</td>
+                    <td style={{ whiteSpace: "nowrap" }}>
+                      <button className="btn btn-sm" onClick={() => setOpen(r)}>
+                        Check &amp; send
+                      </button>{" "}
+                      <button className="btn ghost btn-sm" onClick={() => cancel([r.item.id])}>
+                        Cancel
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      <h3 className="outbox-h">Sent and cancelled, last 30 days ({done.length})</h3>
+      {done.length === 0 ? (
+        <p className="muted">Nothing yet.</p>
+      ) : (
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Email</th>
+                <th>Shipment / quote</th>
+                <th>Customer</th>
+                <th>Status</th>
+                <th>When</th>
+                <th>By</th>
+              </tr>
+            </thead>
+            <tbody>
+              {done.map((r) => (
+                <tr key={r.item.id}>
+                  <td>{r.workflow?.label ?? r.item.workflow_key}</td>
+                  <td>
+                    <Link to={r.link}>{r.ref}</Link>
+                  </td>
+                  <td>{r.customer}</td>
+                  <td>
+                    <span className={`badge ${r.item.status === "sent" ? "completed" : r.item.status === "failed" ? "inv-overdue" : "open"}`}>
+                      {r.item.status[0].toUpperCase() + r.item.status.slice(1)}
+                    </span>
+                  </td>
+                  <td>{formatDateTime(r.item.sent_at ?? r.item.updated_at)}</td>
+                  <td>{nameOf(r.item.sent_by)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {open && (
+        <SendModal
+          row={open}
+          onClose={() => setOpen(null)}
+          onSend={async (to, cc, remarks) => {
+            try {
+              await send(open, to, cc, remarks);
+              toast("Email sent");
+              setOpen(null);
+            } catch (e) {
+              fail(e);
+            }
+          }}
+          onCancel={() => {
+            cancel([open.item.id]);
+            setOpen(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function SendModal({
+  row,
+  onClose,
+  onSend,
+  onCancel,
+}: {
+  row: Row;
+  onClose: () => void;
+  onSend: (to: string[], cc: string[], remarks: string) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const settings = useCompanySettings().data;
+  const [to, setTo] = useState(row.to);
+  const [cc, setCc] = useState("");
+  const [remarks, setRemarks] = useState(row.item.remarks ?? row.workflow?.message ?? "");
+  const [sending, setSending] = useState(false);
+
+  const mail = useMemo(() => {
+    if (row.workflow?.template === "quote") {
+      return row.quote
+        ? buildQuoteCommsEmail(row.quote, remarks, settings?.quotation_comms, settings?.mail_signature_html)
+        : null;
+    }
+    return row.job
+      ? buildShipmentEmail(row.job, undefined, remarks, settings?.shipment_comms, settings?.mail_signature_html)
+      : null;
+  }, [row, remarks, settings]);
+
+  return (
+    <Modal
+      title={`${row.workflow?.label ?? "Email"}, ${row.ref}`}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn ghost" onClick={onCancel}>
+            Cancel this email
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={sending || splitEmails(to).length === 0 || !mail}
+            onClick={async () => {
+              setSending(true);
+              await onSend(splitEmails(to), splitEmails(cc), remarks);
+              setSending(false);
+            }}
+          >
+            {sending ? "Sending…" : "Send"}
+          </button>
+        </>
+      }
+    >
+      <div style={{ display: "grid", gap: 12 }}>
+        <div className="grid2">
+          <div className="field">
+            <label>To</label>
+            <input value={to} onChange={(e) => setTo(e.target.value)} placeholder="customer@example.com" />
+          </div>
+          <div className="field">
+            <label>CC</label>
+            <input value={cc} onChange={(e) => setCc(e.target.value)} placeholder="Optional, comma separated" />
+          </div>
+        </div>
+        <div className="field">
+          <label>Message (goes above the {row.workflow?.template === "quote" ? "quotation" : "shipment"} details)</label>
+          <textarea value={remarks} onChange={(e) => setRemarks(e.target.value)} rows={3} />
+        </div>
+        {row.workflow?.template === "quote" && <p className="muted small">The updated quotation PDF is attached.</p>}
+        {mail ? (
+          <>
+            <div className="muted small">
+              Subject: <b>{mail.subject}</b>
+            </div>
+            <iframe title="Email preview" className="outbox-preview" srcDoc={mail.html} />
+          </>
+        ) : (
+          <ErrorNote error={new Error("The shipment or quotation for this email can't be found.")} />
+        )}
+      </div>
+    </Modal>
+  );
+}
