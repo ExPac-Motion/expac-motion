@@ -903,7 +903,7 @@ export function buildQuoteAutoEmail(
     text: insertAfterLabelLine(text, TRACKING_ANCHOR_LABEL, `Live Tracking: ${trackingUrl(quote)}`),
     html: shipmentEmailHtml(text, true, quote),
   };
-  const button = `<p style="margin:16px 0">${emailButtonHtml(url, "View your quotation", "#02a5aa", 190)}</p>`;
+  const button = `<p style="margin:16px 0">${emailButtonHtml(url, "View your quotation", "#02a5aa", 172)}</p>`;
   return withSignature(
     {
       subject: mail.subject,

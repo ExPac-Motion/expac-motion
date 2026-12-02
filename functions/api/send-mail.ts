@@ -105,6 +105,7 @@ async function isStaffUser(env, authHeader, userId) {
 // Customer-portal and partner-portal logins may only email ExPac itself
 // (e.g. the "new portal signup" notice), never send as ExPac to anyone else.
 const INTERNAL_DOMAIN = "@expac.co.za";
+const SUPPORT_CC = "support@expac.co.za";
 
 export async function onRequestPost(context) {
   const env = context.env || {};
@@ -171,6 +172,20 @@ export async function onRequestPost(context) {
   }
   if (!body.subject || (!body.html && !body.text)) {
     return json({ error: "subject and html/text are required." }, 400);
+  }
+  // support@ is a visible CC on every mail to a customer / supplier (any
+  // address outside expac.co.za), manual or automatic, in place of the old
+  // hidden BCC copy. Not on list mail (campaigns / follow-ups, which carry
+  // an unsubscribe link) or Inbox mail sent from a mailbox.
+  if (
+    !internalOnly &&
+    !body.unsubscribeUrl &&
+    !body.fromMailbox &&
+    [...to, ...cc].some((a) => !String(a).trim().toLowerCase().endsWith(INTERNAL_DOMAIN))
+  ) {
+    const isSupport = (a) => String(a).trim().toLowerCase() === SUPPORT_CC;
+    if (![...to, ...cc].some(isSupport)) cc.push(SUPPORT_CC);
+    for (let i = bcc.length - 1; i >= 0; i--) if (isSupport(bcc[i])) bcc.splice(i, 1);
   }
 
   // Optional base64 attachments ({ filename, content }). Cap total size so a
