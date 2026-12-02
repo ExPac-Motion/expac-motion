@@ -959,6 +959,23 @@ export async function setNotificationState(
   );
 }
 
+/** Same patch on many feed items in one request (bulk select). */
+export async function setNotificationStates(
+  keys: string[],
+  patch: Partial<Pick<NotificationState, "read_at" | "archived_at">>,
+): Promise<void> {
+  if (keys.length === 0) return;
+  const now = new Date().toISOString();
+  unwrap(
+    await supabase
+      .from("notification_state")
+      .upsert(
+        keys.map((k) => ({ notification_key: k, ...patch, updated_at: now })),
+        { onConflict: "notification_key" },
+      ),
+  );
+}
+
 /* ---------- Operations Control Tower: Live Tracking ---------- */
 export async function listJobTracking(): Promise<JobTracking[]> {
   return unwrap<JobTracking[]>(

@@ -13,6 +13,7 @@ import {
   useQuotes,
   useSaveOpsTask,
   useSetNotificationState,
+  useSetNotificationStates,
   useShipmentDocumentsForJobs,
 } from "../../lib/hooks";
 import {
@@ -65,8 +66,9 @@ type View = "list" | "board";
 
 export default function NotificationsTab() {
   const navigate = useNavigate();
-  const { toast } = useToast();
+  const { toast, error } = useToast();
   const saveTask = useSaveOpsTask();
+  const setStates = useSetNotificationStates();
   const leadsQ = useLeads();
   const quotesQ = useQuotes();
   const jobsQ = useJobs();
@@ -171,15 +173,37 @@ export default function NotificationsTab() {
         : new Set(visible.map((n) => n.key)),
     );
   }
-  function bulkMarkRead(read: boolean) {
-    const ts = read ? new Date().toISOString() : null;
-    for (const key of selected) setState.mutate({ key, patch: { read_at: ts } });
+  /** Tick / untick a whole board column. */
+  function toggleSelectMany(keys: string[]) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      const all = keys.length > 0 && keys.every((k) => next.has(k));
+      for (const k of keys) {
+        if (all) next.delete(k);
+        else next.add(k);
+      }
+      return next;
+    });
+  }
+  function bulk(patch: { read_at?: string | null; archived_at?: string | null }, done: string) {
+    const keys = [...selected];
+    setStates.mutate(
+      { keys, patch },
+      {
+        onSuccess: () => toast(`${keys.length} notification${keys.length === 1 ? "" : "s"} ${done}`),
+        onError: (e) => error(e instanceof Error ? e.message : "Could not update"),
+      },
+    );
     setSelected(new Set());
   }
+  function bulkMarkRead(read: boolean) {
+    bulk({ read_at: read ? new Date().toISOString() : null }, read ? "marked read" : "marked unread");
+  }
   function bulkArchive() {
-    const ts = new Date().toISOString();
-    for (const key of selected) setState.mutate({ key, patch: { archived_at: ts } });
-    setSelected(new Set());
+    bulk({ archived_at: new Date().toISOString(), read_at: new Date().toISOString() }, "archived");
+  }
+  function bulkUnarchive() {
+    bulk({ archived_at: null }, "unarchived");
   }
   async function bulkCreateTasks() {
     const chosen = items.filter((n) => selected.has(n.key));
@@ -245,43 +269,54 @@ export default function NotificationsTab() {
         </div>
       </div>
 
+      {visible.length > 0 && (
+        <div className="notif-tab-bulkbar">
+          <input
+            type="checkbox"
+            checked={selected.size > 0 && selected.size === visible.length}
+            ref={(el) => {
+              if (el) {
+                el.indeterminate =
+                  selected.size > 0 && selected.size < visible.length;
+              }
+            }}
+            onChange={toggleSelectAll}
+            aria-label="Select all"
+          />
+          {selected.size > 0 ? (
+            <>
+              <span className="muted small">{selected.size} selected</span>
+              <button className="btn ghost btn-sm" onClick={() => bulkMarkRead(true)} disabled={setStates.isPending}>
+                Mark read
+              </button>
+              <button className="btn ghost btn-sm" onClick={() => bulkMarkRead(false)} disabled={setStates.isPending}>
+                Mark unread
+              </button>
+              <button className="btn ghost btn-sm" onClick={bulkArchive} disabled={setStates.isPending}>
+                Archive
+              </button>
+              {showArchived && (
+                <button className="btn ghost btn-sm" onClick={bulkUnarchive} disabled={setStates.isPending}>
+                  Unarchive
+                </button>
+              )}
+              <button className="btn ghost btn-sm" onClick={bulkCreateTasks}>
+                Create tasks
+              </button>
+              <button className="btn ghost btn-sm" onClick={() => setSelected(new Set())}>
+                Clear
+              </button>
+            </>
+          ) : (
+            <span className="muted small">Select all {visible.length}, or tick notifications to mark read or archive them together</span>
+          )}
+        </div>
+      )}
+
       {visible.length === 0 ? (
         <p className="muted">Nothing here.</p>
       ) : view === "list" ? (
         <>
-          <div className="notif-tab-bulkbar">
-            <input
-              type="checkbox"
-              checked={selected.size > 0 && selected.size === visible.length}
-              ref={(el) => {
-                if (el) {
-                  el.indeterminate =
-                    selected.size > 0 && selected.size < visible.length;
-                }
-              }}
-              onChange={toggleSelectAll}
-              aria-label="Select all"
-            />
-            {selected.size > 0 ? (
-              <>
-                <span className="muted small">{selected.size} selected</span>
-                <button className="btn ghost btn-sm" onClick={() => bulkMarkRead(true)}>
-                  Mark read
-                </button>
-                <button className="btn ghost btn-sm" onClick={() => bulkMarkRead(false)}>
-                  Mark unread
-                </button>
-                <button className="btn ghost btn-sm" onClick={bulkCreateTasks}>
-                  Create tasks
-                </button>
-                <button className="btn ghost btn-sm" onClick={bulkArchive}>
-                  Archive
-                </button>
-              </>
-            ) : (
-              <span className="muted small">Select all</span>
-            )}
-          </div>
           <div className="notif-tab-list">
           {visible.map((n) => {
             const s = stateByKey.get(n.key);
@@ -346,9 +381,18 @@ export default function NotificationsTab() {
                     marginBottom: 10,
                   }}
                 >
-                  <strong style={{ fontSize: "0.85rem" }}>
-                    {DOMAIN_LABEL[domain]}
-                  </strong>
+                  <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
+                    <input
+                      type="checkbox"
+                      disabled={colItems.length === 0}
+                      checked={colItems.length > 0 && colItems.every((n) => selected.has(n.key))}
+                      onChange={() => toggleSelectMany(colItems.map((n) => n.key))}
+                      aria-label={`Select all ${DOMAIN_LABEL[domain]}`}
+                    />
+                    <strong style={{ fontSize: "0.85rem" }}>
+                      {DOMAIN_LABEL[domain]}
+                    </strong>
+                  </label>
                   <span className="muted small">{colItems.length}</span>
                 </div>
                 <div className="stack-sm">
@@ -360,8 +404,15 @@ export default function NotificationsTab() {
                       const unread = !s?.read_at;
                       const archived = !!s?.archived_at;
                       return (
-                        <div key={n.key} className="task-card">
+                        <div key={n.key} className={`task-card${selected.has(n.key) ? " selected" : ""}`}>
                           <div className="task-card-top">
+                            <input
+                              type="checkbox"
+                              checked={selected.has(n.key)}
+                              onChange={() => toggleSelect(n.key)}
+                              aria-label="Select notification"
+                              style={{ marginTop: 3 }}
+                            />
                             <span className={`notif-ico ${n.domain}`}>
                               {DOMAIN_ICON[n.domain]}
                             </span>
