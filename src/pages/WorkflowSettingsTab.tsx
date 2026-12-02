@@ -81,8 +81,8 @@ export default function WorkflowSettingsTab() {
                   >
                     <option value="off">Off</option>
                     <option value="draft">Draft for approval</option>
-                    <option value="auto" disabled={w.template === "quote"}>
-                      {w.template === "quote" ? "Send automatically (not for quotations)" : "Send automatically"}
+                    <option value="auto" disabled={w.template === "quote" || w.template === "invoice"}>
+                      {w.template === "quote" || w.template === "invoice" ? "Send automatically (not with a PDF)" : "Send automatically"}
                     </option>
                   </select>
                   {w.mode === "auto" && (
@@ -102,7 +102,7 @@ export default function WorkflowSettingsTab() {
                   )}
                 </td>
                 <td>
-                  {w.template === "quote" || w.event_type === "supplier.rfq_reminder" ? (
+                  {w.template === "quote" || w.template === "invoice" || w.template === "ack" || w.event_type === "supplier.rfq_reminder" ? (
                     <span className="muted">All</span>
                   ) : (
                     <div className="chips">

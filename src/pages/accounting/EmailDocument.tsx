@@ -28,12 +28,21 @@ export default function EmailDocument({
   jobRef,
   onClose,
   onSent,
+  intro,
+  extraTo,
+  subjectPrefix,
 }: {
   doc: ArDocument;
   customer: InvoiceCustomer | null;
   jobRef: string | null;
   onClose: () => void;
   onSent?: () => void;
+  /** From the Outbox (0289): a line under the greeting, e.g. the overdue reminder. */
+  intro?: string;
+  /** Contacts ticked "Accounts" on the customer (0287). */
+  extraTo?: string[];
+  /** e.g. "Reminder: " for the overdue mail. */
+  subjectPrefix?: string;
 }) {
   const settings = useAccountingSettings().data;
   const { toast, error } = useToast();
@@ -46,14 +55,24 @@ export default function EmailDocument({
       .replace(/\{\{contact\}\}/g, customer?.bill_to_name || customer?.company || "")
       .replace(/\{\{total\}\}/g, money(doc.currency, Number(doc.balance_due || doc.total)))
       .replace(/\{\{due_date\}\}/g, doc.due_date ? formatDate(doc.due_date) : "");
-  const [to, setTo] = useState(customer?.billing_email || customer?.email || "");
-  const [subject, setSubject] = useState(merge(settings?.email_subject || "{{doc_type}} {{doc_number}} from ExPac Forwarding"));
-  const [body, setBody] = useState(
-    merge(
+  const [to, setTo] = useState(() => {
+    const main = customer?.billing_email || customer?.email || "";
+    const extra = (extraTo ?? []).filter((e) => e && e.toLowerCase() !== main.toLowerCase());
+    return [main, ...extra].filter(Boolean).join(", ");
+  });
+  const [subject, setSubject] = useState(
+    (subjectPrefix ?? "") + merge(settings?.email_subject || "{{doc_type}} {{doc_number}} from ExPac Forwarding"),
+  );
+  const [body, setBody] = useState(() => {
+    const base = merge(
       settings?.email_body ||
         "Dear {{contact}},\n\nPlease find attached {{doc_type}} {{doc_number}} for shipment {{job}}, amount {{total}}, due {{due_date}}.\n\nKind regards,\nExPac Forwarding",
-    ),
-  );
+    );
+    if (!intro?.trim()) return base;
+    // Under the greeting line when there is one, else at the top.
+    const cut = base.indexOf("\n\n");
+    return cut > 0 ? `${base.slice(0, cut)}\n\n${intro.trim()}${base.slice(cut)}` : `${intro.trim()}\n\n${base}`;
+  });
   const [busy, setBusy] = useState(false);
 
   async function send() {
