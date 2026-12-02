@@ -85,6 +85,8 @@ export function ContactsTab({ client, isAdmin }: { client: CustomerRecord; isAdm
               <th>Email</th>
               <th>Phone</th>
               <th>Mobile</th>
+              <th title="Copied on shipment update emails (Settings › Workflows)">Shipment updates</th>
+              <th title="Copied on invoices, statements and payment reminders">Accounts</th>
             </tr>
           </thead>
           <tbody>
@@ -103,6 +105,23 @@ export function ContactsTab({ client, isAdmin }: { client: CustomerRecord; isAdm
                 <td>{c.email || "—"}</td>
                 <td>{c.phone || "—"}</td>
                 <td>{c.mobile || "—"}</td>
+                {(["gets_updates", "gets_accounts"] as const).map((k) => (
+                  <td key={k}>
+                    <input
+                      type="checkbox"
+                      checked={!!c[k]}
+                      disabled={!c.email || save.isPending}
+                      title={c.email ? undefined : "Add an email address first"}
+                      onChange={(e) =>
+                        save.mutate(
+                          { id: c.id, values: { [k]: e.target.checked } },
+                          { onSuccess: () => toast("Saved"), onError: (er) => error(er.message) },
+                        )
+                      }
+                      aria-label={`${c.name} ${k === "gets_updates" ? "shipment updates" : "accounts"}`}
+                    />
+                  </td>
+                ))}
               </tr>
             ))}
           </tbody>

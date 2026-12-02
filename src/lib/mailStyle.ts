@@ -259,6 +259,6 @@ export function linkifyHtml(html: string): string {
  * for phishing) push mail into spam. Override with VITE_PUBLIC_APP_URL.
  */
 export const PUBLIC_APP_URL = (
-  (import.meta.env.VITE_PUBLIC_APP_URL as string | undefined) ||
+  (import.meta.env?.VITE_PUBLIC_APP_URL as string | undefined) ||
   "https://expac-motion.co.za"
 ).replace(/\/+$/, "");

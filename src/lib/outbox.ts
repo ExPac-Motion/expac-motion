@@ -108,6 +108,23 @@ export function useUpdateOutbox() {
   });
 }
 
+/** Customer contacts ticked for shipment updates (0287), by customer. */
+export function useUpdateContacts() {
+  return useQuery({
+    queryKey: ["client_contacts", "gets_updates"],
+    retry: false,
+    queryFn: async (): Promise<Map<string, string[]>> => {
+      const { data, error } = await supabase.from("client_contacts").select("client_id, email").eq("gets_updates", true);
+      const m = new Map<string, string[]>();
+      if (error) return m; // before 0287
+      for (const c of (data ?? []) as { client_id: string; email: string | null }[]) {
+        if (c.email) m.set(c.client_id, [...(m.get(c.client_id) ?? []), c.email]);
+      }
+      return m;
+    },
+  });
+}
+
 /** Freight-mode choices for a workflow (prefix match on the shipment mode). */
 export const WORKFLOW_MODES: { value: string; label: string }[] = [
   { value: "Air", label: "Air" },
@@ -120,5 +137,7 @@ export const WORKFLOW_MODES: { value: string; label: string }[] = [
 export function triggerLabel(w: Pick<MailWorkflow, "event_type" | "statuses">): string {
   if (w.event_type === "shipment.status_changed") return `Status set to ${w.statuses.join(" / ")}`;
   if (w.event_type === "quote.changed") return "A sent quotation changes";
+  if (w.event_type === "shipment.eta_changed") return "ETA moves 1+ day after departure";
+  if (w.event_type === "shipment.docs_missing") return "Commercial invoice / packing list missing 3 days before ETD";
   return w.event_type;
 }

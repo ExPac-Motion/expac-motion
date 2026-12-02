@@ -19,7 +19,14 @@ import {
   useSendQuoteMessage,
 } from "../../lib/hooks";
 import { buildQuoteCommsEmail, buildShipmentEmail } from "../../lib/mailTemplates";
-import { useMailWorkflows, useOutbox, useUpdateOutbox, type MailWorkflow, type OutboxItem } from "../../lib/outbox";
+import {
+  useMailWorkflows,
+  useOutbox,
+  useUpdateContacts,
+  useUpdateOutbox,
+  type MailWorkflow,
+  type OutboxItem,
+} from "../../lib/outbox";
 import type { Job, Quote } from "../../lib/types";
 
 const splitEmails = (s: string) =>
@@ -48,6 +55,7 @@ export default function OutboxTab() {
   const jobsQ = useJobs();
   const quotesQ = useQuotes();
   const update = useUpdateOutbox();
+  const contactsQ = useUpdateContacts();
   const sendJob = useSendMessage();
   const sendQuote = useSendQuoteMessage();
   const [open, setOpen] = useState<Row | null>(null);
@@ -61,6 +69,10 @@ export default function OutboxTab() {
     return (outboxQ.data ?? []).map((item) => {
       const job = item.job_id ? jobs.get(item.job_id) : undefined;
       const quote = item.quote_id ? quotes.get(item.quote_id) : undefined;
+      // The customer's main email plus contacts ticked for shipment updates.
+      const main = job?.client?.email ?? quote?.client?.email ?? "";
+      const extra = item.client_id ? contactsQ.data?.get(item.client_id) ?? [] : [];
+      const to = [main, ...extra.filter((e) => e.toLowerCase() !== main.toLowerCase())].filter(Boolean).join(", ");
       return {
         item,
         workflow: wf.get(item.workflow_key),
@@ -68,11 +80,11 @@ export default function OutboxTab() {
         quote,
         ref: job?.reference ?? quote?.reference ?? "-",
         customer: job?.client?.company ?? quote?.client?.company ?? "-",
-        to: job?.client?.email ?? quote?.client?.email ?? "",
+        to,
         link: job ? `/jobs/${job.id}?comms=1` : quote ? `/quotes/${quote.id}/view` : "/ops?tab=outbox",
       };
     });
-  }, [outboxQ.data, workflowsQ.data, jobsQ.data, quotesQ.data]);
+  }, [outboxQ.data, workflowsQ.data, jobsQ.data, quotesQ.data, contactsQ.data]);
 
   if (outboxQ.isLoading || workflowsQ.isLoading || jobsQ.isLoading || quotesQ.isLoading) return <Loading />;
   if (outboxQ.data === null) return <ErrorNote error={new Error("The Outbox needs migration 0286 in Supabase.")} />;
@@ -104,7 +116,7 @@ export default function OutboxTab() {
     let ok = 0;
     for (const r of waiting.filter((x) => selected.has(x.item.id))) {
       try {
-        await send(r, r.to ? [r.to] : [], [], r.item.remarks ?? "");
+        await send(r, splitEmails(r.to), [], r.item.remarks ?? "");
         ok += 1;
       } catch (e) {
         await update.mutateAsync({ ids: [r.item.id], patch: { error: e instanceof Error ? e.message : "Could not send" } }).catch(() => undefined);
@@ -199,7 +211,13 @@ export default function OutboxTab() {
                     </td>
                     <td>{r.customer}</td>
                     <td>{r.to || <span style={{ color: "var(--orange-ink)" }}>No email</span>}</td>
-                    <td>{formatDateTime(r.item.created_at)}</td>
+                    <td>
+                      {r.item.status === "scheduled" ? (
+                        <span title="Sends automatically unless cancelled">Sends {formatDateTime(r.item.send_at)}</span>
+                      ) : (
+                        formatDateTime(r.item.created_at)
+                      )}
+                    </td>
                     <td style={{ whiteSpace: "nowrap" }}>
                       <button className="btn btn-sm" onClick={() => setOpen(r)}>
                         Check &amp; send
@@ -230,6 +248,7 @@ export default function OutboxTab() {
                 <th>Status</th>
                 <th>When</th>
                 <th>By</th>
+                <th />
               </tr>
             </thead>
             <tbody>
@@ -246,7 +265,20 @@ export default function OutboxTab() {
                     </span>
                   </td>
                   <td>{formatDateTime(r.item.sent_at ?? r.item.updated_at)}</td>
-                  <td>{nameOf(r.item.sent_by)}</td>
+                  <td>{r.item.status === "sent" ? nameOf(r.item.sent_by) || "Automatic" : ""}</td>
+                  <td>
+                    {r.item.status === "failed" && (
+                      <>
+                        <span className="small" style={{ color: "var(--orange-ink)" }}>{r.item.error}</span>{" "}
+                        <button
+                          className="btn ghost btn-sm"
+                          onClick={() => update.mutate({ ids: [r.item.id], patch: { status: "waiting" } }, { onError: fail })}
+                        >
+                          Back to drafts
+                        </button>
+                      </>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
