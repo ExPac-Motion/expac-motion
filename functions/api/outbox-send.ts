@@ -12,13 +12,14 @@
  *
  * Supplier mails (0288) use src/lib/supplierMail and the recipients on the
  * row. The website enquiry thank-you (0289) goes to the address on the row.
- * Quotation and invoice mails are never automatic (their PDF is made in the
+ * Quotation mails (auto) go without the PDF, with a "View your quotation"
+ * portal button; invoice mails are never automatic (their PDF is made in the
  * browser).
  *
  * Env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, CRON_SECRET
  * Not part of the Vite / tsc build; Cloudflare builds functions/ on its own.
  */
-import { buildShipmentEmail } from "../../src/lib/mailTemplates";
+import { buildQuoteAutoEmail, buildShipmentEmail } from "../../src/lib/mailTemplates";
 import { buildAckEmail, buildSupplierEmail } from "../../src/lib/supplierMail";
 
 const BCC = ["support@expac.co.za"];
@@ -129,6 +130,59 @@ async function sendSupplier(db, env, origin, item, wf, settings) {
   return 1;
 }
 
+/** A quotation mail (auto): the Quotation Comms email without the PDF,
+ *  with a "View your quotation" portal button, to the customer's email and
+ *  the contacts ticked for updates; recorded in the quote's Comms history.
+ *  A quote for a lead (no customer, so no portal) goes back to Waiting so
+ *  someone sends it from the Outbox with the PDF. */
+async function sendQuote(db, env, origin, item, settings) {
+  if (!item.quote_id) throw new Error("Quotation not found");
+  const quote = (await db.get(
+    "quotes?id=eq." + item.quote_id +
+      "&select=*,client:clients!quotes_client_id_fkey(id,company,email),lead:leads!quotes_lead_id_fkey(id,company,contact,email),supplier:suppliers(id,company,email)",
+  ))[0];
+  if (!quote) throw new Error("Quotation not found");
+  if (!quote.client_id) {
+    await db.patch(
+      "mail_outbox?id=eq." + item.id,
+      { status: "waiting", sent_at: null, error: "For a lead (no portal), open it and send it with the PDF", updated_at: new Date().toISOString() },
+      false,
+    );
+    return 0;
+  }
+  const to = [];
+  if (quote.client && quote.client.email) to.push(quote.client.email);
+  const contacts = await db.get("client_contacts?select=email&client_id=eq." + quote.client_id + "&gets_updates=is.true");
+  for (const c of contacts) if (c.email && !to.some((x) => x.toLowerCase() === c.email.toLowerCase())) to.push(c.email);
+  if (!to.length) throw new Error("No email address for the customer");
+  const remarks = item.remarks || "";
+  const mail = buildQuoteAutoEmail(quote, remarks, settings.quotation_comms, settings.mail_signature_html);
+  const cc = CC.filter((a) => !to.includes(a));
+  const res = await fetch(origin + "/api/send-mail", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-cron-key": env.CRON_SECRET },
+    body: JSON.stringify({ to, cc, bcc: BCC, subject: mail.subject, html: mail.html, text: mail.text, fromName: FROM_NAME, replyTo: REPLY_TO }),
+  });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok || out.error || !out.id) throw new Error(out.error || "Mail service returned " + res.status);
+  await db.post("quote_messages", {
+    quote_id: quote.id,
+    kind: "email",
+    direction: "out",
+    to_emails: to,
+    cc_emails: cc,
+    subject: mail.subject,
+    body: mail.text,
+    remarks,
+    status: "sent",
+    provider_id: out.id,
+    sent_at: new Date().toISOString(),
+    created_by: null,
+  });
+  await db.patch("mail_outbox?id=eq." + item.id, { error: null }, false);
+  return 1;
+}
+
 export async function onRequestPost(context) {
   const env = context.env || {};
   const cronKey = context.request.headers.get("x-cron-key");
@@ -144,7 +198,7 @@ export async function onRequestPost(context) {
   if (!due.length) return json({ sent: 0 });
 
   const settings = (await db.get(
-    "company_settings?id=eq.1&select=shipment_comms,mail_signature_html,mail_sender_name,mail_reply_to",
+    "company_settings?id=eq.1&select=shipment_comms,quotation_comms,mail_signature_html,mail_sender_name,mail_reply_to",
   ))[0] || {};
   const workflows = new Map(
     (await db.get("mail_workflows?select=key,template,label")).map((w) => [w.key, w]),
@@ -179,6 +233,10 @@ export async function onRequestPost(context) {
       }
       if (wf && wf.template === "supplier") {
         sent += await sendSupplier(db, env, origin, item, wf, settings);
+        continue;
+      }
+      if (wf && wf.template === "quote") {
+        sent += await sendQuote(db, env, origin, item, settings);
         continue;
       }
       if (!wf || wf.template !== "shipment" || !item.job_id) throw new Error("Only shipment mails are sent automatically");
