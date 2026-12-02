@@ -17,6 +17,7 @@ import {
 import { useToast } from "../../components/Toast";
 import {
   useDeleteOpsTasksBulk,
+  useMyProfile,
   useOpsTasks,
   useProfiles,
   useSaveOpsTask,
@@ -55,6 +56,9 @@ function dueLabel(t: OpsTask, today: string): string {
 
 type StatusFilter = "all" | OpsTaskStatus;
 type ScopeFilter = "all" | "linked" | "standalone";
+/** Whose tasks (0282): yours (the default), nobody's, or everyone's. */
+type OwnerFilter = "mine" | "unassigned" | "everyone";
+const OWNER_LABEL: Record<OwnerFilter, string> = { mine: "My tasks", unassigned: "Unassigned", everyone: "Everyone" };
 type View = "list" | "board";
 
 const STATUS_LABEL: Record<OpsTaskStatus, string> = {
@@ -90,6 +94,9 @@ export default function TasksNotes({ focus }: { focus?: string }) {
   const [view, setView] = useState<View>("board");
   const [statusF, setStatusF] = useState<StatusFilter>("all");
   const [scopeF, setScopeF] = useState<ScopeFilter>("all");
+  const me = useMyProfile().data?.id;
+  // A deep link (e.g. "overdue" from the dashboard) shows everyone's.
+  const [ownerF, setOwnerF] = useState<OwnerFilter>(focus ? "everyone" : "mine");
   const [search, setSearch] = useState("");
   const [edit, setEdit] = useState<OpsTask | null>(null);
   const [creating, setCreating] = useState(false);
@@ -129,18 +136,29 @@ export default function TasksNotes({ focus }: { focus?: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.state, all]);
 
+  // Notes are yours when you wrote them; tasks when they're assigned to you.
+  const owned = useMemo(() => {
+    if (ownerF === "everyone") return all;
+    if (ownerF === "unassigned") return all.filter((t) => t.kind === "task" && !t.assigned_to);
+    return all.filter((t) => (t.kind === "note" ? t.created_by === me : t.assigned_to === me));
+  }, [all, ownerF, me]);
+  const unassignedOpen = useMemo(
+    () => all.filter((t) => t.kind === "task" && t.status !== "done" && !t.assigned_to).length,
+    [all],
+  );
+
   const counts = useMemo(() => {
-    const open = all.filter((t) => t.kind === "task" && t.status !== "done");
+    const open = owned.filter((t) => t.kind === "task" && t.status !== "done");
     return {
       open: open.length,
       dueToday: open.filter((t) => t.due_date === today && !over(t)).length,
       overdue: open.filter(over).length,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [all, clock]);
+  }, [owned, clock]);
 
   const rows = useMemo(() => {
-    let list = all;
+    let list = owned;
     if (statusF !== "all") list = list.filter((t) => t.status === statusF);
     if (scopeF === "linked")
       list = list.filter((t) => t.job_id || t.quote_id || t.client_id);
@@ -178,7 +196,7 @@ export default function TasksNotes({ focus }: { focus?: string }) {
       if (b.due_date) return 1;
       return b.created_at.localeCompare(a.created_at);
     });
-  }, [all, statusF, scopeF, search, focus, today]);
+  }, [owned, statusF, scopeF, search, focus, today]);
 
   const sel = useRowSelection(all, rows);
   const [toolsSlot, setToolsSlot] = useState<HTMLDivElement | null>(null);
@@ -391,6 +409,14 @@ export default function TasksNotes({ focus }: { focus?: string }) {
         }
         filters={
           <>
+            <div className="chips">
+              {(["mine", "unassigned", "everyone"] as OwnerFilter[]).map((o) => (
+                <button key={o} className={`chip${ownerF === o ? " on" : ""}`} onClick={() => setOwnerF(o)}>
+                  {OWNER_LABEL[o]}
+                  {o === "unassigned" && unassignedOpen > 0 ? ` (${unassignedOpen})` : ""}
+                </button>
+              ))}
+            </div>
             <div className="chips">
               {(["list", "board"] as View[]).map((v) => (
                 <button

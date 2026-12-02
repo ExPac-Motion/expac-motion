@@ -1609,6 +1609,8 @@ export interface Job {
   etd_changed_at?: string | null;
   etd_changed_source?: string | null;
   reference: string;
+  /** Shipment owner (0281): who hears about this shipment and owns its tasks. */
+  ops_owner_id?: string | null;
   /** Private key on the Live Tracking link (0186); unlocks customer,
    *  shipper and PO on the public track page. Undefined before 0186. */
   track_key?: string;
@@ -1715,6 +1717,7 @@ export type JobPatch = Partial<
   Pick<
     Job,
     | "po_no"
+    | "ops_owner_id"
     | "shipment_status"
     | "notes"
     | "invoiced_at"
@@ -1856,6 +1859,8 @@ export interface OpsTask {
   /** Set when this task was created from the Notifications tab, traces it
    *  back to the notification that prompted it. */
   source_notification_key: string | null;
+  /** Department the task was routed to when it was given an owner (0282). */
+  department?: string | null;
   /** Customer Portal (0143): shown to the customer / raised by the customer. */
   portal_visible?: boolean;
   from_portal?: boolean;

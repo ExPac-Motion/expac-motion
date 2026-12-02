@@ -16263,3 +16263,20 @@ button.sa-link:hover .v b {
   background: var(--orange);
   color: #fff;
 }
+
+/* Shipment page header: the shipment owner (0281). */
+.ws-owner {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 12px;
+}
+.ws-owner .k {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.ws-owner select,
+select.job-owner {
+  width: auto;
+  max-width: 160px;
+}

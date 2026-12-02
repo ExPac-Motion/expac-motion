@@ -128,6 +128,7 @@ export default function ShipmentWorkspacePage() {
   const can = useCan();
   const canDelete = can("delete");
   const { toast, error: toastError } = useToast();
+  const staff = (useProfiles().data ?? []).filter((p) => p.role === "admin" || p.role === "user");
   // ?comms=1 (from a notification or the Inbox) opens Messages straight away.
   const [railOpen, setRailOpen] = useState(() => params.get("comms") === "1");
   const [railRemarks, setRailRemarks] = useState("");
@@ -256,6 +257,25 @@ export default function ShipmentWorkspacePage() {
             {job.mode} · <b>{codeOf(job.origin) || "—"}</b> → <b>{codeOf(job.destination) || "—"}</b>
           </span>
           <span className="ws-customer">{job.client?.company ?? "No customer"}</span>
+          <label className="ws-owner" title="Shipment owner: hears about this shipment and owns its tasks">
+            <span className="k">Owner</span>
+            <select
+              value={job.ops_owner_id ?? ""}
+              disabled={updateJob.isPending}
+              onChange={(e) =>
+                updateJob
+                  .mutateAsync({ id: job.id, patch: { ops_owner_id: e.target.value || null } })
+                  .then(() => toast("Owner updated"), (err: unknown) => toastError(err instanceof Error ? err.message : "Could not save"))
+              }
+            >
+              <option value="">No owner</option>
+              {staff.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.full_name || "Unnamed"}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
         <div className="ws-tiles">
           <div className="ws-tile">
