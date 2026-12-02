@@ -613,7 +613,8 @@ export function buildSupplierCommsEmail(
 ): BuiltEmail {
   const transporter = opts.partnerKind === "transporter";
   const lines = [
-    opts.company ? `Good day ${opts.company},` : "Good day,",
+    ...(opts.company ? [`${opts.company},`, ""] : []),
+    "Good day,",
     "",
     opts.message.trim(),
     "",
