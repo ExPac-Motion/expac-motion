@@ -16354,3 +16354,129 @@ select.job-owner {
 .inv-date {
   max-width: 140px;
 }
+
+/* ---------- Motion AI colour sequence (02/12/2026) ----------
+   Motion AI's own palette: silver #d4d4d4, cyan #67e8f9, grey #858585,
+   steel blue #4a7fb5, navy #0b3577, ink #212529. Scoped to the panel;
+   the approval cards keep the app's green / amber / orange states. */
+.mai-panel {
+  --mai-silver: #d4d4d4;
+  --mai-cyan: #67e8f9;
+  --mai-grey: #858585;
+  --mai-steel: #4a7fb5;
+  --mai-navy: #0b3577;
+  --mai-ink: #212529;
+  --mai-mist: #eef2f7;
+  color: var(--mai-ink);
+  border-left-color: var(--mai-silver);
+}
+.mai-head {
+  background: linear-gradient(120deg, var(--mai-ink) 0%, var(--mai-navy) 45%, var(--mai-steel) 100%);
+  border-bottom: 2px solid var(--mai-cyan);
+}
+.mai-title svg {
+  color: var(--mai-cyan);
+  filter: drop-shadow(0 0 4px rgba(103, 232, 249, 0.6));
+}
+.mai-head .link-btn,
+.mai-close {
+  color: var(--mai-silver);
+}
+.mai-close:hover {
+  color: var(--mai-cyan);
+}
+.mai-body {
+  background: var(--mai-mist);
+}
+.mai-empty {
+  color: var(--mai-grey);
+}
+.mai-starters .btn {
+  background: var(--mai-navy);
+  border-color: var(--mai-navy);
+  color: #fff;
+}
+.mai-starters .btn:hover:not(:disabled) {
+  background: var(--mai-steel);
+  border-color: var(--mai-steel);
+}
+.mai-starters .btn.outline {
+  background: #fff;
+  border-color: var(--mai-steel);
+  color: var(--mai-navy);
+}
+.mai-starters .btn.outline:hover:not(:disabled) {
+  background: #e6f9fd;
+  border-color: var(--mai-cyan);
+  color: var(--mai-navy);
+}
+.mai-msg.user {
+  background: var(--mai-navy);
+  color: #fff;
+}
+.mai-msg.assistant {
+  border-color: var(--mai-silver);
+  box-shadow: 0 1px 2px rgba(11, 53, 119, 0.06);
+}
+.mai-working {
+  color: var(--mai-steel);
+}
+.mai-input {
+  background: #fff;
+  border-top-color: var(--mai-silver);
+}
+.mai-input textarea {
+  border-color: var(--mai-silver);
+  color: var(--mai-ink);
+}
+.mai-input textarea::placeholder {
+  color: var(--mai-grey);
+}
+.mai-input textarea:focus {
+  border-color: var(--mai-steel);
+  box-shadow: 0 0 0 3px rgba(103, 232, 249, 0.35);
+}
+.mai-input .btn:not(.outline) {
+  background: var(--mai-navy);
+  border-color: var(--mai-navy);
+  color: #fff;
+}
+.mai-input .btn:not(.outline):hover:not(:disabled) {
+  background: var(--mai-steel);
+  border-color: var(--mai-steel);
+}
+.mai-input .btn:not(.outline):disabled {
+  background: var(--mai-silver);
+  border-color: var(--mai-silver);
+  color: #fff;
+}
+.mai-input .btn.outline {
+  border-color: var(--mai-steel);
+  color: var(--mai-navy);
+}
+.mai-input .btn.outline:hover:not(:disabled) {
+  background: #e6f9fd;
+  border-color: var(--mai-cyan);
+}
+.mai-card {
+  border-color: var(--mai-silver);
+  border-left-color: var(--mai-steel);
+}
+.mai-drop {
+  outline-color: var(--mai-cyan);
+}
+/* Top bar Motion AI button: the spark in Motion AI's cyan, glowing; steel
+   blue to navy when the panel is open. */
+.icon-btn.mai-toggle {
+  color: #67e8f9;
+}
+.icon-btn.mai-toggle svg {
+  filter: drop-shadow(0 0 4px rgba(103, 232, 249, 0.55));
+}
+.icon-btn.mai-toggle:hover {
+  color: #a5f3fc;
+}
+.icon-btn.mai-toggle.active {
+  background: linear-gradient(135deg, #0b3577, #4a7fb5);
+  color: #67e8f9;
+}
