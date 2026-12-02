@@ -16336,3 +16336,16 @@ select.job-owner {
 .notes-older-head {
   margin-top: 6px;
 }
+
+/* Control Tower › Outbox (0286). */
+.outbox-h {
+  margin: 18px 0 8px;
+  font-size: 0.95rem;
+}
+.outbox-preview {
+  width: 100%;
+  height: 420px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}

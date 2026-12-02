@@ -60,6 +60,7 @@ import SageSettingsTab from "./SageSettingsTab";
 import OperationsSettingsTab from "./OperationsSettingsTab";
 import SystemHealthTab from "./SystemHealthTab";
 import NotificationSettingsTab from "./NotificationSettingsTab";
+import WorkflowSettingsTab from "./WorkflowSettingsTab";
 import MotionAiSettingsTab from "./MotionAiSettingsTab";
 import MotionAiKnowledgeTab from "./MotionAiKnowledgeTab";
 import AppearanceSettingsTab from "./AppearanceSettingsTab";
@@ -85,6 +86,7 @@ type Tab =
   | "sage"
   | "health"
   | "notifications"
+  | "workflows"
   | "motionai"
   | "aiknowledge"
   | "wmswarehouses"
@@ -122,6 +124,7 @@ const GROUPS: { title: string; tabs: { key: Tab; label: string }[] }[] = [
       { key: "replies", label: "Shipment Replies" },
       { key: "qcomms", label: "Quotation Comms" },
       { key: "qreplies", label: "Quotation Replies" },
+      { key: "workflows", label: "Workflows" },
     ],
   },
   {
@@ -201,6 +204,7 @@ export default function SettingsPage() {
           {tab === "sage" && <SageSettingsTab />}
           {tab === "health" && <SystemHealthTab />}
           {tab === "notifications" && <NotificationSettingsTab />}
+          {tab === "workflows" && <WorkflowSettingsTab />}
           {tab === "motionai" && <MotionAiSettingsTab />}
           {tab === "aiknowledge" && <MotionAiKnowledgeTab />}
           {tab === "wmswarehouses" && <WmsSettings embedded view="warehouses" />}

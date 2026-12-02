@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { alertsOn, notifyNewMail } from "../lib/inboxAlerts";
+import { useOutbox } from "../lib/outbox";
 import {
   DEFAULT_PREFS,
   showDesktopAlert,
@@ -44,6 +45,7 @@ const NAV: NavModule[] = [
     children: [
       { to: "/ops?tab=tasks", label: "Tasks & Notes" },
       { to: "/ops?tab=notifications", label: "Notifications" },
+      { to: "/ops?tab=outbox", label: "Outbox" },
       { to: "/ops?tab=calendar", label: "Calendar" },
       { to: "/ops?tab=tracking", label: "Live Tracking" },
       { to: "/ops?tab=docvault", label: "Document Vault" },
@@ -301,6 +303,8 @@ export default function Layout() {
   // settings say (Control Tower › Notifications › My settings).
   const isStaffLogin = profileQ.data?.role === "admin" || profileQ.data?.role === "user";
   const myRowsQ = useMyNotificationRows(isStaffLogin);
+  // Emails waiting for approval (0286), counted on Control Tower › Outbox.
+  const outboxWaiting = (useOutbox(isStaffLogin).data ?? []).filter((i) => i.status === "waiting").length;
   const myPrefsQ = useMyNotificationPrefs();
   const knownNotifs = useRef<Set<string> | null>(null);
   useEffect(() => {
@@ -332,6 +336,7 @@ export default function Layout() {
   /** The count on one menu link. */
   const linkCount = (to: string): number => {
     if (to.includes("tab=inbox")) return unread;
+    if (to.includes("tab=outbox")) return outboxWaiting;
     if (!nc) return 0;
     const byLink: Record<string, number> = {
       "/jobs": nc.jobs_active,

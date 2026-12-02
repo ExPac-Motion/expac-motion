@@ -13,6 +13,7 @@ import { isTracked, trackingTone } from "../lib/tracking";
 import { isShipmentComplete } from "../lib/types";
 import TasksNotes from "./ops/TasksNotes";
 import NotificationsTab from "./ops/NotificationsTab";
+import OutboxTab from "./ops/OutboxTab";
 import CalendarBoard from "./ops/CalendarBoard";
 import LiveTracking from "./ops/LiveTracking";
 import DocumentVaultTab from "./ops/DocumentVaultTab";
@@ -24,6 +25,7 @@ import { listAiActions, listAiEvents } from "../lib/motionAi";
 type Tab =
   | "tasks"
   | "notifications"
+  | "outbox"
   | "calendar"
   | "tracking"
   | "docvault"
@@ -160,6 +162,7 @@ export default function OpsControlTowerPage() {
 
       {tab === "tasks" && <TasksNotes focus={focus} />}
       {tab === "notifications" && <NotificationsTab />}
+      {tab === "outbox" && <OutboxTab />}
       {tab === "calendar" && <CalendarBoard />}
       {tab === "tracking" && <LiveTracking />}
       {tab === "docvault" && <DocumentVaultTab />}
