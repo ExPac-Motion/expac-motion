@@ -18,6 +18,8 @@ export interface DepartmentDefault {
   department: Department;
   default_user_id: string | null;
   manager_user_id: string | null;
+  /** Working days overdue before the manager hears (0284); undefined before 0284. */
+  escalate_after_days?: number;
 }
 
 export interface NotificationRule {
@@ -60,7 +62,7 @@ export function useDepartmentDefaults() {
   return useQuery({
     queryKey: ["department_defaults"],
     retry: false,
-    queryFn: async () => unwrap<DepartmentDefault[]>(await supabase.from("department_defaults").select("department, default_user_id, manager_user_id")),
+    queryFn: async () => unwrap<DepartmentDefault[]>(await supabase.from("department_defaults").select("*")),
   });
 }
 
