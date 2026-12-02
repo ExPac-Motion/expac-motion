@@ -28,6 +28,7 @@ import { OPTIONAL_STEP, stepLabel, timelineDb, todayIso, useJobTimeline, type Ti
 import { isDelivered, isShipmentComplete, type Job, type OpsTask, type OpsTaskPatch, type ShipmentDocument } from "../../lib/types";
 import Modal from "../../components/Modal";
 import ShipmentWms from "../wms/ShipmentWms";
+import NotesPanel from "../../components/NotesPanel";
 import {
   ConsolSection,
   CreateQuoteForJob,
@@ -48,7 +49,7 @@ import InvoicingTab from "../accounting/InvoicingTab";
  * Activity. Built from the same pieces as the View window.
  */
 
-const TABS = ["overview", "timeline", "cargo", "wms", "documents", "tasks", "partners", "financials", "invoicing", "activity"] as const;
+const TABS = ["overview", "timeline", "cargo", "wms", "documents", "tasks", "notes", "partners", "financials", "invoicing", "activity"] as const;
 type Tab = (typeof TABS)[number];
 const TAB_LABEL: Record<Tab, string> = {
   overview: "Overview",
@@ -57,6 +58,7 @@ const TAB_LABEL: Record<Tab, string> = {
   wms: "Motion WMS",
   documents: "Documents",
   tasks: "Tasks",
+  notes: "Notes",
   partners: "Suppliers",
   financials: "Financials",
   invoicing: "Invoicing",
@@ -351,6 +353,11 @@ export default function ShipmentWorkspacePage() {
         {tab === "documents" && <DocumentsTab job={job} docs={docs} required={required} />}
         {tab === "tasks" && (
           <RecordTasks tasks={tasks} defaults={{ job_id: job.id, client_id: job.client_id, title: "" }} empty="No tasks for this shipment." />
+        )}
+        {tab === "notes" && (
+          <div className="panel ws-panel">
+            <NotesPanel kind="job" id={job.id} />
+          </div>
         )}
         {tab === "partners" && <PartnersTab job={job} quote={quoteQ.data ?? null} />}
         {tab === "financials" && <FinancialsTab job={job} quote={quoteQ.data ?? null} loading={quoteQ.isLoading} />}

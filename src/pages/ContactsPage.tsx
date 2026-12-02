@@ -1,3 +1,4 @@
+import NotesPanel from "../components/NotesPanel";
 import {
   useEffect,
   useMemo,
@@ -1143,7 +1144,7 @@ function ContactRecord({
     ? null
     : (mirrorSource(kind, record) ?? { kind: kind as PartnerKind, id: record.id });
 
-  type Tab = "overview" | "contacts" | "coverage" | "rates" | "logins" | "invoices" | "compliance" | "mail" | "tasks";
+  type Tab = "overview" | "contacts" | "coverage" | "rates" | "logins" | "invoices" | "compliance" | "mail" | "tasks" | "notes";
   const tabs: Tab[] = [
     "overview",
     ...(isPartner ? (["contacts"] as Tab[]) : []),
@@ -1154,6 +1155,7 @@ function ContactRecord({
     ...(isPartner ? (["compliance"] as Tab[]) : []),
     "mail",
     ...(linkKey ? (["tasks"] as Tab[]) : []),
+    ...(kind !== "client" ? (["notes"] as Tab[]) : []),
   ];
   const TAB_LABEL: Record<Tab, string> = {
     overview: "Overview",
@@ -1165,6 +1167,7 @@ function ContactRecord({
     compliance: "Compliance",
     mail: "Mail history",
     tasks: "Tasks",
+    notes: "Notes",
   };
   const tabParam = params.get("tab") as Tab | null;
   const tab: Tab = tabParam && tabs.includes(tabParam) ? tabParam : "overview";
@@ -1509,6 +1512,7 @@ function ContactRecord({
             empty={`No tasks for this ${label}.`}
           />
         )}
+        {tab === "notes" && kind !== "client" && <NotesPanel kind={kind} id={record.id} />}
       </div>
 
       {mailing && isPartner && (

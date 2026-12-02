@@ -1,3 +1,4 @@
+import NotesPanel from "../../components/NotesPanel";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { PageHeader } from "../../components/common";
@@ -45,6 +46,7 @@ type Tab =
   | "activity"
   | "account"
   | "messages"
+  | "notes"
   | "mail";
 
 const TABS: [Tab, string][] = [
@@ -61,6 +63,7 @@ const TABS: [Tab, string][] = [
   ["activity", "Quotes & Shipments"],
   ["account", "Invoices & Account"],
   ["messages", "Messages"],
+  ["notes", "Notes"],
   ["mail", "Mail history"],
 ];
 
@@ -391,6 +394,14 @@ export default function CustomerRecordPage() {
                 <h3>Portal messages (General, not about a shipment)</h3>
               </div>
               <ClientChatThread clientId={id} company={customerQ.data.company} clientEmail={customerQ.data.email} />
+            </div>
+          )}
+          {tab === "notes" && (
+            <div className="panel cr-section">
+              <div className="cr-section-head">
+                <h3>Notes</h3>
+              </div>
+              <NotesPanel kind="client" id={id} />
             </div>
           )}
           {tab === "mail" && (
