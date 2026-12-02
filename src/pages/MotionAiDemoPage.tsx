@@ -56,7 +56,7 @@ export default function MotionAiDemoPage() {
       </main>
       <MotionAiPanel
         onClose={() => undefined}
-        initialTurns={[
+        initialTurns={new URLSearchParams(window.location.search).has("empty") ? [] : [
           { key: "1", role: "user", text: "Which shipments arrive in the next 5 days?" },
           {
             key: "2",
