@@ -16349,3 +16349,8 @@ select.job-owner {
   border-radius: 8px;
   background: #fff;
 }
+
+/* Supplier invoices grid: editable invoice / due dates. */
+.inv-date {
+  max-width: 140px;
+}
