@@ -25,7 +25,7 @@ export default function HubManager() {
   const items = q.data ?? [];
 
   return (
-    <div className="panel" style={{ marginTop: 18 }}>
+    <div className="panel" style={{ gridColumn: "1 / -1", minWidth: 0, margin: 0 }}>
       <div className="ph-head">
         <h3>Information Hub</h3>
         <button type="button" className="btn" onClick={() => setEditing("new")}>
