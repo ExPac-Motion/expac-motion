@@ -643,7 +643,7 @@ export function buildSupplierCommsEmail(
     "Support at EXPAC (ZAJNB)",
     RULE,
   ];
-  const tpl = withoutTypedSignature({ subject: "", body: lines.join("\n") }, signatureHtml);
+  const tpl = withoutTypedSignature({ subject: "", body: lines.filter((l) => l !== RULE).join("\n") }, signatureHtml);
   // No private key: the tracking page shows the status only.
   const entity = { reference: job.reference };
   const step = progressStep(job.shipment_status);
