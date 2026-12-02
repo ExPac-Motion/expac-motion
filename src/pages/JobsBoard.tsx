@@ -36,6 +36,7 @@ import {
   useMarkJobMessagesRead,
   useOpsTasks,
   useJobTracking,
+  useProfiles,
   useSetJobMilestone,
   refreshShipmentData,
   useShipmentDocuments,
@@ -517,6 +518,12 @@ export default function JobsBoard({ mode }: { mode: BoardMode }) {
     for (const h of hubSyncQ.data ?? []) m.set(h.job_id, [...(m.get(h.job_id) ?? []), h]);
     return m;
   }, [hubSyncQ.data]);
+  // Staff logins, for the shipment Owner column (0281).
+  const profilesQ = useProfiles();
+  const staff = useMemo(
+    () => (profilesQ.data ?? []).filter((p) => p.role === "admin" || p.role === "user"),
+    [profilesQ.data],
+  );
   const openTaskJobIds = useMemo(
     () =>
       new Set(
@@ -1059,6 +1066,29 @@ export default function JobsBoard({ mode }: { mode: BoardMode }) {
         ),
       },
       {
+        key: "owner",
+        header: "Owner",
+        width: 150,
+        sortValue: (j) => staff.find((p) => p.id === j.ops_owner_id)?.full_name ?? "",
+        render: (j) => (
+          <select
+            className="job-owner"
+            value={j.ops_owner_id ?? ""}
+            onClick={(e) => e.stopPropagation()}
+            onChange={(e) => save(j.id, { ops_owner_id: e.target.value || null })}
+            aria-label={`Owner of ${j.reference}`}
+            title="Shipment owner: hears about this shipment and owns its tasks"
+          >
+            <option value="">No owner</option>
+            {staff.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.full_name || "Unnamed"}
+              </option>
+            ))}
+          </select>
+        ),
+      },
+      {
         key: "wms_status",
         header: "WMS Status",
         width: 190,
@@ -1280,7 +1310,7 @@ export default function JobsBoard({ mode }: { mode: BoardMode }) {
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sel, mode, modeTab, unreadJobIds, openTaskJobIds, mailedToday, sentTodayQ.isLoading, quoteById, partnerNames, hubsByJob],
+    [sel, mode, modeTab, unreadJobIds, openTaskJobIds, mailedToday, sentTodayQ.isLoading, quoteById, partnerNames, hubsByJob, staff],
   );
 
   return (
