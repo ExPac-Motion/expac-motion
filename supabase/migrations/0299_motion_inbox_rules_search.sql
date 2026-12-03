@@ -86,7 +86,7 @@ create or replace function public.inbox_search(
   p_limit    int default 200
 )
 returns setof uuid
-language sql stable security invoker set search_path = public as $
+language sql stable security invoker set search_path = public as $$
      select m.id from public.inbox_messages m
       where m.mailbox_id in (select unnest(public.my_mailbox_ids()))
         and m.gone_at is null
@@ -114,7 +114,7 @@ language sql stable security invoker set search_path = public as $
         and (coalesce(btrim(p_label), '') = '' or lower(btrim(p_label)) = any (select lower(x) from unnest(m.labels) x))
       order by m.sent_at desc
       limit greatest(1, least(coalesce(p_limit, 200), 500));
-$;
+$$;
 revoke execute on function public.inbox_search(text, text, text, date, date, boolean, text, text, uuid, int) from public, anon;
 grant execute on function public.inbox_search(text, text, text, date, date, boolean, text, text, uuid, int) to authenticated;
 
