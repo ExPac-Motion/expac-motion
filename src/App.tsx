@@ -100,6 +100,7 @@ import PartnerPortalPage, {
   PartnerCustomsRoute,
   PartnerDashboardRoute,
   PartnerHubRoute,
+  PartnerGalleryRoute,
   PartnerInvoicesRoute,
   PartnerQuotesRoute,
   PartnerRatesRoute,
@@ -322,6 +323,7 @@ function AppRoutes() {
             <Route path="customs" element={<PartnerCustomsRoute />} />
             <Route path="rates" element={<PartnerRatesRoute />} />
             <Route path="hub" element={<PartnerHubRoute />} />
+            <Route path="gallery" element={<PartnerGalleryRoute />} />
             <Route path="compliance" element={<PartnerComplianceRoute />} />
             <Route path="*" element={<Navigate to="/partner" replace />} />
           </Route>

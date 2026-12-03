@@ -4,7 +4,7 @@
  * staff manage the items in CRM › Media › Information Hub.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "./supabase";
+import { brandPublicUrl, supabase } from "./supabase";
 
 export type HubAudience = "partners" | "customers" | "both";
 export type HubKind = "file" | "image" | "link";
@@ -84,5 +84,32 @@ export function useDeleteHubItem() {
       if (error) fail(error);
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["hub_items"] }),
+  });
+}
+
+export interface GalleryImage {
+  id: string;
+  title: string;
+  url: string;
+  created_at: string;
+}
+
+/** Supplier Gallery (0310): images in CRM › Media › Supplier Gallery, newest first. */
+export function usePartnerGallery() {
+  return useQuery({
+    queryKey: ["partner_gallery"],
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    queryFn: async (): Promise<GalleryImage[]> => {
+      const { data, error } = await supabase.from("partner_gallery").select("*").order("created_at", { ascending: false });
+      if (error) return []; // before 0310 is applied
+      return ((data ?? []) as { id: string; name: string; url: string; created_at: string }[]).map((a) => ({
+        id: a.id,
+        url: brandPublicUrl(a.url),
+        created_at: a.created_at,
+        // "lcl-consolidation.jpg" -> "lcl consolidation"
+        title: a.name.replace(/\.[a-z0-9]+$/i, "").replace(/[-_]+/g, " "),
+      }));
+    },
   });
 }
