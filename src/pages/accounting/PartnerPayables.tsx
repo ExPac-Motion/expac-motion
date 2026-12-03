@@ -12,6 +12,8 @@ import { lineBuyTotal, lineTotal } from "../../lib/calc";
 import { codeSource, PARTNER_LABEL } from "../../lib/tariff";
 import { INVOICE_STATUS_LABEL, type PartnerInvoiceStatus } from "../../lib/partnerInvoices";
 import { money } from "../../lib/arDocuments";
+import { useUpdateJob } from "../../lib/hooks";
+import { useToast } from "../../components/Toast";
 import type { Job, PartnerKind, Quote } from "../../lib/types";
 
 interface JobPartnerInvoice {
@@ -57,6 +59,25 @@ export default function PartnerPayables({ job, quote }: { job: Job; quote: Quote
 
   const [asking, setAsking] = useState<{ k: PartnerKind; id: string; name: string } | null>(null);
   const [uploading, setUploading] = useState<{ k?: PartnerKind; id?: string } | null>(null);
+  // Suppliers whose charges are in another supplier's invoice (e.g. a full
+  // service DDP agent), so no invoice is expected from them (0302).
+  const updateJob = useUpdateJob();
+  const { error: toastError } = useToast();
+  const [noInv, setNoInv] = useState<string[]>(job.supplier_no_invoice ?? []);
+  const toggleNoInv = (key: string) => {
+    const before = noInv;
+    const next = before.includes(key) ? before.filter((x) => x !== key) : [...before, key];
+    setNoInv(next);
+    updateJob.mutate(
+      { id: job.id, patch: { supplier_no_invoice: next } },
+      {
+        onError: (e) => {
+          setNoInv(before);
+          toastError(e instanceof Error && /supplier_no_invoice/.test(e.message) ? "Run migration 0302 first." : "Could not save");
+        },
+      },
+    );
+  };
   const emailsQ = useQuery({
     queryKey: ["job_supplier_emails", partners.map((p) => p.join(":")).join(",")],
     enabled: partners.length > 0,
@@ -156,6 +177,8 @@ export default function PartnerPayables({ job, quote }: { job: Job; quote: Quote
               }
               const name = namesQ.data?.[`${k}:${id}`] ?? PARTNER_LABEL[k];
               const owed = Object.values(open).some((v) => v > 0.004);
+              const key = `${k}:${id}`;
+              const notNeeded = mine.length === 0 && noInv.includes(key);
               return (
                 <tr key={`${k}:${id}`}>
                   <td>
@@ -164,7 +187,22 @@ export default function PartnerPayables({ job, quote }: { job: Job; quote: Quote
                   </td>
                   <td>{fmtCurs(expected(k))}</td>
                   <td>
-                    {mine.length === 0 ? (
+                    {notNeeded ? (
+                      <>
+                        <span className="inv-status" title="Included in another supplier's invoice, e.g. the full service (DDP) agent">
+                          No invoice required
+                        </span>{" "}
+                        <button
+                          type="button"
+                          className="btn small ghost"
+                          disabled={updateJob.isPending}
+                          title="Expect an invoice from this supplier again"
+                          onClick={() => toggleNoInv(key)}
+                        >
+                          Undo
+                        </button>
+                      </>
+                    ) : mine.length === 0 ? (
                       <>
                         <span className="inv-status is-draft">Awaiting invoice</span>{" "}
                         <button
@@ -182,6 +220,15 @@ export default function PartnerPayables({ job, quote }: { job: Job; quote: Quote
                           onClick={() => setUploading({ k, id })}
                         >
                           Upload invoice
+                        </button>{" "}
+                        <button
+                          type="button"
+                          className="btn small outline"
+                          disabled={updateJob.isPending}
+                          title="Included in another supplier's invoice, e.g. the full service (DDP) agent"
+                          onClick={() => toggleNoInv(key)}
+                        >
+                          No invoice required
                         </button>
                       </>
                     ) : (
@@ -194,7 +241,7 @@ export default function PartnerPayables({ job, quote }: { job: Job; quote: Quote
                   </td>
                   <td>{fmtCurs(inv)}</td>
                   <td>{fmtCurs(paid)}</td>
-                  <td>{owed ? <b>{fmtCurs(open)}</b> : mine.length ? "Settled" : "-"}</td>
+                  <td>{owed ? <b>{fmtCurs(open)}</b> : mine.length ? "Settled" : notNeeded ? "Not invoiced" : "-"}</td>
                 </tr>
               );
             })}
