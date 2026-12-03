@@ -47,7 +47,7 @@ For each email, call the classify tool once. Categories:
 
 Priority: high = money, cargo or a deadline is at risk today (detained cargo, demurrage, a customer complaint, an urgent booking), or a customer is chasing a second time; normal = a real request that needs handling; low = for information only.
 
-summary: one plain sentence, at most 140 characters, saying what the email is about. Name the company or shipment reference if there is one.
+summary: one plain sentence, at most 140 characters, saying what the email is about. Name the company or shipment reference if there is one. Never say that the text is missing, empty or judged from the subject: just summarise what you can tell.
 ask: what the sender wants ExPac to do, as a short imperative phrase (for example "Quote 2 pallets Shanghai to Durban, sea LCL"), or null if they want nothing.
 needs_reply: true if someone at ExPac should answer or act on it.
 
@@ -158,7 +158,7 @@ Deno.serve(async (req) => {
       (m.cc_emails?.length ? `Cc: ${clean(m.cc_emails.join(", "), 400)}\n` : "") +
       `Subject: ${clean(m.subject, 300)}\n` +
       `Attachments: ${m.has_attachments ? "yes" : "no"}\n\n` +
-      `${clean(m.body, 6000) || "(no text stored, judge from the subject)"}\n</email_data>`;
+      `${clean(m.body, 6000) || "(subject only)"}\n</email_data>`;
     try {
       const msg = await client.messages.create({
         model,

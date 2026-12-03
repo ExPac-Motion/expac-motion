@@ -12,7 +12,8 @@
  *   3. SYNC: each folder that changed since last time (STATUS: message
  *      count, next uid, CONDSTORE mod-sequence) is compared with what's
  *      stored: new mail is stored (envelope in inbox_messages, raw .eml in
- *      the private "inbox" bucket, parsed by the app when opened), mail
+ *      the private "inbox" bucket, parsed by the app when opened; its
+ *      text goes in body_text / snippet for search, rules and Motion AI), mail
  *      that left the folder is marked gone and picked up where it turns up
  *      (inbox_relocate / inbox_reconcile), and the server's flags (read,
  *      answered, flagged) come across for the last 30 days.
@@ -37,6 +38,7 @@
  * Not part of the Vite / tsc build; Cloudflare builds functions/ on its own.
  */
 import { connect } from "cloudflare:sockets";
+import PostalMime from "postal-mime";
 import {
   addresses,
   copyUid,
@@ -83,6 +85,49 @@ function json(data, status) {
 }
 
 class OutOfBudget extends Error {}
+
+/* ---------- Email text (body_text) ---------- */
+// Only the start of the source is read: the text parts come before the
+// attachments, and this keeps each email cheap to parse.
+const BODY_SCAN_BYTES = 256 * 1024;
+const BODY_MAX_CHARS = 20000;
+// Mail stored before bodies were kept gets its text in the background,
+// a few a run with what's left of the budget, newest first.
+const BACKFILL_DAYS = 30;
+const BACKFILL_MAX = 8;
+
+const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+function htmlText(html) {
+  return String(html || "")
+    .replace(/<(script|style|head)[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<(br|\/p|\/div|\/tr|\/li|\/h\d|\/blockquote)[^>]*>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&(#\d+|#x[0-9a-f]+|\w+);/gi, (m, e) => {
+      if (e[0] !== "#") return ENTITIES[e.toLowerCase()] ?? m;
+      const code = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+      return code > 0 && code < 0x110000 ? String.fromCodePoint(code) : " ";
+    });
+}
+/** The email's readable text (plain part, else the html as text); "" if none. */
+async function bodyFrom(bytes) {
+  try {
+    const mail = await PostalMime.parse(bytes.subarray(0, Math.min(bytes.length, BODY_SCAN_BYTES)), {
+      attachmentEncoding: "arraybuffer",
+    });
+    let t = String(mail.text || "").trim();
+    if (!t && mail.html) t = htmlText(mail.html);
+    return t
+      .replace(/\r\n?/g, "\n")
+      .replace(/[ \t ]+/g, " ")
+      .replace(/ *\n */g, "\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim()
+      .slice(0, BODY_MAX_CHARS);
+  } catch {
+    return "";
+  }
+}
+const snippetOf = (t) => (t ? t.replace(/\s+/g, " ").trim().slice(0, 180) : null);
 
 /** Supabase with the service role, counting requests against the budget. */
 class Api {
@@ -368,6 +413,8 @@ function buildRow(r, mb, f, uv) {
       archived_at: f.role === "archive" ? now : null,
       raw_path: null,
       has_attachments: false,
+      body_text: null,
+      snippet: null,
     },
   };
 }
@@ -447,6 +494,9 @@ async function syncFolder(api, imap, mb, f) {
             row.has_attachments = /content-disposition:\s*attachment/i.test(
               utf8.decode(lit.subarray(0, Math.min(lit.length, 400000))),
             );
+            // "" when there's no text, so the background fill skips it.
+            row.body_text = await bodyFrom(lit);
+            row.snippet = snippetOf(row.body_text);
           }
         }
       }
@@ -620,6 +670,46 @@ async function createUserFolder(api, env, mb, rawName, parent) {
   }
 }
 
+/** Text for mail stored before bodies were kept (last BACKFILL_DAYS days).
+ *  Recent incoming mail Motion AI already read without its text is read
+ *  again. Each email costs two requests: the raw file and the update. */
+async function backfillBodies(api) {
+  if (!api.can(3)) return 0;
+  const since = new Date(Date.now() - BACKFILL_DAYS * 86400000).toISOString();
+  const rows =
+    (await api.json(
+      `/rest/v1/inbox_messages?select=id,raw_path,direction,ai_status,sent_at&body_text=is.null&raw_path=not.is.null` +
+        `&gone_at=is.null&sent_at=gte.${encodeURIComponent(since)}&order=sent_at.desc&limit=${BACKFILL_MAX}`,
+    )) || [];
+  let n = 0;
+  for (const r of rows) {
+    if (!api.can(2)) break;
+    let text = "";
+    try {
+      const path = r.raw_path.split("/").map(encodeURIComponent).join("/");
+      const buf = await (await api.req(`/storage/v1/object/inbox/${path}`)).arrayBuffer();
+      text = await bodyFrom(new Uint8Array(buf));
+    } catch (e) {
+      if (e instanceof OutOfBudget) throw e;
+    }
+    // "" when there's no text, so it isn't tried again.
+    const patch = { body_text: text };
+    if (text) patch.snippet = snippetOf(text);
+    const recent = r.direction === "in" && Date.parse(r.sent_at) > Date.now() - 14 * 86400000;
+    if (text && recent && ["done", "failed", "skipped"].includes(r.ai_status)) {
+      patch.ai_status = "queued";
+      patch.ai_attempts = 0;
+    }
+    await api.req(`/rest/v1/inbox_messages?id=eq.${r.id}`, {
+      method: "PATCH",
+      headers: { prefer: "return=minimal" },
+      body: JSON.stringify(patch),
+    });
+    n++;
+  }
+  return n;
+}
+
 async function saveError(api, mb, msg) {
   await api
     .req(
@@ -680,6 +770,10 @@ export async function onRequestPost({ request, env }) {
   const failed = results.filter((r) => r.error);
   const sum = (k) => results.reduce((n, r) => n + (Number(r[k]) || 0), 0);
   const res = { added: sum("added"), relocated: sum("relocated"), pushed: sum("pushed"), pending: sum("pending"), mailboxes: results };
+  // With what's left of the budget: text for older mail.
+  if (viaCron && !pushOnly) {
+    res.bodies = await backfillBodies(api).catch((e) => (e instanceof OutOfBudget ? 0 : "error: " + (e && e.message ? e.message : e)));
+  }
   if (!viaCron && failed.length && failed.length === results.length) {
     const notConnected = /isn't connected/i.test(failed[0].error);
     return json({ ...res, error: "Inbox sync failed: " + failed[0].error, notConnected }, notConnected ? 503 : 502);
