@@ -17,6 +17,9 @@ import { formatDate, formatDateTime, portCode } from "../../lib/format";
 import { stepLabel } from "../../lib/steps";
 import { shipmentStatusSlug, type PartnerKind } from "../../lib/types";
 import { PortalIcon } from "../portal/PortalLayout";
+import PortalTip, { type Tip } from "../portal/PortalTip";
+import { partnerFeatureTips } from "./partnerTips";
+import { needsSigning, usePartnerCompliance } from "../../lib/compliance";
 import {
   partnerRfqStatus,
   usePartnerRfqs,
@@ -133,6 +136,28 @@ export function PartnerDashboard({
   const week = useMemo(() => weekAhead(rows), [rows]);
   const nothing = toAccept.length + todo.length + waiting.length + queried.length === 0;
   const hour = new Date().getHours();
+  const cq = usePartnerCompliance(!demoRows);
+  const toSign = (cq.data?.documents ?? []).filter(needsSigning);
+  const features = useMemo(() => partnerFeatureTips(kind), [kind]);
+
+  // Tip of the Day: what's waiting for the supplier comes first.
+  const pendingTips: Tip[] = [
+    ...toSign.map((doc) => ({ text: `Please review and sign the ${doc.title} under Compliance.`, to: "/partner/compliance" })),
+    ...toAccept.map((r) => ({
+      text: `New shipment ${r.reference}, ${portCode(r.origin)} to ${portCode(r.destination)}. Check it and accept or decline.`,
+      to: `/partner/shipments/${r.id}`,
+    })),
+    ...todo.map((r) => ({ text: `${r.reference}: ${r.action}.`, to: `/partner/shipments/${r.id}` })),
+    ...queried.map((i) => ({
+      text: `ExPac has a query on your invoice ${i.invoice_no} (${i.reference})${i.query_note ? `: "${i.query_note}"` : ""}. Please reply under Invoices.`,
+      to: "/partner/invoices",
+    })),
+    ...waiting.map((r) => ({
+      text: `ExPac is waiting for your rates on ${r.rfq_number}${r.reply_by ? `, reply by ${d(r.reply_by)}` : ""}.`,
+      to: "/partner/quotes",
+    })),
+    ...unreadRows.map((r) => ({ text: `New message from ExPac on ${r.reference}.`, to: `/partner/shipments/${r.id}` })),
+  ];
 
   if (!demoRows && sq.isLoading) return <Loading />;
   if (!demoRows && sq.error) return <ErrorNote error={sq.error} />;
@@ -142,6 +167,7 @@ export function PartnerDashboard({
       <PageHeader
         eyebrow={new Date().toLocaleDateString("en-ZA", { weekday: "long", day: "numeric", month: "long" })}
         title={`Good ${hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening"}${company ? `, ${company}` : ""}`}
+        center={<PortalTip pending={pendingTips} features={features} />}
       />
       <div className="pp-top">
         <div className="pt-kpis pp-kpis">

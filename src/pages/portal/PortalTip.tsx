@@ -38,9 +38,9 @@ const TIP_SECONDS = 8;
 
 /** Dashboard › Tip of the Day: a new tip each day, then the next every few
  *  seconds (held while pointed at); the arrow shows the next one. */
-export default function PortalTip({ pending }: { pending: Tip[] }) {
+export default function PortalTip({ pending, features = FEATURE_TIPS }: { pending: Tip[]; /** Supplier Portal passes its own. */ features?: Tip[] }) {
   // Pending items lead the list, so the day's tip is often "what's waiting for you".
-  const tips = [...pending, ...FEATURE_TIPS];
+  const tips = [...pending, ...features];
   const [offset, setOffset] = useState(0);
   const start = dayIndex() % (pending.length > 0 ? pending.length : tips.length);
   const tip = tips[(start + offset) % tips.length];
