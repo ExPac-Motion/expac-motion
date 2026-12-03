@@ -15020,6 +15020,11 @@ button.pt-kpi {
 .ar-readonly td {
   text-align: left;
 }
+/* Rates line up on the right, like the Rate column above them. */
+.ar-readonly th:not(:first-child),
+.ar-readonly td:not(:first-child) {
+  text-align: right;
+}
 .ar-problem {
   color: var(--orange-ink);
   font-weight: 600;
