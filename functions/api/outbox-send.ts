@@ -234,6 +234,45 @@ async function sendScheduledInbox(db, env, origin) {
   return { sent, failed };
 }
 
+// One "New Shipment Assigned" email per supplier per shipment: a supplier
+// that is, say, both clearing agent and transporter gets one email listing
+// both (Assigned As), not one per service.
+const ROLE_ORDER = ["agent", "clearing_agent", "transporter", "destination_agent"];
+const ROLE_COL = { agent: "agent_id", transporter: "transporter_id", clearing_agent: "clearing_agent_id", destination_agent: "destination_agent_id" };
+const ROLE_TABLE = { agent: "agents", transporter: "transporters", clearing_agent: "clearing_agents", destination_agent: "destination_agents" };
+const lower = (s) => String(s || "").trim().toLowerCase();
+const normName = (s) => lower(s).replace(/[^a-z0-9]/g, "");
+
+/** Every service on the shipment's quotation held by the same supplier as
+ *  this row: the same record, the same email address, or the same company
+ *  name (agents, transporters, clearing agents and destination agents are
+ *  separate lists, so one company can sit in several). */
+async function supplierRoles(db, job, item, to) {
+  const roles = new Set(item.partner_kind ? [item.partner_kind] : []);
+  if (!job.quote_id) return ROLE_ORDER.filter((r) => roles.has(r));
+  const q = (await db.get("quotes?select=agent_id,transporter_id,clearing_agent_id,destination_agent_id&id=eq." + job.quote_id))[0];
+  if (!q) return ROLE_ORDER.filter((r) => roles.has(r));
+  const emails = new Set(to.map(lower));
+  let mine = null;
+  if (item.partner_kind && ROLE_TABLE[item.partner_kind] && item.partner_id) {
+    mine = (await db.get(ROLE_TABLE[item.partner_kind] + "?select=company,email&id=eq." + item.partner_id).catch(() => []))[0] || null;
+  }
+  for (const k of ROLE_ORDER) {
+    const id = q[ROLE_COL[k]];
+    if (!id) continue;
+    if (k === item.partner_kind && id === item.partner_id) {
+      roles.add(k);
+      continue;
+    }
+    const p = (await db.get(ROLE_TABLE[k] + "?select=company,email&id=eq." + id).catch(() => []))[0];
+    if (!p) continue;
+    const sameEmail = p.email && emails.has(lower(p.email));
+    const sameName = mine && mine.company && normName(p.company) && normName(p.company) === normName(mine.company);
+    if (sameEmail || sameName) roles.add(k);
+  }
+  return ROLE_ORDER.filter((r) => roles.has(r));
+}
+
 /** A supplier mail (0288): recipients come from the row (supplier email +
  *  portal logins); no customer name or PO; not put in the customer's Comms
  *  history. Returns 1 when sent; throws with the reason otherwise. */
@@ -245,7 +284,7 @@ async function sendSupplier(db, env, origin, item, wf, settings) {
   if (item.job_id) {
     job = (await db.get(
       "jobs?id=eq." + item.job_id +
-        "&select=id,reference,mode,origin,destination,etd,eta,provisional_delivery_date,shipment_status,shipping_line,vessel_name,voyage_no,carrier_name,awb_mbl,container_no,ops_owner_id,supplier:suppliers(company)",
+        "&select=id,quote_id,reference,mode,origin,destination,etd,eta,provisional_delivery_date,shipment_status,shipping_line,vessel_name,voyage_no,carrier_name,awb_mbl,container_no,ops_owner_id,supplier:suppliers(company)",
     ))[0] || null;
     if (!job) throw new Error("Shipment not found");
     if (job.ops_owner_id) {
@@ -259,11 +298,51 @@ async function sendSupplier(db, env, origin, item, wf, settings) {
     quoteRef = q ? q.reference : null;
   }
   const ctx = item.context || {};
+
+  // New shipment assigned: one email per supplier per shipment.
+  let roles = null;
+  if (wf.key === "supplier.assigned" && job) {
+    roles = await supplierRoles(db, job, item, to);
+    const emails = new Set(to.map(lower));
+    const others = (await db.get(
+      "mail_outbox?select=id,status,partner_kind,to_emails,context&workflow_key=eq.supplier.assigned&job_id=eq." + job.id +
+        "&id=neq." + item.id + "&status=in.(sent,scheduled,waiting)",
+    )).filter((o) => (o.to_emails || []).some((e) => emails.has(lower(e))));
+    // Already told about every one of these services: don't send again.
+    const told = new Set();
+    for (const o of others) {
+      if (o.status !== "sent") continue;
+      const r = o.context && Array.isArray(o.context.roles) ? o.context.roles : null;
+      if (r) r.forEach((x) => told.add(x));
+      else if (o.partner_kind && !(o.context && o.context.combined)) told.add(o.partner_kind);
+    }
+    if (roles.length && roles.every((r) => told.has(r))) {
+      await db.patch(
+        "mail_outbox?id=eq." + item.id,
+        { status: "cancelled", error: "Not sent: this supplier already had the email for this shipment", context: { ...ctx, combined: true }, updated_at: new Date().toISOString() },
+        false,
+      );
+      return 0;
+    }
+    // Still waiting for the same supplier: covered by this email.
+    for (const o of others) {
+      if (o.status === "sent" || !roles.includes(o.partner_kind)) continue;
+      await db
+        .patch(
+          "mail_outbox?id=eq." + o.id + "&status=in.(scheduled,waiting)",
+          { status: "cancelled", error: "Combined into one email with the supplier's other services", context: { ...(o.context || {}), combined: true }, updated_at: new Date().toISOString() },
+          false,
+        )
+        .catch(() => undefined);
+    }
+  }
+
   const mail = buildSupplierEmail({
     label: wf.label || "Update",
     workflowKey: wf.key,
     signatureHtml: (settings && settings.mail_signature_html) || null,
     partnerKind: item.partner_kind || "",
+    roles: roles || undefined,
     company: ctx.company || "",
     remarks: item.remarks || "",
     job,
@@ -288,7 +367,7 @@ async function sendSupplier(db, env, origin, item, wf, settings) {
   });
   const out = await res.json().catch(() => ({}));
   if (!res.ok || out.error || !out.id) throw new Error(out.error || "Mail service returned " + res.status);
-  await db.patch("mail_outbox?id=eq." + item.id, { error: null }, false);
+  await db.patch("mail_outbox?id=eq." + item.id, roles ? { error: null, context: { ...ctx, roles } } : { error: null }, false);
   return 1;
 }
 
