@@ -592,6 +592,14 @@ export function buildShipmentEmail(
  * tracking links leave out the private key (status only). Transporters
  * don't get the shipping line / vessel / container lines.
  */
+/** The service a supplier is on the shipment for ("Assigned As: Transporter"). */
+const ASSIGNED_AS: Record<string, string> = {
+  agent: "Forwarding Agent",
+  transporter: "Transporter",
+  clearing_agent: "Clearing Agent",
+  destination_agent: "Destination Agent",
+};
+
 export function buildSupplierCommsEmail(
   job: Pick<
     Job,
@@ -619,6 +627,7 @@ export function buildSupplierCommsEmail(
     opts.message.trim(),
     "",
     `Update for Shipment: ${job.reference}`,
+    ...(ASSIGNED_AS[opts.partnerKind] ? [`Assigned As: ${ASSIGNED_AS[opts.partnerKind]}`] : []),
     `Supplier Name: ${job.supplier?.company ?? ""}`,
     `Shipped From: ${locodeCountry(job.origin)}`,
     RULE,
