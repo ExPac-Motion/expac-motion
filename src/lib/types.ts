@@ -1649,6 +1649,9 @@ export interface Job {
    *  hand for now; a future Sage Accounting sync fills it. */
   invoiced_at?: string | null;
   invoice_no?: string | null;
+  /** Suppliers ("kind:partner_id") covered by another supplier's invoice,
+   *  so no invoice is expected from them (0302). */
+  supplier_no_invoice?: string[];
   /** Carrier / airline name, seeded from the quote; shown on the board. */
   carrier_name: string | null;
   /** Proof of delivery (0151): who signed, and the delivery date. */
@@ -1722,6 +1725,7 @@ export type JobPatch = Partial<
     | "notes"
     | "invoiced_at"
     | "invoice_no"
+    | "supplier_no_invoice"
     | "ops_remarks"
     | "awb_mbl"
     | "container_no"
