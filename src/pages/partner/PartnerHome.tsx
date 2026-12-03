@@ -479,6 +479,20 @@ export function PartnerQuotes({ demoRfqs }: { demoRfqs?: PartnerRfq[] }) {
     },
     { key: "replied", header: "You Replied", width: 130, render: (r) => (r.responded_at ? formatDate(r.responded_at) : "-"), sortValue: (r) => r.responded_at ?? "" },
     { key: "rates", header: "Rates Sent", width: 100, render: (r) => (r.rates.length ? `${r.rates.length} charge${r.rates.length === 1 ? "" : "s"}` : "-") },
+    // More columns, hidden until picked in Table settings.
+    ...([
+      { key: "commodity", header: "Commodity", width: 180, render: (r) => r.commodity || "-", sortValue: (r) => r.commodity ?? "" },
+      { key: "ready", header: "Cargo Ready", width: 110, render: (r) => d(r.ready_date), sortValue: (r) => r.ready_date ?? "" },
+      { key: "ctype", header: "Container Type", width: 130, render: (r) => r.container_type || "-", sortValue: (r) => r.container_type ?? "" },
+      { key: "packages", header: "Packages", width: 90, render: (r) => (r.packages != null ? String(r.packages) : "-"), sortValue: (r) => r.packages ?? 0 },
+      { key: "gross_kg", header: "Gross kg", width: 100, render: (r) => (r.gross_kg != null ? Number(r.gross_kg).toLocaleString("en-ZA") : "-"), sortValue: (r) => r.gross_kg ?? 0 },
+      { key: "cbm", header: "CBM", width: 80, render: (r) => (r.cbm != null ? String(r.cbm) : "-"), sortValue: (r) => r.cbm ?? 0 },
+      { key: "asked", header: "Charges Requested", width: 140, render: (r) => (r.charges_requested ? String(r.charges_requested) : "-"), sortValue: (r) => r.charges_requested ?? 0 },
+      { key: "notes", header: "ExPac Notes", width: 240, render: (r) => <span title={r.expac_notes ?? undefined}>{r.expac_notes || "-"}</span>, sortValue: (r) => r.expac_notes ?? "" },
+      { key: "validity", header: "Your Validity", width: 130, render: (r) => r.validity || "-", sortValue: (r) => r.validity ?? "" },
+      { key: "transit", header: "Your Transit Time", width: 140, render: (r) => r.transit_time || "-", sortValue: (r) => r.transit_time ?? "" },
+      { key: "myremarks", header: "Your Remarks", width: 220, render: (r) => <span title={r.remarks ?? undefined}>{r.remarks || "-"}</span>, sortValue: (r) => r.remarks ?? "" },
+    ] as DataColumn<PartnerRfq>[]).map((c) => ({ ...c, defaultHidden: true })),
   ];
 
   if (!demoRfqs && q.isLoading) return <Loading />;
