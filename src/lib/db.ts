@@ -1986,8 +1986,14 @@ export async function deleteMediaAsset(id: string): Promise<void> {
     await supabase.from("media_assets").delete().eq("id", id).select("storage_path"),
   );
   if (gone.length === 0) throw new Error("The image wasn't deleted: your login may not have delete permission.");
-  // Best-effort object cleanup.
-  await supabase.storage.from(MAIL_ASSETS_BUCKET).remove(gone.map((r) => r.storage_path));
+  // Best-effort object cleanup, unless a copy in another folder ("Copy to")
+  // still uses the same file.
+  const paths = gone.map((r) => r.storage_path);
+  const still = unwrap<{ storage_path: string }[]>(
+    await supabase.from("media_assets").select("storage_path").in("storage_path", paths),
+  ).map((r) => r.storage_path);
+  const orphaned = paths.filter((p) => !still.includes(p));
+  if (orphaned.length) await supabase.storage.from(MAIL_ASSETS_BUCKET).remove(orphaned);
 }
 
 export async function renameMediaAsset(
@@ -2018,6 +2024,19 @@ export async function moveMediaAsset(
       .select("*")
       .single(),
   );
+}
+
+/** "Copy to": the same image in another folder too (a second row on the
+ *  same stored file; deleting one copy keeps the file for the other). */
+export async function copyMediaAsset(a: MediaAsset, folder: string): Promise<MediaAsset> {
+  return recordMediaAsset({
+    folder,
+    name: a.name,
+    url: a.url,
+    storage_path: a.storage_path,
+    size_bytes: a.size_bytes,
+    mime: a.mime,
+  });
 }
 
 export async function listMediaFolders(): Promise<MediaFolder[]> {

@@ -9,6 +9,7 @@ import {
   useMediaAssets,
   useMediaFolders,
   useMoveMediaAsset,
+  useCopyMediaAsset,
   useRenameMediaAsset,
   useRenameMediaFolder,
   useUploadMediaAsset,
@@ -78,6 +79,7 @@ export default function MediaPage() {
   const remove = useDeleteMediaAsset();
   const rename = useRenameMediaAsset();
   const move = useMoveMediaAsset();
+  const copyTo = useCopyMediaAsset();
   const createFolder = useCreateMediaFolder();
   const renameFolder = useRenameMediaFolder();
   const deleteFolder = useDeleteMediaFolder();
@@ -231,6 +233,19 @@ export default function MediaPage() {
       toast(`Moved to ${dest}`);
     } catch (err) {
       toastError(err instanceof Error ? err.message : "Could not move");
+    }
+  }
+
+  async function onCopyTo(a: MediaAsset, dest: string) {
+    if (assets.some((x) => x.storage_path === a.storage_path && (x.folder || DEFAULT_FOLDER) === dest)) {
+      toast(`Already in ${dest}`);
+      return;
+    }
+    try {
+      await copyTo.mutateAsync({ asset: a, folder: dest });
+      toast(`Copied to ${dest}`);
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : "Could not copy");
     }
   }
 
@@ -394,6 +409,24 @@ export default function MediaPage() {
                         </option>
                       ))}
                       <option value="__new">＋ New folder…</option>
+                    </select>
+                    <select
+                      className="media-move"
+                      title="Copy to another folder (the image stays here too)"
+                      value=""
+                      onChange={(e) => {
+                        if (e.target.value) onCopyTo(a, e.target.value);
+                      }}
+                      disabled={copyTo.isPending}
+                    >
+                      <option value="">Copy to…</option>
+                      {folders
+                        .filter((f) => f !== (a.folder || DEFAULT_FOLDER))
+                        .map((f) => (
+                          <option key={f} value={f}>
+                            Copy to {f}
+                          </option>
+                        ))}
                     </select>
                     <button className="btn ghost small" onClick={() => onCopy(a)}>
                       {copied === a.id ? "Copied" : "Copy URL"}

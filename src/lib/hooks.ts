@@ -1477,6 +1477,13 @@ export function useMoveMediaAsset() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["media_assets"] }),
   });
 }
+export function useCopyMediaAsset() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { asset: Parameters<typeof db.copyMediaAsset>[0]; folder: string }) => db.copyMediaAsset(input.asset, input.folder),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["media_assets"] }),
+  });
+}
 export function useMediaFolders() {
   return useQuery({ queryKey: ["media_folders"], queryFn: db.listMediaFolders });
 }
