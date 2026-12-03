@@ -215,3 +215,11 @@ Write a placeholder as `{{ token }}`. Anything not in this table blocks publishi
 "Signing" values show as `[Assigned on signing]` on the review screen and are filled in the executed record. A required "review" value that is empty shows as `[Missing: label]` and blocks signing.
 
 Formatting in agreement text: start a line with `## ` for a heading; leave a blank line between paragraphs. No other Markdown or HTML is interpreted.
+
+## 14. Admin portal preview (0307)
+
+"View portal as supplier" shows the supplier's Compliance page read-only to an administrator with an active preview. 0307 changes only `partner_compliance()` and `partner_agreement_review()`:
+
+- In preview nothing is written (the legal entity is read, not created), `can_sign` is false and no review token is issued; `partner_accept_agreement` and `partner_submit_legal_entity` still require a supplier login.
+- The preview also lists the latest draft per category, rendered as the supplier will see it and marked "Draft preview" (publication date shown as today, the signer's email as a marker). The Accept & Sign panel is shown disabled. Suppliers never see drafts.
+- Tests: `preview_test.mjs`, 13 of 13 passed.

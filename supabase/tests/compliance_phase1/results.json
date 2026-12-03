@@ -333,7 +333,7 @@
    "ok": true,
    "area": "integrity",
    "name": "hash recalculated independently (Node SHA-256 of snapshot::text)",
-   "detail": "c0146acbb501e83e..."
+   "detail": "eb377bc411351c0f..."
   },
   {
    "ok": true,

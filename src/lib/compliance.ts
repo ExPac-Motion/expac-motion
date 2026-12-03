@@ -201,8 +201,11 @@ export interface PartnerComplianceDoc {
   reference: string;
   version: number;
   blocks_portal: boolean;
-  published_at: string;
+  /** Null for a draft (admin preview only). */
+  published_at: string | null;
   accepted: boolean;
+  /** Admin preview only: an unpublished draft shown as the supplier will see it. */
+  draft?: boolean;
 }
 
 export interface PartnerEntity extends EntityFields {
@@ -213,6 +216,8 @@ export interface PartnerEntity extends EntityFields {
 }
 
 export interface PartnerCompliance {
+  /** An admin viewing the portal as this supplier: read-only, drafts included. */
+  preview?: boolean;
   /** Every agreement that blocks the portal is accepted. */
   ok: boolean;
   can_sign: boolean;
@@ -233,7 +238,10 @@ export interface AgreementReview {
   can_sign: boolean;
   accepted: boolean;
   declaration: { version: number; text: string };
-  review_token: string;
+  /** Null in the admin preview (nothing can be signed there). */
+  review_token: string | null;
+  preview?: boolean;
+  draft?: boolean;
 }
 
 /** The credit application's fields (stored as form_data). */

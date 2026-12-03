@@ -1,0 +1,87 @@
+{
+ "summary": {
+  "total": 13,
+  "passed": 13,
+  "failed": 0
+ },
+ "results": [
+  {
+   "ok": true,
+   "area": "preview",
+   "name": "admin not previewing gets no supplier page",
+   "detail": "refused: Only a supplier portal login can do this"
+  },
+  {
+   "ok": true,
+   "area": "preview",
+   "name": "admin previewing sees drafts, read-only",
+   "detail": "4 drafts: EXP-NDA-V001, EXP-FAA-V001, EXP-TC-V001, EXP-CFA-V001"
+  },
+  {
+   "ok": true,
+   "area": "preview",
+   "name": "preview writes nothing (no legal entity row created)",
+   "detail": "0 rows written"
+  },
+  {
+   "ok": true,
+   "area": "preview",
+   "name": "draft renders as the supplier will see it, no review token",
+   "detail": "rendered, token null, can_sign false"
+  },
+  {
+   "ok": true,
+   "area": "preview",
+   "name": "nothing can be signed in preview",
+   "detail": "refused: Only a supplier portal login can sign an agreement."
+  },
+  {
+   "ok": true,
+   "area": "preview",
+   "name": "company details cannot be submitted in preview",
+   "detail": "refused: Only a supplier portal login can do this"
+  },
+  {
+   "ok": true,
+   "area": "preview",
+   "name": "expired preview gets no supplier page",
+   "detail": "refused: Only a supplier portal login can do this"
+  },
+  {
+   "ok": true,
+   "area": "preview",
+   "name": "staff (non-admin) with preview columns set gets nothing",
+   "detail": "refused: Only a supplier portal login can do this"
+  },
+  {
+   "ok": true,
+   "area": "preview",
+   "name": "a supplier login never sees drafts",
+   "detail": "0 documents"
+  },
+  {
+   "ok": true,
+   "area": "preview",
+   "name": "a supplier cannot open a draft for review",
+   "detail": "refused: This agreement is not open for acceptance. It may have been replaced by a newer version."
+  },
+  {
+   "ok": true,
+   "area": "preview",
+   "name": "supplier login still creates its legal entity (unchanged)",
+   "detail": "created"
+  },
+  {
+   "ok": true,
+   "area": "preview",
+   "name": "after publishing, preview shows the published NDA once, not its draft",
+   "detail": "published NDA listed once, gate closed"
+  },
+  {
+   "ok": true,
+   "area": "preview",
+   "name": "supplier sees the published NDA, can open its review with a token",
+   "detail": "token issued"
+  }
+ ]
+}
