@@ -58,6 +58,8 @@ import RateStructureDemoPage from "./pages/partners/RateStructureDemoPage";
 import TierSheetsPage from "./pages/rates/TierSheetsPage";
 import ClearingAgentsPage from "./pages/ClearingAgentsPage";
 import DestinationAgentsPage from "./pages/DestinationAgentsPage";
+import ActiveSuppliersPage from "./pages/partners/ActiveSuppliersPage";
+import { ActiveSuppliersSeed } from "./pages/partners/ActiveSuppliersDemo";
 import SettingsPage from "./pages/SettingsPage";
 import ShipmentDocPrintPage from "./pages/ShipmentDocPrintPage";
 import RfqPrintPage from "./pages/RfqPrintPage";
@@ -270,6 +272,9 @@ function AppRoutes() {
             </Route>
           )}
           {import.meta.env.DEV && (
+            <Route path="/dev/active-suppliers" element={<ActiveSuppliersSeed><div className="main"><ActiveSuppliersPage /></div></ActiveSuppliersSeed>} />
+          )}
+          {import.meta.env.DEV && (
             <Route path="/dev/shipment/:id" element={<ShipmentWorkspaceSeed><div className="main"><ShipmentWorkspacePage /></div></ShipmentWorkspaceSeed>} />
           )}
           {import.meta.env.DEV && (
@@ -464,6 +469,7 @@ function AppRoutes() {
             <Route path="clearing-agents/:id" element={<NeedsPerm perm="suppliers"><ClearingAgentsPage /></NeedsPerm>} />
             <Route path="destination-agents" element={<NeedsPerm perm="suppliers"><DestinationAgentsPage /></NeedsPerm>} />
             <Route path="destination-agents/:id" element={<NeedsPerm perm="suppliers"><DestinationAgentsPage /></NeedsPerm>} />
+            <Route path="active-suppliers" element={<NeedsPerm perm="suppliers"><ActiveSuppliersPage /></NeedsPerm>} />
             <Route path="settings" element={<NeedsPerm perm="settings"><SettingsPage /></NeedsPerm>} />
           </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

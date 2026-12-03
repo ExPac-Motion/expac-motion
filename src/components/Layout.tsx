@@ -127,6 +127,7 @@ const NAV: NavModule[] = [
       { to: "/transporters", label: "Transporters" },
       { to: "/clearing-agents", label: "Clearing Agents" },
       { to: "/destination-agents", label: "Destination Agents" },
+      { to: "/active-suppliers", label: "Active Suppliers" },
     ],
   },
   {
