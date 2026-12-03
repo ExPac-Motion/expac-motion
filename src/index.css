@@ -992,7 +992,8 @@ button.ref-link {
 .job-status {
   font-weight: 700;
   border-radius: 999px !important;
-  text-align: center;
+  text-align: left;
+  text-align-last: left;
   cursor: pointer;
 }
 .job-status.is-unset {
