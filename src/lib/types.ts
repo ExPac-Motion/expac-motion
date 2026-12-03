@@ -153,6 +153,9 @@ export interface CompanySettings {
   tel: string;
   email: string;
   postal_address: string;
+  /** Supplier Compliance (0306): {{ expac.registered_address }} / {{ expac.legal_email }}. */
+  registered_address?: string;
+  legal_email?: string;
   strapline: string;
   blurb: string;
   bank_details: string;

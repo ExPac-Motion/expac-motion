@@ -235,6 +235,9 @@ function CompanyTab() {
       tel: String(fd.get("tel") || ""),
       email: String(fd.get("email") || ""),
       postal_address: String(fd.get("postal_address") || ""),
+      ...(fd.has("registered_address")
+        ? { registered_address: String(fd.get("registered_address") || ""), legal_email: String(fd.get("legal_email") || "") }
+        : {}),
       strapline: String(fd.get("strapline") || ""),
       blurb: String(fd.get("blurb") || ""),
       bank_details: String(fd.get("bank_details") || ""),
@@ -280,6 +283,18 @@ function CompanyTab() {
         <label>Postal Address</label>
         <input name="postal_address" defaultValue={data.postal_address} />
       </div>
+      {data.registered_address !== undefined && (
+        <div className="grid2">
+          <div className="field">
+            <label>Registered Address (supplier agreements)</label>
+            <input name="registered_address" defaultValue={data.registered_address} />
+          </div>
+          <div className="field">
+            <label>Legal Email (supplier agreements)</label>
+            <input name="legal_email" type="email" defaultValue={data.legal_email ?? ""} />
+          </div>
+        </div>
+      )}
       <div className="field">
         <label>Strapline</label>
         <input name="strapline" defaultValue={data.strapline} />

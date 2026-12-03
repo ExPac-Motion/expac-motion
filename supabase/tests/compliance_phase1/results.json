@@ -1,0 +1,645 @@
+{
+ "summary": {
+  "total": 106,
+  "passed": 106,
+  "failed": 0
+ },
+ "results": [
+  {
+   "ok": true,
+   "area": "migration",
+   "name": "4 drafts preserved, text unchanged",
+   "detail": "4 drafts identical"
+  },
+  {
+   "ok": true,
+   "area": "migration",
+   "name": "draft references generated",
+   "detail": "EXP-CFA-V001, EXP-FAA-V001, EXP-NDA-V001, EXP-TC-V001"
+  },
+  {
+   "ok": true,
+   "area": "migration",
+   "name": "nothing published",
+   "detail": ""
+  },
+  {
+   "ok": true,
+   "area": "migration",
+   "name": "11 categories",
+   "detail": ""
+  },
+  {
+   "ok": true,
+   "area": "immutability",
+   "name": "anon cannot read agreement versions",
+   "detail": "refused: permission denied for table compliance_documents"
+  },
+  {
+   "ok": true,
+   "area": "publish",
+   "name": "staff can save a draft",
+   "detail": ""
+  },
+  {
+   "ok": true,
+   "area": "publish",
+   "name": "staff (non-admin) cannot publish",
+   "detail": "refused: Only an administrator can publish an agreement."
+  },
+  {
+   "ok": true,
+   "area": "publish",
+   "name": "unknown placeholder blocks publishing",
+   "detail": "refused: Unknown or invalid placeholders: {{ supplier.bank }}"
+  },
+  {
+   "ok": true,
+   "area": "publish",
+   "name": "unmatched braces block publishing",
+   "detail": "refused: Unknown or invalid placeholders: unmatched {{ or }}"
+  },
+  {
+   "ok": true,
+   "area": "publish",
+   "name": "cannot insert an agreement as already published",
+   "detail": "refused: Create the agreement as a draft, then publish it."
+  },
+  {
+   "ok": true,
+   "area": "publish",
+   "name": "admin publishes NDA v1; server sets time and publisher",
+   "detail": "EXP-NDA-V001 published, client time ignored"
+  },
+  {
+   "ok": true,
+   "area": "audit",
+   "name": "publication recorded in lifecycle and audit trail",
+   "detail": ""
+  },
+  {
+   "ok": true,
+   "area": "immutability",
+   "name": "staff cannot edit published text",
+   "detail": "refused: This version is published and can never be changed. Create a new version instead."
+  },
+  {
+   "ok": true,
+   "area": "immutability",
+   "name": "staff cannot change published title",
+   "detail": "refused: This version is published and can never be changed. Create a new version instead."
+  },
+  {
+   "ok": true,
+   "area": "immutability",
+   "name": "staff cannot change applicability",
+   "detail": "refused: This version is published and can never be changed. Create a new version instead."
+  },
+  {
+   "ok": true,
+   "area": "immutability",
+   "name": "staff cannot change mandatory setting",
+   "detail": "refused: This version is published and can never be changed. Create a new version instead."
+  },
+  {
+   "ok": true,
+   "area": "immutability",
+   "name": "staff cannot revert to draft",
+   "detail": "refused: This version is published and can never be changed. Create a new version instead."
+  },
+  {
+   "ok": true,
+   "area": "immutability",
+   "name": "staff cannot delete published version",
+   "detail": "refused: A published agreement can never be deleted. Retire or archive it instead."
+  },
+  {
+   "ok": true,
+   "area": "immutability",
+   "name": "admin cannot edit published text",
+   "detail": "refused: This version is published and can never be changed. Create a new version instead."
+  },
+  {
+   "ok": true,
+   "area": "immutability",
+   "name": "admin cannot change published title",
+   "detail": "refused: This version is published and can never be changed. Create a new version instead."
+  },
+  {
+   "ok": true,
+   "area": "immutability",
+   "name": "admin cannot change applicability",
+   "detail": "refused: This version is published and can never be changed. Create a new version instead."
+  },
+  {
+   "ok": true,
+   "area": "immutability",
+   "name": "admin cannot change mandatory setting",
+   "detail": "refused: This version is published and can never be changed. Create a new version instead."
+  },
+  {
+   "ok": true,
+   "area": "immutability",
+   "name": "admin cannot revert to draft",
+   "detail": "refused: This version is published and can never be changed. Create a new version instead."
+  },
+  {
+   "ok": true,
+   "area": "immutability",
+   "name": "admin cannot delete published version",
+   "detail": "refused: A published agreement can never be deleted. Retire or archive it instead."
+  },
+  {
+   "ok": true,
+   "area": "immutability",
+   "name": "database owner path also blocked (trigger)",
+   "detail": "refused: This version is published and can never be changed. Create a new version instead."
+  },
+  {
+   "ok": true,
+   "area": "immutability",
+   "name": "lifecycle events cannot be edited",
+   "detail": "refused: compliance_document_events records are permanent and cannot be changed or deleted. Record a correction instead"
+  },
+  {
+   "ok": true,
+   "area": "signing",
+   "name": "supplier can review before signing permission",
+   "detail": "review returned, can_sign false"
+  },
+  {
+   "ok": true,
+   "area": "signing",
+   "name": "non-signatory cannot sign",
+   "detail": "refused: You are not authorised to sign agreements for your company. ExPac must enable signing for you first."
+  },
+  {
+   "ok": true,
+   "area": "signing",
+   "name": "non-signatory can ask for help (task raised)",
+   "detail": ""
+  },
+  {
+   "ok": true,
+   "area": "signatories",
+   "name": "staff (non-admin) cannot grant signing",
+   "detail": "refused: Only an administrator can do this."
+  },
+  {
+   "ok": true,
+   "area": "signatories",
+   "name": "supplier cannot grant itself signing",
+   "detail": "refused: Only an administrator can do this."
+  },
+  {
+   "ok": true,
+   "area": "signatories",
+   "name": "supplier cannot insert a signing grant directly",
+   "detail": "refused: permission denied for table supplier_signatories"
+  },
+  {
+   "ok": true,
+   "area": "signatories",
+   "name": "admin grants signing (audited)",
+   "detail": ""
+  },
+  {
+   "ok": true,
+   "area": "legal entity",
+   "name": "signing blocked while details not submitted",
+   "detail": "refused: Your company details must be verified by ExPac before you can sign."
+  },
+  {
+   "ok": true,
+   "area": "legal entity",
+   "name": "incomplete details refused",
+   "detail": "refused: The company registration number is required."
+  },
+  {
+   "ok": true,
+   "area": "legal entity",
+   "name": "supplier submits details: Pending Verification",
+   "detail": ""
+  },
+  {
+   "ok": true,
+   "area": "legal entity",
+   "name": "second submission refused while pending",
+   "detail": "refused: Your company details are already waiting for ExPac to review them."
+  },
+  {
+   "ok": true,
+   "area": "legal entity",
+   "name": "signing blocked while Pending Verification",
+   "detail": "refused: Your company details must be verified by ExPac before you can sign."
+  },
+  {
+   "ok": true,
+   "area": "legal entity",
+   "name": "staff (non-admin) cannot verify",
+   "detail": "refused: Only an administrator can do this."
+  },
+  {
+   "ok": true,
+   "area": "legal entity",
+   "name": "supplier cannot write verified values directly",
+   "detail": "refused: permission denied for table supplier_legal_entities"
+  },
+  {
+   "ok": true,
+   "area": "legal entity",
+   "name": "admin approves: Verified",
+   "detail": ""
+  },
+  {
+   "ok": true,
+   "area": "signing",
+   "name": "review shows verified details and the approved declaration",
+   "detail": "[]"
+  },
+  {
+   "ok": true,
+   "area": "api bypass",
+   "name": "accept refused: read confirmation false",
+   "detail": "refused: Confirm that you have read the agreement, that you are authorised to bind the supplier, and that you consent t"
+  },
+  {
+   "ok": true,
+   "area": "api bypass",
+   "name": "accept refused: authority confirmation false",
+   "detail": "refused: Confirm that you have read the agreement, that you are authorised to bind the supplier, and that you consent t"
+  },
+  {
+   "ok": true,
+   "area": "api bypass",
+   "name": "accept refused: e-signature consent false",
+   "detail": "refused: Confirm that you have read the agreement, that you are authorised to bind the supplier, and that you consent t"
+  },
+  {
+   "ok": true,
+   "area": "api bypass",
+   "name": "accept refused: email not confirmed",
+   "detail": "refused: Confirm your email address."
+  },
+  {
+   "ok": true,
+   "area": "api bypass",
+   "name": "accept refused: designation missing",
+   "detail": "refused: Your full name and designation are required."
+  },
+  {
+   "ok": true,
+   "area": "api bypass",
+   "name": "accept refused: signature does not match name",
+   "detail": "refused: Type your full name exactly as your signature."
+  },
+  {
+   "ok": true,
+   "area": "api bypass",
+   "name": "accept refused: forged review token",
+   "detail": "refused: This agreement or your company details changed after you opened it. Please review it again."
+  },
+  {
+   "ok": true,
+   "area": "api bypass",
+   "name": "direct insert of an acceptance refused",
+   "detail": "refused: permission denied for table partner_compliance_acceptances"
+  },
+  {
+   "ok": true,
+   "area": "api bypass",
+   "name": "legacy accept function withdrawn",
+   "detail": "refused: Motion has been updated. Please refresh the page to review and sign this agreement."
+  },
+  {
+   "ok": true,
+   "area": "api bypass",
+   "name": "anon cannot call accept",
+   "detail": "refused: permission denied for function partner_accept_agreement"
+  },
+  {
+   "ok": true,
+   "area": "api bypass",
+   "name": "draft agreement cannot be signed",
+   "detail": "refused: This agreement is not open for acceptance. It may have been replaced by a newer version."
+  },
+  {
+   "ok": true,
+   "area": "signing",
+   "name": "valid acceptance: reference, UTC time, resolved text, hash",
+   "detail": "ACC-2026-000001, ip 198.51.100.7 (cf-connecting-ip)"
+  },
+  {
+   "ok": true,
+   "area": "integrity",
+   "name": "hash recalculated independently (Node SHA-256 of snapshot::text)",
+   "detail": "c0146acbb501e83e..."
+  },
+  {
+   "ok": true,
+   "area": "integrity",
+   "name": "compliance_verify reports a match",
+   "detail": ""
+  },
+  {
+   "ok": true,
+   "area": "concurrency",
+   "name": "second acceptance of the same version refused",
+   "detail": "refused: Your company has already accepted this version."
+  },
+  {
+   "ok": true,
+   "area": "concurrency",
+   "name": "unique index guarantees one acceptance per version/supplier/identity",
+   "detail": ""
+  },
+  {
+   "ok": true,
+   "area": "immutability",
+   "name": "supplier cannot update an executed record",
+   "detail": "refused: permission denied for table partner_compliance_acceptances"
+  },
+  {
+   "ok": true,
+   "area": "immutability",
+   "name": "supplier cannot delete an executed record",
+   "detail": "refused: permission denied for table partner_compliance_acceptances"
+  },
+  {
+   "ok": true,
+   "area": "immutability",
+   "name": "staff cannot update an executed record",
+   "detail": "refused: permission denied for table partner_compliance_acceptances"
+  },
+  {
+   "ok": true,
+   "area": "immutability",
+   "name": "staff cannot delete an executed record",
+   "detail": "refused: permission denied for table partner_compliance_acceptances"
+  },
+  {
+   "ok": true,
+   "area": "immutability",
+   "name": "admin cannot update an executed record",
+   "detail": "refused: permission denied for table partner_compliance_acceptances"
+  },
+  {
+   "ok": true,
+   "area": "immutability",
+   "name": "admin cannot delete an executed record",
+   "detail": "refused: permission denied for table partner_compliance_acceptances"
+  },
+  {
+   "ok": true,
+   "area": "immutability",
+   "name": "owner path: update blocked by trigger",
+   "detail": "refused: partner_compliance_acceptances records are permanent and cannot be changed or deleted. Record a correction ins"
+  },
+  {
+   "ok": true,
+   "area": "immutability",
+   "name": "owner path: delete blocked by trigger",
+   "detail": "refused: partner_compliance_acceptances records are permanent and cannot be changed or deleted. Record a correction ins"
+  },
+  {
+   "ok": true,
+   "area": "immutability",
+   "name": "owner path: truncate blocked by trigger",
+   "detail": "refused: partner_compliance_acceptances records are permanent and cannot be changed or deleted. Record a correction ins"
+  },
+  {
+   "ok": true,
+   "area": "immutability",
+   "name": "audit trail cannot be deleted",
+   "detail": "refused: compliance_audit_events records are permanent and cannot be changed or deleted. Record a correction instead."
+  },
+  {
+   "ok": true,
+   "area": "isolation",
+   "name": "supplier reads 0 acceptance rows by direct API (RLS), while rows exist",
+   "detail": "1 rows exist, suppliers see 0 (own records only via functions)"
+  },
+  {
+   "ok": true,
+   "area": "isolation",
+   "name": "other supplier cannot verify foreign acceptance",
+   "detail": "refused: Not found"
+  },
+  {
+   "ok": true,
+   "area": "isolation",
+   "name": "other supplier's vault has no foreign history",
+   "detail": ""
+  },
+  {
+   "ok": true,
+   "area": "isolation",
+   "name": "supplier cannot read staff view",
+   "detail": "refused: Staff only"
+  },
+  {
+   "ok": true,
+   "area": "isolation",
+   "name": "supplier reads 0 legal entity rows by direct API (RLS)",
+   "detail": "2 rows exist, supplier sees 0"
+  },
+  {
+   "ok": true,
+   "area": "isolation",
+   "name": "supplier reads 0 audit rows by direct API (RLS)",
+   "detail": "7 rows exist, supplier sees 0"
+  },
+  {
+   "ok": true,
+   "area": "isolation",
+   "name": "a transporter is not asked to sign an agent-only version",
+   "detail": "NCA hidden from transporter"
+  },
+  {
+   "ok": true,
+   "area": "isolation",
+   "name": "transporter cannot review an agent-only version",
+   "detail": "refused: This agreement is not open for acceptance. It may have been replaced by a newer version."
+  },
+  {
+   "ok": true,
+   "area": "gate",
+   "name": "shipments visible to supplier that accepted the NDA",
+   "detail": ""
+  },
+  {
+   "ok": true,
+   "area": "outdated",
+   "name": "second supplier opens NDA v1 for review",
+   "detail": ""
+  },
+  {
+   "ok": true,
+   "area": "outdated",
+   "name": "admin publishes NDA v2 (v1 superseded)",
+   "detail": ""
+  },
+  {
+   "ok": true,
+   "area": "outdated",
+   "name": "signing the superseded v1 is refused",
+   "detail": "refused: This agreement is not open for acceptance. It may have been replaced by a newer version."
+  },
+  {
+   "ok": true,
+   "area": "outdated",
+   "name": "company details changed after review: refused",
+   "detail": "refused: This agreement or your company details changed after you opened it. Please review it again."
+  },
+  {
+   "ok": true,
+   "area": "gate",
+   "name": "after v2, the supplier that only signed v1 loses shipment access",
+   "detail": ""
+  },
+  {
+   "ok": true,
+   "area": "publish",
+   "name": "an older version cannot be published after a newer one",
+   "detail": "refused: Version 1 is not newer than the published version."
+  },
+  {
+   "ok": true,
+   "area": "publish",
+   "name": "duplicate version number refused",
+   "detail": "refused: duplicate key value violates unique constraint \"compliance_documents_kind_version_key\""
+  },
+  {
+   "ok": true,
+   "area": "history",
+   "name": "v1 acceptance kept after v2; snapshot unchanged by profile edits",
+   "detail": "trading name, ExPac name and hash unchanged"
+  },
+  {
+   "ok": true,
+   "area": "records",
+   "name": "credit form: decisions appended, signed record untouched",
+   "detail": "2 decisions, record unchanged"
+  },
+  {
+   "ok": true,
+   "area": "records",
+   "name": "credit decision cannot be edited",
+   "detail": "refused: compliance_credit_decisions records are permanent and cannot be changed or deleted. Record a correction instea"
+  },
+  {
+   "ok": true,
+   "area": "records",
+   "name": "staff can add a note",
+   "detail": ""
+  },
+  {
+   "ok": true,
+   "area": "records",
+   "name": "staff (non-admin) cannot revoke an acceptance",
+   "detail": "refused: Only an administrator can do this."
+  },
+  {
+   "ok": true,
+   "area": "records",
+   "name": "revocation needs a reason",
+   "detail": "refused: A reason is required"
+  },
+  {
+   "ok": true,
+   "area": "signatories",
+   "name": "revoking signing keeps executed agreements valid",
+   "detail": "can_sign false, acceptance kept"
+  },
+  {
+   "ok": true,
+   "area": "signatories",
+   "name": "revoked grant cannot be reinstated by editing",
+   "detail": "refused: A signing grant can only be revoked, once."
+  },
+  {
+   "ok": true,
+   "area": "signatories",
+   "name": "grant and revocation both audited",
+   "detail": ""
+  },
+  {
+   "ok": true,
+   "area": "legal entity",
+   "name": "supplier proposes change: verified values kept until approved",
+   "detail": "Changes Pending Review, old name kept"
+  },
+  {
+   "ok": true,
+   "area": "legal entity",
+   "name": "admin approves identity change with fresh acceptance: old acceptance no longer counts",
+   "detail": "identity v2, review task raised"
+  },
+  {
+   "ok": true,
+   "area": "legal entity",
+   "name": "history cannot be edited",
+   "detail": "refused: supplier_legal_entity_history records are permanent and cannot be changed or deleted. Record a correction inst"
+  },
+  {
+   "ok": true,
+   "area": "lifecycle",
+   "name": "staff (non-admin) cannot archive",
+   "detail": "refused: Only an administrator can do this."
+  },
+  {
+   "ok": true,
+   "area": "lifecycle",
+   "name": "admin archives NDA v2: no longer the current mandatory agreement",
+   "detail": "no current NDA; superseded v1 not revived"
+  },
+  {
+   "ok": true,
+   "area": "lifecycle",
+   "name": "archived version cannot be archived twice",
+   "detail": "refused: Already archived"
+  },
+  {
+   "ok": true,
+   "area": "categories",
+   "name": "published category code cannot change",
+   "detail": "refused: This category has published agreements, so its reference code can no longer change."
+  },
+  {
+   "ok": true,
+   "area": "categories",
+   "name": "categories cannot be deleted",
+   "detail": "refused: Categories cannot be deleted. Mark it inactive instead."
+  },
+  {
+   "ok": true,
+   "area": "categories",
+   "name": "admin adds a category without a migration",
+   "detail": ""
+  },
+  {
+   "ok": true,
+   "area": "categories",
+   "name": "staff (non-admin) cannot add a category",
+   "detail": "refused: new row violates row-level security policy for table \"compliance_categories\""
+  },
+  {
+   "ok": true,
+   "area": "references",
+   "name": "prefix change: drafts follow, published references frozen",
+   "detail": "MOT-TC-V001 / EXP-NDA-V001"
+  },
+  {
+   "ok": true,
+   "area": "references",
+   "name": "acceptance references sequential and unique",
+   "detail": "ACC-2026-000001, ACC-2026-000002"
+  },
+  {
+   "ok": true,
+   "area": "retention",
+   "name": "deleting a supplier flags its legal entity; executed records stay",
+   "detail": ""
+  }
+ ]
+}

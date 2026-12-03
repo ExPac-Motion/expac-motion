@@ -14818,6 +14818,13 @@ button.pt-kpi {
   font-size: 0.85rem;
   line-height: 1.5;
 }
+/* Editor label with the placeholder menu on the right (0306). */
+.pc-editor-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
 .pc-admin-kind {
   border-top: 1px solid var(--line);
   padding: 14px 0 6px;
