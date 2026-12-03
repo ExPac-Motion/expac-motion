@@ -1,7 +1,7 @@
 import type { VaultBudgetEntry, VaultBudgetDraft, VaultNote, VaultNoteDraft, VaultTodo } from "./types";
 import { supabase, brandPublicUrl, brandStorageUrl } from "./supabase";
 import type { PermKey } from "./permissions";
-import type { InboxFollowup, InboxLinkKind, InboxScheduled } from "./types";
+import type { InboxAck, InboxFollowup, InboxLinkKind, InboxRule, InboxScheduled, InboxSearchFilters } from "./types";
 import { duplicateQuoteDraft, quoteDraftFromJob } from "./quoteDraft";
 import {
   insuranceAmount,
@@ -2730,6 +2730,10 @@ const MAILBOX_COLS = ",mailbox_id,folder,folder_role,gone_at,pending_at,pending_
 /** Quotation, customer and supplier links (0296). */
 const LINK_COLS =
   ",quote_id,quote_linked_by,client_id,client_linked_by,supplier_kind,supplier_id,supplier_linked_by,quote_reference,client_name,supplier_name";
+/** Labels (0299). */
+const LABEL_COLS = ",labels";
+const before0299 = (e: { message?: string; code?: string } | null) =>
+  !!e && (/labels|inbox_search|inbox_rules|inbox_acks/.test(e.message ?? "") || e.code === "PGRST202" || e.code === "PGRST205" || e.code === "42P01");
 const before0296 = (e: { message?: string } | null) =>
   !!e && /quote_id|quote_linked_by|client_id|client_linked_by|supplier_kind|supplier_id|supplier_linked_by|quote_reference|client_name|supplier_name/.test(e.message ?? "");
 /** Before migration 0227 there's no inbox_mine_v (your own mailbox): the old shared view is used. */
@@ -2742,7 +2746,8 @@ export async function listInbox(): Promise<InboxMessage[]> {
       .select(cols as "*")
       .order("sent_at", { ascending: false })
       .limit(2000);
-  let mine = await runMine(INBOX_LIST_COLS + MAILBOX_COLS + LINK_COLS);
+  let mine = await runMine(INBOX_LIST_COLS + MAILBOX_COLS + LINK_COLS + LABEL_COLS);
+  if (mine.error && /labels/.test(mine.error.message)) mine = await runMine(INBOX_LIST_COLS + MAILBOX_COLS + LINK_COLS);
   if (before0296(mine.error)) mine = await runMine(INBOX_LIST_COLS + MAILBOX_COLS);
   if (!before0227(mine.error)) return unwrap<InboxMessage[]>(mine);
   const run = (cols: string) =>
@@ -2851,6 +2856,30 @@ export async function updateInboxMessage(id: string, patch: InboxMessagePatch): 
 }
 /** Search the whole mail history (the list only holds the newest): sender,
  *  subject, and the text of emails that have been opened. */
+/** Search with filters (0299): the server finds the ids, then the rows are read. */
+export async function searchInboxFiltered(term: string, f: InboxSearchFilters, mailboxId: string | null): Promise<InboxMessage[]> {
+  const ids = await supabase.rpc("inbox_search", {
+    p_term: term.trim() || null,
+    p_from: f.from.trim() || null,
+    p_to: f.to.trim() || null,
+    p_after: f.after || null,
+    p_before: f.before || null,
+    p_attach: f.attach === "" ? null : f.attach === "yes",
+    p_linked: f.linked || null,
+    p_label: f.label.trim() || null,
+    p_mailbox: mailboxId,
+    p_limit: 200,
+  });
+  if (before0299(ids.error)) return term.trim().length >= 3 ? searchInbox(term) : [];
+  const list = unwrap<string[]>(ids);
+  if (!list.length) return [];
+  const rows = await supabase
+    .from("inbox_mine_v")
+    .select((INBOX_LIST_COLS + MAILBOX_COLS + LINK_COLS + LABEL_COLS) as "*")
+    .in("id", list)
+    .order("sent_at", { ascending: false });
+  return unwrap<InboxMessage[]>(rows);
+}
 export async function searchInbox(term: string): Promise<InboxMessage[]> {
   // Characters that would break PostgREST's or=() syntax become spaces.
   const t = term.replace(/[,()*%"\\]/g, " ").trim();
@@ -2940,6 +2969,33 @@ export async function deleteInboxDraft(draft: Pick<InboxDraft, "id" | "attachmen
 /** A draft's row only (its files stay: a scheduled email now uses them). */
 export async function deleteInboxDraftRow(id: string): Promise<void> {
   unwrap(await supabase.from("inbox_drafts").delete().eq("id", id));
+}
+
+/* ---------- Rules and acknowledgements (0299) ---------- */
+export async function listInboxRules(mailboxId: string): Promise<InboxRule[]> {
+  const res = await supabase.from("inbox_rules").select("*").eq("mailbox_id", mailboxId).order("sort").order("created_at");
+  if (before0299(res.error)) return [];
+  return unwrap<InboxRule[]>(res);
+}
+export async function saveInboxRule(row: Partial<InboxRule> & { mailbox_id: string }): Promise<InboxRule> {
+  const { id, match_count: _m, last_matched_at: _l, ...patch } = row;
+  void _m;
+  void _l;
+  const res = id
+    ? await supabase.from("inbox_rules").update(patch).eq("id", id).select("*").single()
+    : await supabase.from("inbox_rules").insert(patch).select("*").single();
+  if (before0299(res.error)) throw new Error("Rules need migration 0299 to be run.");
+  return unwrap<InboxRule>(res);
+}
+export async function deleteInboxRule(id: string): Promise<void> {
+  unwrap(await supabase.from("inbox_rules").delete().eq("id", id));
+}
+/** Acknowledgements sent in the last 60 days, by email. */
+export async function listInboxAcks(): Promise<InboxAck[]> {
+  const since = new Date(Date.now() - 60 * 86400000).toISOString();
+  const res = await supabase.from("inbox_acks").select("id,message_id,status,sent_at,error,created_at").gte("created_at", since).limit(2000);
+  if (before0299(res.error)) return [];
+  return unwrap<InboxAck[]>(res);
 }
 
 /* ---------- Follow-ups and scheduled send (0297) ---------- */

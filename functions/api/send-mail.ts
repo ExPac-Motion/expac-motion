@@ -31,7 +31,9 @@
  *
  * Scheduled Inbox mail (0297): the Outbox job (x-cron-key) passes
  * `asMailbox: "<mailbox uuid>"` with `fromMailbox: true` to send from that
- * mailbox (it has no signed-in user).
+ * mailbox (it has no signed-in user). `autoSubmitted: true` (0299 rule
+ * acknowledgements) adds "Auto-Submitted: auto-replied" so other systems'
+ * auto-replies don't answer it back.
  *
  * Not part of the Vite / tsc build; Cloudflare builds functions/ on its own.
  */
@@ -281,6 +283,7 @@ export async function onRequestPost(context) {
     const refs = body.references.split(/\s+/).map(msgId).filter(Boolean).slice(-20).join(" ");
     if (refs) headers["References"] = refs;
   }
+  if (body.autoSubmitted === true) headers["Auto-Submitted"] = "auto-replied";
   if (typeof body.unsubscribeUrl === "string" && body.unsubscribeUrl) {
     headers["List-Unsubscribe"] = `<${body.unsubscribeUrl}>`;
     headers["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click";

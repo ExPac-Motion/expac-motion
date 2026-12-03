@@ -28,7 +28,7 @@ import {
   useUpdateInboxMessage,
   useUpdateInboxMessages,
   useInboxDrafts,
-  useInboxSearch,
+  useInboxSearchFiltered,
   useMyMailbox,
   useMyMailboxes,
   useInboxThreads,
@@ -71,6 +71,10 @@ import { ComposeModal, type ComposeState } from "./ComposeModal";
 import { AddPartnerModal, SenderPanel } from "./SenderPanel";
 import { MailboxMembers, ThreadTeam } from "./TeamWork";
 import { FollowUpBar, FollowUpMenu, ScheduledList } from "./FollowUps";
+import { RulesModal } from "./Rules";
+import { SearchFilters } from "./SearchFilters";
+import { EMPTY_FILTERS, filterCount, hasServerFilters } from "./shared";
+import type { InboxSearchFilters } from "../../lib/types";
 import type { InboxFollowup } from "../../lib/types";
 import { useAuth } from "../../auth/AuthProvider";
 import { useSearchParams } from "react-router-dom";
@@ -233,13 +237,20 @@ export default function InboxTab() {
     const t = window.setTimeout(() => setSearchTerm(search.trim()), 400);
     return () => window.clearTimeout(t);
   }, [search]);
-  const foundQ = useInboxSearch(searchTerm);
+  // Search filters (0299): from, to, dates, attachments, linked, status, label.
+  const [filters, setFilters] = useState<InboxSearchFilters>(EMPTY_FILTERS);
+  const serverFilters = hasServerFilters(filters);
+  const filtersOn = filterCount(filters) > 0;
+  const foundQ = useInboxSearchFiltered(searchTerm, filters, serverFilters, multiMailbox ? mailbox?.id ?? null : null);
+  const [showRules, setShowRules] = useState(false);
+  const isAdminHere = useMyProfile().data?.role === "admin";
   const found = useMemo(() => new Set((foundQ.data ?? []).map((m) => m.id)), [foundQ.data]);
   const all = useMemo(() => {
     const extra = (foundQ.data ?? []).filter((m) => !recent.some((r) => r.id === m.id));
     return extra.length ? [...recent, ...extra] : recent;
   }, [recent, foundQ.data]);
   const lastOut = useMemo(() => lastOutByThread(all), [all]);
+  const allLabels = useMemo(() => [...new Set(all.flatMap((m) => m.labels ?? []))].sort(), [all]);
   // ?thread=<key> (a notification link): open that conversation's newest email.
   const wantThread = params.get("thread");
   // ?folder=scheduled (a "scheduled email not sent" notification).
@@ -370,11 +381,38 @@ export default function InboxTab() {
           : view === "job"
             ? !!m.job_id && (!jobFilter || m.job_id === jobFilter)
             : true;
-  const rows = (view === "job" || view === "followup" ? all : incoming)
+  /** The filters, on the mail Motion holds (the server search adds older mail). */
+  const passFilters = (m: InboxMessage) => {
+    if (!filtersOn) return true;
+    const f = filters;
+    const has = (v: string | null | undefined, w: string) => (v ?? "").toLowerCase().includes(w.trim().toLowerCase());
+    if (f.from.trim() && !has(m.from_email, f.from) && !has(m.from_name, f.from)) return false;
+    if (f.to.trim() && ![...(m.to_emails ?? []), ...(m.cc_emails ?? [])].some((a) => has(a, f.to))) return false;
+    const day = m.sent_at.slice(0, 10);
+    if (f.after && day < f.after) return false;
+    if (f.before && day > f.before) return false;
+    if (f.attach && m.has_attachments !== (f.attach === "yes")) return false;
+    const anyLink = !!(m.job_id || m.quote_id || m.client_id || m.supplier_id);
+    if (f.linked === "any" && !anyLink) return false;
+    if (f.linked === "none" && anyLink) return false;
+    if (f.linked === "job" && !m.job_id) return false;
+    if (f.linked === "quote" && !m.quote_id) return false;
+    if (f.linked === "client" && !m.client_id) return false;
+    if (f.linked === "supplier" && !m.supplier_id) return false;
+    if (f.label.trim() && !(m.labels ?? []).some((l) => l.toLowerCase() === f.label.trim().toLowerCase())) return false;
+    if (f.status === "unread" && !isUnread(m)) return false;
+    if (f.status === "needs" && !(needsReply(m, lastOut) && !parked(m))) return false;
+    if (f.status === "open" || f.status === "waiting" || f.status === "done") {
+      if ((threadOf(m)?.status ?? "open") !== f.status) return false;
+    }
+    return true;
+  };
+  const rows = (view === "job" || view === "followup" || filtersOn ? all : incoming)
     .filter(
       (m) =>
         inFolder(m) &&
         inView(m) &&
+        passFilters(m) &&
         (!needle ||
           found.has(m.id) ||
           [m.subject, m.from_name, m.from_email, m.snippet, m.record_name, m.job_reference, m.quote_reference, m.client_name, m.supplier_name, ...(m.to_emails ?? [])]
@@ -662,11 +700,19 @@ export default function InboxTab() {
   return (
     <>
       {newFolder && <NewFolderModal folders={myFolders} onClose={() => setNewFolder(false)} />}
+      {showRules && mailbox && (
+        <RulesModal
+          mailbox={mailbox}
+          canManage={isAdminHere || (!!me && mailbox.owner_id === me)}
+          onClose={() => setShowRules(false)}
+        />
+      )}
       {showMailbox && mailbox && (
         <MailboxPanel mailbox={mailbox} folders={foldersQ.data ?? []} me={me} onClose={() => setShowMailbox(false)} />
       )}
       <PageTools
-        search={<SearchInput value={search} onChange={setSearch} placeholder="Search sender, subject, shipment…" />}
+        search={<SearchInput value={search} onChange={setSearch} placeholder="Search sender, subject, text, shipment…" />}
+        filters={<SearchFilters value={filters} onChange={setFilters} labels={allLabels} />}
         count={
           folder === "sent"
             ? `${sentRows.length} sent`
@@ -679,10 +725,10 @@ export default function InboxTab() {
               : `${rows.length} message${rows.length === 1 ? "" : "s"}`
         }
         hint={
-          searchTerm.length >= 3
+          searchTerm.length >= 3 || serverFilters
             ? foundQ.isFetching
               ? "Searching the whole mail history…"
-              : `Searched the whole mail history (sender, subject and the text of opened emails). ${syncNote}`
+              : `Searched the whole mail history (sender, subject, and the text of emails opened in Motion). ${syncNote}`
             : `${st?.mailbox ?? "support@expac.co.za"}${twoWay ? " · two-way with Outlook" : ""}, sorted by who the sender is in the CRM. ${syncNote}${
                 st?.push_error ? ` · Could not update the mail server: ${st.push_error}` : ""
               }${
@@ -897,6 +943,11 @@ export default function InboxTab() {
                 ✉ Mailbox{(mailbox.last_error || mailbox.push_error) && <span className="inbox-count warn">!</span>}
               </button>
             )}
+            {mailbox && (
+              <button type="button" className="inbox-nav-item" onClick={() => setShowRules(true)} title="Rules: what Motion does with new mail">
+                ⚙ Rules
+              </button>
+            )}
             <button type="button" className="inbox-nav-item" onClick={() => setShowKeys(true)} title="Keyboard shortcuts (?)">
               ⌨ Keyboard shortcuts
             </button>
@@ -1089,6 +1140,11 @@ export default function InboxTab() {
                 <div className="inbox-meta">
                   {m.record_name && <span className={`inbox-chip cat-${cat(m)}`}>{m.record_name}</span>}
                   {m.job_reference && <span className="inbox-chip job">{m.job_reference}</span>}
+                  {(m.labels ?? []).map((l) => (
+                    <span key={l} className="inbox-chip label" title="Label">
+                      {l}
+                    </span>
+                  ))}
                   {m.quote_reference && m.quote_reference !== m.job_reference && (
                     <span className="inbox-chip quote" title="Linked quotation">
                       {m.quote_reference}

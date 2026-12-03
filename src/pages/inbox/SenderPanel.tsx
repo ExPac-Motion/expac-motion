@@ -19,6 +19,8 @@ import {
   useTransporters,
   useClearingAgents,
   useDestinationAgents,
+  useInboxAcks,
+  useUpdateInboxMessage,
 } from "../../lib/hooks";
 import { formatDate, formatDateTime } from "../../lib/format";
 import type { InboxLinkKind, InboxMessage, InboxSupplierKind, Job } from "../../lib/types";
@@ -87,6 +89,18 @@ export function SenderPanel({
     ...clr.map((r) => ({ kind: "clearing_agent" as const, id: r.id, company: r.company })),
     ...dst.map((r) => ({ kind: "destination_agent" as const, id: r.id, company: r.company })),
   ].sort((a, b) => (a.company ?? "").localeCompare(b.company ?? ""));
+  // Labels (0299) and a rule's automatic acknowledgement.
+  const updateMsg = useUpdateInboxMessage();
+  const [newLabel, setNewLabel] = useState("");
+  const labels = msg.labels ?? [];
+  const labelsOn = "labels" in msg;
+  const ack = (useInboxAcks().data ?? []).find((a) => a.message_id === msg.id);
+  function setLabels(next: string[], done: string) {
+    updateMsg.mutate(
+      { id: msg.id, patch: { labels: next } },
+      { onSuccess: () => toast(done), onError: (e) => error(e instanceof Error ? e.message : "Could not save the label") },
+    );
+  }
   /** Link (or unlink, with an empty id) the whole conversation. */
   function linkTo(kind: InboxLinkKind, id: string, name: string | undefined) {
     link.mutate(
@@ -277,6 +291,42 @@ export function SenderPanel({
         )}
       </section>
 
+      {labelsOn && (
+        <section>
+          <h4>Labels</h4>
+          <div className="inbox-side-tags">
+            {labels.map((l) => (
+              <span key={l} className="inbox-chip label">
+                {l}
+                <button
+                  type="button"
+                  className="inbox-chip-x"
+                  aria-label={`Remove the label ${l}`}
+                  onClick={() => setLabels(labels.filter((x) => x !== l), `Label "${l}" removed`)}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+          <form
+            className="inbox-label-add"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const v = newLabel.trim().slice(0, 40);
+              if (!v || labels.some((x) => x.toLowerCase() === v.toLowerCase())) return;
+              setLabels([...labels, v], `Labelled "${v}"`);
+              setNewLabel("");
+            }}
+          >
+            <input value={newLabel} onChange={(e) => setNewLabel(e.target.value)} placeholder="Add a label" maxLength={40} />
+            <button type="submit" className="btn ghost small" disabled={!newLabel.trim()}>
+              Add
+            </button>
+          </form>
+        </section>
+      )}
+
       {theirJobs.length > 0 && (
         <section>
           <h4>Their open shipments</h4>
@@ -327,6 +377,15 @@ export function SenderPanel({
           <p className="inbox-side-status">
             {replied ? "Replied" : needs ? <span className="inbox-chip needs">Needs reply</span> : msg.done_at ? "No reply needed" : "No reply expected"}
           </p>
+          {ack && (
+            <p className="muted inbox-side-status">
+              {ack.status === "sent"
+                ? `Acknowledged automatically ${formatDateTime(ack.sent_at ?? ack.created_at)}`
+                : ack.status === "failed"
+                  ? `Automatic acknowledgement not sent: ${ack.error ?? "unknown problem"}`
+                  : "Automatic acknowledgement on its way"}
+            </p>
+          )}
         </section>
       )}
 

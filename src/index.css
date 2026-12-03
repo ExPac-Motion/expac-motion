@@ -7396,6 +7396,7 @@ table.dt .task-title {
 .inbox-chip.job { background: var(--teal-tint); color: var(--teal-ink); }
 .inbox-chip.needs { background: var(--orange-tint); color: var(--orange-ink); }
 .inbox-chip.quote { background: var(--amber-tint); color: var(--amber-ink); }
+.inbox-chip.label { background: var(--night-tint, #e9ecef); color: var(--night-ink, var(--ink)); }
 .inbox-chip.cat-customer { background: var(--green-tint); color: var(--green-dark); }
 .inbox-chip.cat-lead { background: var(--amber-tint); color: var(--amber-ink); }
 .inbox-chip.cat-partner { background: var(--teal-tint); color: var(--teal-ink); }
@@ -16680,3 +16681,20 @@ select.job-owner {
 .inbox-sched-row { cursor: default; }
 .inbox-sched-actions { display: flex; gap: 6px; margin-top: 6px; }
 .inbox-compose-actions { flex-wrap: wrap; }
+
+/* Motion Inbox PR 5 (0299): filters, labels, rules. */
+.inbox-filters { display: grid; gap: 4px; min-width: 280px; }
+.inbox-filters .hint { margin: 4px 0 0; }
+.inbox-chip-x { border: 0; background: none; padding: 0 0 0 4px; cursor: pointer; color: inherit; font-size: 0.9em; line-height: 1; }
+.inbox-label-add { display: flex; gap: 6px; margin-top: 6px; }
+.inbox-label-add input { flex: 1; min-width: 0; padding: 4px 8px; font-size: 0.82rem; }
+.inbox-rules { display: grid; gap: 8px; }
+.inbox-rule { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+.inbox-rule.off { opacity: 0.65; }
+.inbox-rule-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.inbox-rule-tools { display: flex; gap: 2px; }
+.inbox-rule-sum { font-size: 0.82rem; margin-top: 2px; }
+.inbox-rule-form h3 { margin: 14px 0 4px; }
+.inbox-rule-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
+.inbox-rule-ack { border-left: 3px solid var(--teal); padding-left: 10px; margin: 4px 0 8px; }
+.inbox-rule-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }

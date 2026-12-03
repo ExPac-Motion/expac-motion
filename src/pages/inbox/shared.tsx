@@ -1,7 +1,7 @@
 // Motion Inbox: types and helpers shared by the Inbox screens.
 import { useMemo } from "react";
 import { useProfiles } from "../../lib/hooks";
-import type { InboxThreadStatus, Profile } from "../../lib/types";
+import type { InboxSearchFilters, InboxThreadStatus, Profile } from "../../lib/types";
 import {
   downloadInboxRaw,
 } from "../../lib/db";
@@ -234,3 +234,9 @@ export function useStaff(): Profile[] {
 export function personName(p: Pick<Profile, "full_name" | "email"> | undefined | null): string {
   return (p?.full_name || p?.email || "Someone").trim();
 }
+
+/* ---------- Search filters (0299) ---------- */
+export const EMPTY_FILTERS: InboxSearchFilters = { from: "", to: "", after: "", before: "", attach: "", linked: "", status: "", label: "" };
+/** Filters the server searches on (status is worked out in Motion). */
+export const hasServerFilters = (f: InboxSearchFilters) => !!(f.from.trim() || f.to.trim() || f.after || f.before || f.attach || f.linked || f.label.trim());
+export const filterCount = (f: InboxSearchFilters) => Object.values(f).filter((v) => String(v).trim() !== "").length;
