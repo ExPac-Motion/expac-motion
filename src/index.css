@@ -16698,3 +16698,18 @@ select.job-owner {
 .inbox-rule-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
 .inbox-rule-ack { border-left: 3px solid var(--teal); padding-left: 10px; margin: 4px 0 8px; }
 .inbox-rule-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+
+/* Top bar counts in the Motion AI button style (navy square, glowing cyan). */
+.nav-count.top {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, #0b3577, #4a7fb5);
+  color: #67e8f9;
+  font-size: 0.72rem;
+  line-height: 22px;
+  vertical-align: middle;
+  text-shadow: 0 0 4px rgba(103, 232, 249, 0.6);
+  box-shadow: inset 0 0 0 1px rgba(103, 232, 249, 0.18);
+}
