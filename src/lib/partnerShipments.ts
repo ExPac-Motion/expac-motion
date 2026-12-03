@@ -477,6 +477,15 @@ export interface PartnerRfq {
   validity: string | null;
   transit_time: string | null;
   remarks: string | null;
+  /** 0311: optional until it is run. */
+  expac_notes?: string | null;
+  charges_requested?: number | null;
+  commodity?: string | null;
+  ready_date?: string | null;
+  container_type?: string | null;
+  packages?: number | null;
+  gross_kg?: number | null;
+  cbm?: number | null;
   rates: { code: string | null; description: string; unit: string | null; cur: string; rate: number | null; min_charge: number | null; remarks: string | null }[];
 }
 

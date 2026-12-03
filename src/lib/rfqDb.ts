@@ -167,7 +167,7 @@ export async function ensureAgentRfq(quote: Pick<Quote, "id" | "status" | "agent
     quoteId: quote.id,
     kind: "agent",
     replyBy: "",
-    notes: "Sent on the Supplier Portal when the quote was saved with this agent.",
+    notes: "",
     charges: rfqDefaultCharges(quote, "agent"),
     recipients: [
       {
