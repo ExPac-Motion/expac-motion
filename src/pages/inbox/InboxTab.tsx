@@ -32,6 +32,8 @@ import {
   useMyMailbox,
   useMyMailboxes,
   useInboxThreads,
+  useInboxFollowups,
+  useInboxScheduled,
   useMyProfile,
   useMailboxFolders,
   useUpdateMailbox,
@@ -68,6 +70,8 @@ import { STATUS_LABEL, personName, threadKeyOf, useStaff, BY_WHO, CATEGORY_LABEL
 import { ComposeModal, type ComposeState } from "./ComposeModal";
 import { AddPartnerModal, SenderPanel } from "./SenderPanel";
 import { MailboxMembers, ThreadTeam } from "./TeamWork";
+import { FollowUpBar, FollowUpMenu, ScheduledList } from "./FollowUps";
+import type { InboxFollowup } from "../../lib/types";
 import { useAuth } from "../../auth/AuthProvider";
 import { useSearchParams } from "react-router-dom";
 
@@ -109,6 +113,19 @@ export default function InboxTab() {
     return s === "waiting" || s === "done";
   };
   const teamOn = !!mailbox?.shared || (threadsQ.data?.length ?? 0) > 0;
+  // Your follow-ups (0297), by conversation.
+  const followupsQ = useInboxFollowups();
+  const followMap = useMemo(
+    () => new Map((followupsQ.data ?? []).map((fu) => [`${fu.mailbox_id}|${fu.thread_key}`, fu])),
+    [followupsQ.data],
+  );
+  const followOf = (m: InboxMessage): InboxFollowup | undefined =>
+    m.mailbox_id ? followMap.get(`${m.mailbox_id}|${threadKeyOf(m)}`) : undefined;
+  const followDue = (m: InboxMessage) => {
+    const fu = followOf(m);
+    return !!fu && (fu.status === "due" || Date.parse(fu.due_at) <= Date.now());
+  };
+  const scheduledQ = useInboxScheduled();
   const twoWay = !!mailbox?.write_back;
   const foldersQ = useMailboxFolders(mailbox?.id);
   const roleOf = useMemo(() => {
@@ -225,6 +242,17 @@ export default function InboxTab() {
   const lastOut = useMemo(() => lastOutByThread(all), [all]);
   // ?thread=<key> (a notification link): open that conversation's newest email.
   const wantThread = params.get("thread");
+  // ?folder=scheduled (a "scheduled email not sent" notification).
+  const wantFolder = params.get("folder");
+  useEffect(() => {
+    if (wantFolder !== "scheduled") return;
+    setFolder("scheduled");
+    setView("all");
+    const next = new URLSearchParams(params);
+    next.delete("folder");
+    setParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantFolder]);
   useEffect(() => {
     if (!wantThread || !q.data) return;
     const hit = (q.data ?? [])
@@ -308,6 +336,16 @@ export default function InboxTab() {
     }
     return new Set([...best.values()].map((m) => m.id));
   }, [all]);
+  // Follow-up due (0297): each conversation once, its newest email either way.
+  const newestAny = useMemo(() => {
+    const best = new Map<string, InboxMessage>();
+    for (const m of all) {
+      const k = `${m.mailbox_id ?? ""}|${threadKeyOf(m)}`;
+      const had = best.get(k);
+      if (!had || m.sent_at > had.sent_at) best.set(k, m);
+    }
+    return new Set([...best.values()].map((m) => m.id));
+  }, [all]);
   const teamView = (v: View, m: InboxMessage) => {
     const th = threadOf(m);
     if (!newestOfThread.has(m.id)) return false;
@@ -319,6 +357,8 @@ export default function InboxTab() {
   const inView = (m: InboxMessage) =>
     view === "mine" || view === "unassigned" || view === "waiting"
       ? teamView(view, m)
+      : view === "followup"
+      ? newestAny.has(m.id) && followDue(m)
       : view === "today"
       ? forToday(m, lastOut) && !parked(m)
       : view === "unread"
@@ -330,7 +370,7 @@ export default function InboxTab() {
           : view === "job"
             ? !!m.job_id && (!jobFilter || m.job_id === jobFilter)
             : true;
-  const rows = (view === "job" ? all : incoming)
+  const rows = (view === "job" || view === "followup" ? all : incoming)
     .filter(
       (m) =>
         inFolder(m) &&
@@ -371,7 +411,7 @@ export default function InboxTab() {
     setCompose({ draft: d, replyTo, replyAll: d.reply_all, forward });
   }
   const folders = FOLDERS.filter(
-    (f) => (f.key !== "drafts" || draftsOn) && (organiseOn || !ORGANISE_FOLDERS.includes(f.key)),
+    (f) => ((f.key !== "drafts" && f.key !== "scheduled") || draftsOn) && (organiseOn || !ORGANISE_FOLDERS.includes(f.key)),
   );
 
   // In the main folders: not deleted, spam, snoozed or archived.
@@ -381,6 +421,8 @@ export default function InboxTab() {
       ? incoming.filter((m) => !m.deleted_at && !m.spam && m.folder === f.slice(2) && isUnread(m)).length
       : f === "drafts"
       ? drafts.length
+      : f === "scheduled"
+      ? (scheduledQ.data ?? []).length
       : f === "snoozed"
         ? incoming.filter((m) => !m.deleted_at && isSnoozed(m)).length
         : f === "archive" || f === "trash"
@@ -391,6 +433,8 @@ export default function InboxTab() {
   const viewCount = (v: View) =>
     v === "mine" || v === "unassigned" || v === "waiting"
       ? incoming.filter((m) => live(m) && teamView(v, m)).length
+      : v === "followup"
+      ? all.filter((m) => live(m) && newestAny.has(m.id) && followDue(m)).length
       : v === "today"
       ? incoming.filter((m) => live(m) && forToday(m, lastOut) && !parked(m)).length
       : v === "unread"
@@ -534,7 +578,7 @@ export default function InboxTab() {
       }
       if (k === "g") return void (goKey.current = e.timeStamp);
       if (k === "c" || k === "n") return void (e.preventDefault(), setCompose({}));
-      if (folder === "sent" || folder === "drafts") return;
+      if (folder === "sent" || folder === "drafts" || folder === "scheduled") return;
       const at = open ? rows.findIndex((m) => m.id === open.id) : -1;
       const go = (i: number) => {
         const m = rows[Math.max(0, Math.min(rows.length - 1, i))];
@@ -628,6 +672,8 @@ export default function InboxTab() {
             ? `${sentRows.length} sent`
             : folder === "drafts"
               ? `${draftRows.length} draft${draftRows.length === 1 ? "" : "s"}`
+              : folder === "scheduled"
+              ? `${(scheduledQ.data ?? []).length} scheduled`
               : q.isLoading
               ? undefined
               : `${rows.length} message${rows.length === 1 ? "" : "s"}`
@@ -858,7 +904,9 @@ export default function InboxTab() {
         </nav>
 
         <div className="inbox-list">
-          {folder === "drafts" ? (
+          {folder === "scheduled" ? (
+            <ScheduledList needle={needle} />
+          ) : folder === "drafts" ? (
             draftRows.length === 0 ? (
               <EmptyState>No drafts. Emails you start and close without sending are kept here.</EmptyState>
             ) : (
@@ -1069,6 +1117,19 @@ export default function InboxTab() {
                       );
                     })()}
                   {m.direction === "out" && <span className="inbox-chip">Sent</span>}
+                  {(() => {
+                    const fu = followOf(m);
+                    if (!fu) return null;
+                    return followDue(m) ? (
+                      <span className="inbox-chip needs" title="Your follow-up on this conversation is due">
+                        Follow-up due
+                      </span>
+                    ) : (
+                      <span className="inbox-chip" title={`Follow up on ${formatDateTime(fu.due_at)}${fu.if_no_reply ? " if nobody replies" : ""}`}>
+                        ⏰ {shortDate(fu.due_at)}
+                      </span>
+                    );
+                  })()}
                   {isSnoozed(m) && <span className="inbox-chip">Snoozed until {shortDate(m.snoozed_until as string)}</span>}
                   {backFromSnooze(m) && <span className="inbox-chip job">Back from snooze</span>}
                   {m.archived_at && folder !== "archive" && <span className="inbox-chip">Archived</span>}
@@ -1117,7 +1178,9 @@ export default function InboxTab() {
               )}
             </div>
           )}
-          {folder === "drafts" ? (
+          {folder === "scheduled" ? (
+            <EmptyState>Each email goes at its time, from your mailbox. Cancel one to change it in Drafts.</EmptyState>
+          ) : folder === "drafts" ? (
             <EmptyState>Click a draft to carry on writing it.</EmptyState>
           ) : folder === "sent" ? (
             openSent ? (
@@ -1130,6 +1193,7 @@ export default function InboxTab() {
               key={open.id}
               msg={open}
               team={teamOn ? <ThreadTeam msg={open} thread={threadOf(open)} /> : undefined}
+              followup={<FollowUpBar msg={open} followup={followOf(open)} />}
               thread={all.filter((m) => open.thread_key && m.thread_key === open.thread_key && m.id !== open.id)}
               jobs={jobs}
               replyDraft={drafts.find((d) => d.reply_to_id === open.id)}
@@ -1963,8 +2027,11 @@ function Reader({
   composer,
   viewToggle,
   team,
+  followup,
 }: {
   msg: InboxMessage;
+  /** Your follow-up on the conversation (0297). */
+  followup?: ReactNode;
   /** Owner, status and notes of the conversation (0295). */
   team?: ReactNode;
   /** Full view / Close, beside the subject. */
@@ -2196,10 +2263,13 @@ function Reader({
                 </button>
               </>
             )}
-            {incoming && (
-              <MenuButton label="More ▾" title="Unread, snooze, move, spam, reply status">
+            {
+              <MenuButton label="More ▾" title="Follow up, unread, snooze, move, spam, reply status">
                 {(close) => (
                   <>
+                    <FollowUpMenu msg={msg} onDone={close} />
+                    {incoming && (
+                    <>
                     {isUnread(msg) ? (
                       <button type="button" onClick={() => (close(), patch({ read_at: new Date().toISOString(), marked_unread: false }, "Marked read"))}>
                         Mark read
@@ -2247,10 +2317,12 @@ function Reader({
                         />
                       </div>
                     )}
+                    </>
+                    )}
                   </>
                 )}
               </MenuButton>
-            )}
+            }
             <MenuButton label={aiBusy ? "✦ Working…" : "✦ Motion AI ▾"} title="Summarise this conversation or draft a reply">
               {(close) => (
                 <>
@@ -2350,6 +2422,7 @@ function Reader({
         )}
 
         {team}
+        {followup}
         <div className="inbox-convo2">
           {/* Newest email first, like Outlook. */}
           {[...convo].reverse().map((t) =>

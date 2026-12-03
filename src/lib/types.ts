@@ -2365,6 +2365,49 @@ export interface InboxDraftFile {
   path: string;
   size: number;
 }
+/** inbox_followups (0297): "remind me on <date>, if nobody replies". */
+export interface InboxFollowup {
+  id: string;
+  mailbox_id: string;
+  thread_key: string;
+  subject: string | null;
+  user_id: string;
+  due_at: string;
+  if_no_reply: boolean;
+  status: "open" | "due" | "done" | "replied" | "cancelled";
+  notified_at: string | null;
+  created_at: string;
+}
+/** inbox_scheduled (0297): an email queued to send at a date and time. */
+export interface InboxScheduled {
+  id: string;
+  mailbox_id: string | null;
+  created_by: string;
+  send_at: string;
+  status: "scheduled" | "sending" | "sent" | "failed" | "cancelled";
+  to_emails: string[];
+  cc_emails: string[];
+  bcc_emails: string[];
+  subject: string | null;
+  body_html: string;
+  body_text: string | null;
+  /** The message as written (no quoted original), for going back to Drafts. */
+  draft_html: string | null;
+  from_name: string | null;
+  reply_to: string | null;
+  in_reply_to: string | null;
+  refs: string | null;
+  reply_to_id: string | null;
+  forward_id: string | null;
+  thread_key: string | null;
+  job_id: string | null;
+  job_linked_by: string | null;
+  attachments: InboxDraftFile[];
+  followup_days: number | null;
+  error: string | null;
+  sent_at: string | null;
+  created_at: string;
+}
 /** inbox_drafts (0180): an Inbox email being written, saved as it's typed. */
 export interface InboxDraft {
   id: string;

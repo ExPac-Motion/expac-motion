@@ -16651,3 +16651,32 @@ select.job-owner {
 .inbox-side-card.quote { border-left-color: var(--amber); background: var(--amber-tint); margin-bottom: 6px; }
 .mail-history-linked { margin-left: 4px; align-self: center; }
 .mail-history-open { margin-top: 8px; font-size: 0.84rem; }
+
+/* Motion Inbox PR 4 (0297): follow-ups and scheduled send. */
+.inbox-later { position: relative; display: inline-flex; }
+.inbox-when {
+  display: grid; gap: 2px; min-width: 230px;
+}
+.inbox-later > .inbox-when {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; padding: 6px;
+  background: var(--white); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow);
+}
+.inbox-when > button {
+  border: 0; background: none; text-align: left; padding: 7px 10px; border-radius: 7px;
+  font-size: 0.85rem; color: var(--ink); cursor: pointer;
+}
+.inbox-when > button:hover { background: var(--teal-tint); }
+.inbox-when-custom { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px; }
+.inbox-when-custom select { width: auto; }
+.inbox-follow-select { max-width: 260px; }
+.inbox-follow-menu { display: grid; gap: 4px; }
+.inbox-follow-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+  margin: 8px 0 0; padding: 7px 12px; border-radius: 8px;
+  background: var(--teal-tint); color: var(--teal-ink); font-size: 0.85rem;
+}
+.inbox-follow-bar.due { background: var(--orange-tint); color: var(--orange-ink); }
+.inbox-follow-bar > span { margin-right: auto; }
+.inbox-sched-row { cursor: default; }
+.inbox-sched-actions { display: flex; gap: 6px; margin-top: 6px; }
+.inbox-compose-actions { flex-wrap: wrap; }

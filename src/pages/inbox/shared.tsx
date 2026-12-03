@@ -13,8 +13,8 @@ import type {
 import { checkSafety, isAutoReply } from "../../lib/mailSafety";
 
 /** "f:<path>" is one of your own folders on the mail server (0227). */
-export type Folder = "all" | InboxCategory | "spam" | "sent" | "drafts" | "snoozed" | "archive" | "trash" | `f:${string}`;
-export type View = "all" | "mine" | "unassigned" | "today" | "unread" | "needs" | "waiting" | "flagged" | "job";
+export type Folder = "all" | InboxCategory | "spam" | "sent" | "drafts" | "scheduled" | "snoozed" | "archive" | "trash" | `f:${string}`;
+export type View = "all" | "mine" | "unassigned" | "today" | "unread" | "needs" | "waiting" | "followup" | "flagged" | "job";
 /** Views that need a shared mailbox or conversation owners (0295). */
 export const TEAM_VIEWS: View[] = ["mine", "unassigned", "waiting"];
 
@@ -26,6 +26,7 @@ export const FOLDERS: { key: Folder; label: string }[] = [
   { key: "unknown", label: "Other / Unknown" },
   { key: "all", label: "Inbox" },
   { key: "drafts", label: "Drafts" },
+  { key: "scheduled", label: "Scheduled" },
   { key: "sent", label: "Sent" },
   { key: "snoozed", label: "Snoozed" },
   { key: "archive", label: "Archive" },
@@ -44,6 +45,7 @@ export const VIEWS: { key: View; label: string }[] = [
   { key: "unread", label: "Unread" },
   { key: "needs", label: "Needs reply" },
   { key: "waiting", label: "Waiting" },
+  { key: "followup", label: "Follow-up due" },
   { key: "flagged", label: "Flagged" },
   { key: "job", label: "Linked to a shipment" },
 ];
@@ -79,6 +81,14 @@ export const isUnread = (m: InboxMessage) =>
 export const listDate = (m: InboxMessage) => (m.snoozed_until && !isSnoozed(m) ? m.snoozed_until : m.sent_at);
 
 /** Snooze choices: later today, tomorrow and next Monday morning. */
+/** N days from now at 08:00 (a working-day morning). */
+export function daysFromNow(n: number): Date {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  d.setHours(8, 0, 0, 0);
+  return d;
+}
+
 export function snoozeChoices(): { label: string; at: Date }[] {
   const now = new Date();
   const at = (days: number, h: number) => {

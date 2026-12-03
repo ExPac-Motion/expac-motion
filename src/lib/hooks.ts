@@ -16,6 +16,7 @@ import type {
   InboxMessage,
   InboxMessagePatch,
   InboxLinkKind,
+  InboxScheduled,
   Mailbox,
   MailboxFolder,
   MailboxPatch,
@@ -484,6 +485,8 @@ const SHIPMENT_LIVE_KEYS: LiveKeys = {
   shipment_documents: ["shipment_documents", "my_documents"],
   // Live Inbox (0203); the polls on the inbox queries stay as a fallback.
   inbox_messages: ["inbox", "inbox_unread", "inbox_search", "inbox_sent"],
+  inbox_followups: ["inbox_followups"],
+  inbox_scheduled: ["inbox_scheduled"],
   inbox_drafts: ["inbox_drafts"],
   inbox_state: ["inbox_state"],
   // Own mailbox and its folders (0227).
@@ -2175,6 +2178,44 @@ export function useLinkInbox() {
       qc.invalidateQueries({ queryKey: ["inbox_search"] });
       qc.invalidateQueries({ queryKey: ["mail_history"] });
     },
+  });
+}
+/* ---------- Follow-ups and scheduled send (0297) ---------- */
+export function useInboxFollowups(enabled = true) {
+  return useQuery({ queryKey: ["inbox_followups"], queryFn: db.listInboxFollowups, enabled, refetchInterval: 120_000 });
+}
+export function useSetInboxFollowup() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (i: { messageId: string; due: string | null; ifNoReply?: boolean }) => db.setInboxFollowup(i.messageId, i.due, i.ifNoReply ?? true),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["inbox_followups"] }),
+  });
+}
+export function useDoneInboxFollowup() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => db.doneInboxFollowup(id),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["inbox_followups"] }),
+  });
+}
+export function useInboxScheduled(enabled = true) {
+  return useQuery({ queryKey: ["inbox_scheduled"], queryFn: db.listInboxScheduled, enabled, refetchInterval: 60_000 });
+}
+export function useCancelInboxScheduled() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (s: InboxScheduled) => db.cancelInboxScheduled(s),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ["inbox_scheduled"] });
+      qc.invalidateQueries({ queryKey: ["inbox_drafts"] });
+    },
+  });
+}
+export function useDeleteInboxScheduled() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (s: InboxScheduled) => db.deleteInboxScheduled(s),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["inbox_scheduled"] }),
   });
 }
 export function useSyncInbox() {
