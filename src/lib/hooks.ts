@@ -18,6 +18,7 @@ import type {
   Mailbox,
   MailboxFolder,
   MailboxPatch,
+  InboxThread,
   RateTierId,
   MailCampaignPatch,
   Client,
@@ -485,8 +486,11 @@ const SHIPMENT_LIVE_KEYS: LiveKeys = {
   inbox_drafts: ["inbox_drafts"],
   inbox_state: ["inbox_state"],
   // Own mailbox and its folders (0227).
-  mailboxes: ["my_mailbox", "inbox_state"],
+  mailboxes: ["my_mailbox", "my_mailboxes", "inbox_state"],
   mailbox_folders: ["mailbox_folders"],
+  // Motion Inbox team work (0295).
+  inbox_threads: ["inbox_threads"],
+  inbox_notes: ["inbox_notes"],
 };
 
 /** Live WMS (0212). The WMS screens and the portal's warehouse pages all read
@@ -2438,3 +2442,76 @@ export function useDeleteVaultNotesBulk() {
   });
 }
 
+
+/* ---------- Motion Inbox team work (0295) ---------- */
+/** Every mailbox you work in (your own + shared ones you're a member of). */
+export function useMyMailboxes(enabled = true) {
+  return useQuery({ queryKey: ["my_mailboxes"], queryFn: db.listMyMailboxes, enabled, retry: false, refetchInterval: 120_000 });
+}
+/** Owners and statuses of conversations (empty before 0295). */
+export function useInboxThreads(enabled = true) {
+  return useQuery({ queryKey: ["inbox_threads"], queryFn: db.listInboxThreads, enabled, refetchInterval: 30_000 });
+}
+export function useSaveInboxThread() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: db.saveInboxThread,
+    // Instant: the list and the rail counts follow the pick straight away.
+    onMutate: async (input) => {
+      await qc.cancelQueries({ queryKey: ["inbox_threads"] });
+      const prev = qc.getQueryData<InboxThread[]>(["inbox_threads"]);
+      const list = prev ?? [];
+      const i = list.findIndex((t) => t.mailbox_id === input.mailbox_id && t.thread_key === input.thread_key);
+      const base: InboxThread =
+        i >= 0
+          ? list[i]
+          : { mailbox_id: input.mailbox_id, thread_key: input.thread_key, assigned_to: null, assigned_at: null, status: "open", status_at: new Date().toISOString(), subject: input.subject };
+      const next = { ...base, ...input.patch };
+      qc.setQueryData<InboxThread[]>(["inbox_threads"], i >= 0 ? list.map((t, k) => (k === i ? next : t)) : [...list, next]);
+      return { prev };
+    },
+    onError: (_e, _i, ctx) => {
+      if (ctx?.prev) qc.setQueryData(["inbox_threads"], ctx.prev);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ["inbox_threads"] }),
+  });
+}
+export function useInboxNotes(mailboxId: string | null | undefined, threadKey: string | null | undefined) {
+  return useQuery({
+    queryKey: ["inbox_notes", mailboxId, threadKey],
+    queryFn: () => db.listInboxNotes(mailboxId as string, threadKey as string),
+    enabled: !!mailboxId && !!threadKey,
+    refetchInterval: 30_000,
+  });
+}
+export function useAddInboxNote() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: db.addInboxNote,
+    onSettled: (_d, _e, v) => qc.invalidateQueries({ queryKey: ["inbox_notes", v.mailbox_id, v.thread_key] }),
+  });
+}
+export function useDeleteInboxNote() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { id: string; mailbox_id: string; thread_key: string }) => db.deleteInboxNote(input.id),
+    onSettled: (_d, _e, v) => qc.invalidateQueries({ queryKey: ["inbox_notes", v.mailbox_id, v.thread_key] }),
+  });
+}
+export function useMailboxMembers(mailboxId: string | null | undefined) {
+  return useQuery({
+    queryKey: ["mailbox_members", mailboxId],
+    queryFn: () => db.listMailboxMembers(mailboxId as string),
+    enabled: !!mailboxId,
+  });
+}
+export function useSetMailboxMembers() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { mailboxId: string; users: string[] }) => db.setMailboxMembers(input.mailboxId, input.users),
+    onSettled: (_d, _e, v) => {
+      qc.invalidateQueries({ queryKey: ["mailbox_members", v.mailboxId] });
+      qc.invalidateQueries({ queryKey: ["my_mailboxes"] });
+    },
+  });
+}

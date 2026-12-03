@@ -14,7 +14,7 @@ const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
 // The real Support signature (docs/email-signature-support.html): a 595px table.
 const SIGNATURE = "<table role=\"presentation\" width=\"595\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"width:595px;max-width:100%;border-collapse:collapse;font-family:Aptos,Calibri,'Segoe UI',Arial,sans-serif;color:#262626;\">\r\n<tr><td style=\"padding:0 0 10px 0;font-size:11pt;line-height:1.4;\">Kind Regards</td></tr>\r\n<tr><td style=\"padding:0;\"><a href=\"https://expac-motion.co.za/login\" target=\"_blank\" style=\"text-decoration:none;border:0;\"><img src=\"https://cdn.expac.co.za/mail-assets/media/327931ee-eb64-4175-a351-bf45cdf6e88b.png\" width=\"595\" alt=\"ExPac Forwarding, Excellence In Motion: Sea Freight, Air Freight, Cx Freight, ERP Login\" style=\"display:block;width:595px;max-width:100%;height:auto;border:0;\"></a></td></tr>\r\n<tr><td style=\"padding:12px 0 10px 0;font-size:10.5pt;line-height:1.45;\"><b>Oliver</b> | Support | International Logistics and Global Trade Compliance<br>Air and Ocean Freight Clearing &amp; Forwarding, Great Voyages Starts Here</td></tr>\r\n<tr><td style=\"padding:10px 0;border-top:1px solid #a6a6a6;font-size:10pt;line-height:1.45;\">Enjoyed working with ExPac Forwarding? Your feedback helps us continue providing exceptional service. We'd greatly appreciate a Google Review. <b>Leave a Review: <a href=\"https://g.page/r/CbXf1k3cms1YEAI/review\" target=\"_blank\" style=\"color:#262626;text-decoration:none;\">Click here</a></b></td></tr>\r\n<tr><td style=\"padding:10px 0;border-top:1px solid #a6a6a6;font-size:10pt;line-height:1.6;\"><b style=\"color:#92D400;\">T:</b> +27 (0) 11 568 8281 | <b style=\"color:#92D400;\">M:</b> +27 (0) 82 682 3332 | <b style=\"color:#92D400;\">F:</b> +27 (0) 86 482 2371 <b style=\"color:#92D400;\">E:</b> <a href=\"mailto:support@expac.co.za\" style=\"color:#262626;text-decoration:none;\">support@expac.co.za</a><br><b style=\"color:#92D400;\">Office:</b> <a href=\"mailto:admin@expac.co.za\" style=\"color:#262626;text-decoration:none;\">admin@expac.co.za</a> | <b style=\"color:#92D400;\">W:</b> <a href=\"http://www.expac.co.za\" target=\"_blank\" style=\"color:#262626;text-decoration:none;\">www.expac.co.za</a> | <b style=\"color:#92D400;\">A:</b> Centurion, Gauteng, South Africa, 1620<br><b style=\"color:#92D400;\">Postal Address:</b> PostNet Suite 84, Private Bag X1015, Lyttelton, 0140</td></tr>\r\n<tr><td style=\"padding:10px 0 8px 0;border-top:1px solid #a6a6a6;font-size:10pt;line-height:1.45;\">Our team operates flexibly across multiple time zones, allowing us to provide responsive support and seamless collaboration no matter where you are located. This means faster turnarounds, greater availability, and a workflow that adapts to your schedule.</td></tr>\r\n<tr><td style=\"padding:4px 0 0 0;font-size:7pt;line-height:1.4;color:#171717;\">This message contains confidential information and is intended only for the individual named. If you are not the named addressee you should not disseminate, distribute, or copy this e-mail. Please notify the sender immediately by e-mail if you have received this e-mail by mistake and delete this e-mail from your system. E-mail transmission cannot be guaranteed to be secure or error-free as information could be intercepted, corrupted, lost, destroyed, arrive late or incomplete, or contain viruses. The sender therefore does not accept liability for any errors or omissions in the contents of this message, which arise because of e-mail transmission.</td></tr>\r\n</table>";
 
-const MAIL = [
+const MAIL_RAW = [
   {
     id: "m1",
     folder: "INBOX",
@@ -153,6 +153,9 @@ const MAIL = [
   },
 ];
 
+// Every demo email is in the shared support@ mailbox (0295).
+const MAIL = MAIL_RAW.map((m) => ({ mailbox_id: "mb-1", ...m }));
+
 export default function InboxDemoPage() {
   const qc = useQueryClient();
   useState(() => {
@@ -206,6 +209,25 @@ export default function InboxDemoPage() {
         synced_at: ago(2),
       })),
     );
+    // Motion Inbox team work (0295): support@ shared, a personal mailbox,
+    // two colleagues, an owned conversation and a note.
+    const support = qc.getQueryData(["my_mailbox"]) as Record<string, unknown>;
+    seed(["my_mailboxes"], [
+      { ...support, shared: true },
+      { ...support, id: "mb-2", email: "ebus@expac.co.za", display_name: "My mailbox", shared: false },
+    ]);
+    seed(["profiles"], [
+      { id: "u-1", full_name: "Ebus Ruiters", email: "support@expac.co.za", role: "admin", department: "Management" },
+      { id: "u-2", full_name: "Thabo Nkosi", email: "thabo@expac.co.za", role: "user", department: "Support" },
+      { id: "u-3", full_name: "Anika Botha", email: "anika@expac.co.za", role: "user", department: "Accounts" },
+    ]);
+    seed(["inbox_threads"], [
+      { mailbox_id: "mb-1", thread_key: "t2", assigned_to: "u-2", assigned_at: ago(30), status: "waiting", status_at: ago(20), subject: "Booking confirmation SEA826893" },
+    ]);
+    seed(["inbox_notes", "mb-1", "t2"], [
+      { id: "n1", mailbox_id: "mb-1", thread_key: "t2", author_id: "u-2", body: "Asked Lily for the draft BL, waiting on her.", mentions: [], created_at: ago(25) },
+    ]);
+    seed(["mailbox_members", "mb-1"], ["u-2"]);
     seed(["company_settings"], { id: 1, mail_signature_html: SIGNATURE, mail_sender_name: "ExPac Forwarding" });
     seed(["jobs"], [{ id: "job-1", reference: "SEA826893", origin: "CNSZX", destination: "ZADUR", mode: "Sea Freight (LCL)", client: { company: "Maritsu Van Straaten" } }]);
     seed(["clients"], []);

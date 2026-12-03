@@ -16523,3 +16523,102 @@ select.job-owner {
   justify-content: space-between;
   gap: 6px;
 }
+
+/* Motion Inbox team work (0295) */
+.inbox-dot.mb-own { background: var(--night); }
+.inbox-dot.mb-shared { background: var(--teal); }
+.inbox-dot.view-mine { background: var(--green); }
+.inbox-dot.view-unassigned { background: transparent; border: 2px solid var(--amber); }
+.inbox-dot.view-waiting { background: #b9b9b2; }
+.inbox-chip.owner { background: var(--night); color: #fff; }
+.inbox-chip.st-waiting { background: var(--amber-tint); color: var(--amber-ink); }
+.inbox-chip.st-done { background: var(--green-tint); color: var(--green-dark); }
+.inbox-team {
+  margin: 8px 0 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper, #faf8f3);
+}
+.inbox-team-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.inbox-team-owner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+}
+.inbox-team-owner select { min-width: 150px; }
+.inbox-team-status {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.inbox-status-btn {
+  border: 0;
+  background: #fff;
+  padding: 4px 10px;
+  font-size: 0.78rem;
+  cursor: pointer;
+  color: var(--ink);
+}
+.inbox-status-btn + .inbox-status-btn { border-left: 1px solid var(--line); }
+.inbox-status-btn.on.s-open { background: var(--teal); color: #fff; font-weight: 700; }
+.inbox-status-btn.on.s-waiting { background: var(--amber); color: #fff; font-weight: 700; }
+.inbox-status-btn.on.s-done { background: var(--green); color: #fff; font-weight: 700; }
+.inbox-team-notes-btn { margin-left: auto; }
+.inbox-team-notes-btn.on { background: var(--teal-tint); }
+.inbox-team-meta { font-size: 0.74rem; margin-top: 4px; }
+.inbox-note-peek {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  text-align: left;
+  border: 0;
+  border-left: 3px solid var(--amber);
+  background: var(--amber-tint);
+  padding: 4px 8px;
+  font-size: 0.78rem;
+  cursor: pointer;
+  border-radius: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.inbox-notes {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.inbox-note {
+  border-left: 3px solid var(--amber);
+  background: var(--amber-tint);
+  padding: 6px 8px;
+  font-size: 0.8rem;
+}
+.inbox-note-head {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.inbox-note-head .link-btn { margin-left: auto; font-size: 0.74rem; }
+.inbox-note-body { white-space: pre-wrap; margin-top: 2px; }
+.inbox-note-new textarea { width: 100%; font-size: 0.82rem; }
+.inbox-note-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 4px;
+}
+.inbox-members {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 6px;
+}

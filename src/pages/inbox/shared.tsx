@@ -1,4 +1,7 @@
 // Motion Inbox: types and helpers shared by the Inbox screens.
+import { useMemo } from "react";
+import { useProfiles } from "../../lib/hooks";
+import type { InboxThreadStatus, Profile } from "../../lib/types";
 import {
   downloadInboxRaw,
 } from "../../lib/db";
@@ -11,7 +14,9 @@ import { checkSafety, isAutoReply } from "../../lib/mailSafety";
 
 /** "f:<path>" is one of your own folders on the mail server (0227). */
 export type Folder = "all" | InboxCategory | "spam" | "sent" | "drafts" | "snoozed" | "archive" | "trash" | `f:${string}`;
-export type View = "all" | "today" | "unread" | "needs" | "flagged" | "job";
+export type View = "all" | "mine" | "unassigned" | "today" | "unread" | "needs" | "waiting" | "flagged" | "job";
+/** Views that need a shared mailbox or conversation owners (0295). */
+export const TEAM_VIEWS: View[] = ["mine", "unassigned", "waiting"];
 
 export const FOLDERS: { key: Folder; label: string }[] = [
   { key: "customer", label: "Customers" },
@@ -33,9 +38,12 @@ export const BY_WHO: Folder[] = ["customer", "partner", "lead", "internal", "unk
 export const ORGANISE_FOLDERS: Folder[] = ["snoozed", "archive", "trash"];
 /** The rail's "To do" group (always over the whole Inbox). */
 export const VIEWS: { key: View; label: string }[] = [
+  { key: "mine", label: "Assigned to me" },
+  { key: "unassigned", label: "Unassigned" },
   { key: "today", label: "Today" },
   { key: "unread", label: "Unread" },
   { key: "needs", label: "Needs reply" },
+  { key: "waiting", label: "Waiting" },
   { key: "flagged", label: "Flagged" },
   { key: "job", label: "Linked to a shipment" },
 ];
@@ -194,4 +202,25 @@ export async function blobUrlBase64(url: string): Promise<string> {
   let bin = "";
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(bin);
+}
+
+/* ---------- Team work (0295) ---------- */
+/** A conversation's key: its thread, or the email itself when it has none. */
+export const threadKeyOf = (m: Pick<InboxMessage, "thread_key" | "id">) => m.thread_key || m.id;
+
+export const STATUS_LABEL: Record<InboxThreadStatus, string> = { open: "Open", waiting: "Waiting", done: "Done" };
+
+/** ExPac staff logins (admin / user), by name. */
+export function useStaff(): Profile[] {
+  const q = useProfiles();
+  return useMemo(
+    () =>
+      (q.data ?? [])
+        .filter((p) => p.role === "admin" || p.role === "user")
+        .sort((a, b) => personName(a).localeCompare(personName(b))),
+    [q.data],
+  );
+}
+export function personName(p: Pick<Profile, "full_name" | "email"> | undefined | null): string {
+  return (p?.full_name || p?.email || "Someone").trim();
 }
