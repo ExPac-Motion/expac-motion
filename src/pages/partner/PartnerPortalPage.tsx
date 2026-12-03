@@ -20,6 +20,7 @@ import { usePartnerRfqs, usePartnerShipments } from "../../lib/partnerShipments"
 import PartnerRateSheets from "../partners/PartnerRateSheets";
 import BrokerDesk from "./BrokerDesk";
 import PartnerInvoices from "./PartnerInvoices";
+import PartnerGallery from "./PartnerGallery";
 import { usePartnerBookings } from "../../lib/partnerBookings";
 import HubGrid from "../../components/HubGrid";
 import { useHubItems } from "../../lib/hub";
@@ -154,6 +155,10 @@ export function PartnerHubRoute() {
   );
 }
 
+export function PartnerGalleryRoute() {
+  return <PartnerGallery />;
+}
+
 export function PartnerQuotesRoute() {
   return <PartnerQuotes />;
 }
@@ -258,7 +263,7 @@ export default function PartnerPortalPage() {
   // Until the NDA is accepted only Compliance, the Hub and rate sheets open
   // (the database returns no shipments either). No migration yet = no gate.
   const gated = complianceQ.data ? !complianceQ.data.ok : false;
-  const gateOpen = ["/partner/compliance", "/partner/hub", "/partner/rates"].some((p) => isActive(p, pathname));
+  const gateOpen = ["/partner/compliance", "/partner/hub", "/partner/gallery", "/partner/rates"].some((p) => isActive(p, pathname));
   const toSign = (complianceQ.data?.documents ?? []).filter(needsSigning).length;
   // Inside the 3-day signing window (0308): open, with a sign-by reminder.
   const signBy = complianceQ.data?.ok && !complianceQ.data.preview ? complianceQ.data.sign_by ?? null : null;
@@ -282,6 +287,7 @@ export default function PartnerPortalPage() {
     { to: "/partner/rates", label: "Rate Sheets", icon: "tariff" },
     { to: "/partner/compliance", label: "Compliance", icon: "compliance", badge: toSign },
     { to: "/partner/hub", label: "Information Hub", icon: "hub" },
+    { to: "/partner/gallery", label: "Gallery", icon: "gallery" },
   ];
 
   const email = user?.email ?? "";

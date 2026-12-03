@@ -253,7 +253,7 @@ export default function MediaPage() {
             ? undefined
             : `${shown.length} image${shown.length === 1 ? "" : "s"} · ${folder === ALL ? "All media" : folder}`
         }
-        hint={`Reusable images for campaigns and templates. Uploads land in ${uploadFolder}. Images in the Announcements folder show on the customer portal under Announcements (newest first).`}
+        hint={`Reusable images for campaigns and templates. Uploads land in ${uploadFolder}. Images in the Announcements folder show on the customer portal under Announcements (newest first), and images in Supplier Gallery show on the Supplier Portal under Gallery.`}
         primary={
           <button
             className="btn"
