@@ -1,4 +1,5 @@
 import type { VaultBudgetDraft, VaultBudgetEntry, VaultBudgetScope, VaultNote, VaultNoteDraft, VaultTodo } from "./types";
+import { ensureAgentRfq } from "./rfqDb";
 import { useEffect } from "react";
 import { documentTypes } from "./docTemplates";
 import {
@@ -348,7 +349,19 @@ export function useQuote(id: string | undefined) {
 export function useSaveQuote() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (draft: QuoteDraft) => db.saveQuote(draft),
+    mutationFn: async (draft: QuoteDraft) => {
+      const id = await db.saveQuote(draft);
+      // An agent on the quote gets a rate request on their portal (no email).
+      // Never fails the save.
+      if (draft.agent_id) {
+        try {
+          if (await ensureAgentRfq(await db.getQuote(id))) qc.invalidateQueries({ queryKey: ["quote_rfqs", id] });
+        } catch (err) {
+          console.warn("Portal rate request not created", err);
+        }
+      }
+      return id;
+    },
     onSuccess: () => refreshShipmentData(qc),
   });
 }

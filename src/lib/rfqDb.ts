@@ -5,7 +5,8 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabase";
-import type { RfqChargeRow } from "./rfq";
+import { rfqDefaultCharges, type RfqChargeRow } from "./rfq";
+import type { Quote } from "./types";
 import type { ChargeCategory, PartnerKind } from "./types";
 
 export type RfqStatus = "awaiting" | "received" | "used" | "not_used" | "declined";
@@ -144,6 +145,40 @@ export async function createRfq(input: {
       .select("*"),
   );
   return { rfqId: rfq.id, recipients };
+}
+
+/**
+ * Saving a quote with an agent on it puts a rate request on that agent's
+ * Supplier Portal (Quotes, "Waiting for your rates"), with no email: the
+ * default charges, no reply-by date (so no reminder mail either). Once per
+ * quote and agent; a new agent gets their own. Open / sent quotes only.
+ */
+export async function ensureAgentRfq(quote: Pick<Quote, "id" | "status" | "agent_id" | "mode" | "incoterms" | "quote_lines">): Promise<boolean> {
+  if (!quote.agent_id || !["open", "sent"].includes(quote.status)) return false;
+  const { data: have } = await supabase
+    .from("quote_rfq_recipients")
+    .select("id")
+    .eq("quote_id", quote.id)
+    .eq("partner_id", quote.agent_id)
+    .limit(1);
+  if (have?.length) return false;
+  const { data: agent } = await supabase.from("agents").select("company, contact, email").eq("id", quote.agent_id).maybeSingle();
+  await createRfq({
+    quoteId: quote.id,
+    kind: "agent",
+    replyBy: "",
+    notes: "Sent on the Supplier Portal when the quote was saved with this agent.",
+    charges: rfqDefaultCharges(quote, "agent"),
+    recipients: [
+      {
+        partnerId: quote.agent_id,
+        email: (agent?.email ?? "").trim(),
+        company: agent?.company ?? "",
+        contact: (agent?.contact ?? "").trim(),
+      },
+    ],
+  });
+  return true;
 }
 
 /** Remove recipients whose email failed to send (and the request when none went). */
