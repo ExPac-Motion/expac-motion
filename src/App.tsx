@@ -65,6 +65,7 @@ import ShipmentDocPrintPage from "./pages/ShipmentDocPrintPage";
 import RfqPrintPage from "./pages/RfqPrintPage";
 import RfqDemoPage from "./pages/RfqDemoPage";
 import PartnerShipmentsDemo from "./pages/partner/PartnerShipmentsDemo";
+import ComplianceDemo from "./pages/dev/ComplianceDemo";
 import RfqReplyPage from "./pages/RfqReplyPage";
 import CrmPage from "./pages/CrmPage";
 import InboxPage from "./pages/inbox/InboxPage";
@@ -296,6 +297,7 @@ function AppRoutes() {
           {import.meta.env.DEV && <Route path="/dev/customs" element={<CustomsDemoPage />} />}
           {import.meta.env.DEV && <Route path="/dev/broker" element={<BrokerDemoPage />} />}
           {import.meta.env.DEV && <Route path="/dev/partner-shipments" element={<PartnerShipmentsDemo />} />}
+          {import.meta.env.DEV && <Route path="/dev/compliance" element={<ComplianceDemo />} />}
           {import.meta.env.DEV && <Route path="/dev/motion-ai" element={<MotionAiDemoPage />} />}
           {import.meta.env.DEV && <Route path="/dev/doc-quote" element={<DocQuoteDemoPage />} />}
           {import.meta.env.DEV && <Route path="/dev/pre-alert" element={<PreAlertDemoPage />} />}
