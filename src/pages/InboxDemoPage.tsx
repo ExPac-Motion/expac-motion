@@ -235,6 +235,14 @@ export default function InboxDemoPage() {
       { id: "n1", mailbox_id: "mb-1", thread_key: "t2", author_id: "u-2", body: "Asked Lily for the draft BL, waiting on her.", mentions: [], created_at: ago(25) },
     ]);
     seed(["mailbox_members", "mb-1"], ["u-2"]);
+    // Follow-ups and scheduled send (0297).
+    seed(["inbox_followups"], [
+      { id: "fu-1", mailbox_id: "mb-1", thread_key: "t1", subject: "Ningbo to Durban LCL, 4 pallets", user_id: "u-1", due_at: ago(60), if_no_reply: true, status: "due", notified_at: ago(55), created_at: ago(3000) },
+      { id: "fu-2", mailbox_id: "mb-1", thread_key: "t4", subject: "Statement for September", user_id: "u-1", due_at: new Date(Date.now() + 2 * 86400000).toISOString(), if_no_reply: true, status: "open", notified_at: null, created_at: ago(100) },
+    ]);
+    seed(["inbox_scheduled"], [
+      { id: "s-1", mailbox_id: "mb-1", created_by: "u-1", send_at: new Date(Date.now() + 86400000).toISOString(), status: "scheduled", to_emails: ["lily@shenzhen-agent.cn"], cc_emails: [], bcc_emails: [], subject: "Re: Booking confirmation SEA826893", body_html: "<p>Thanks Lily</p>", body_text: "Thanks Lily", draft_html: "<p>Thanks Lily</p>", from_name: null, reply_to: null, in_reply_to: null, refs: null, reply_to_id: null, forward_id: null, thread_key: "t2", job_id: null, job_linked_by: null, attachments: [], followup_days: 3, error: null, sent_at: null, created_at: ago(10) },
+    ]);
     seed(["company_settings"], { id: 1, mail_signature_html: SIGNATURE, mail_sender_name: "ExPac Forwarding" });
     seed(["jobs"], [{ id: "job-1", reference: "SEA826893", origin: "CNSZX", destination: "ZADUR", mode: "Sea Freight (LCL)", client: { company: "Maritsu Van Straaten" } }]);
     seed(["clients"], [{ id: "c-1", company: "Maritsu Van Straaten" }, { id: "c-2", company: "Blue Crane Imports" }]);

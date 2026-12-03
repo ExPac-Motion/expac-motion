@@ -11,7 +11,10 @@ import {
   useSaveMailTemplate,
 } from "../../lib/hooks";
 import {
+  createInboxScheduled,
   deleteInboxDraft,
+  deleteInboxDraftRow,
+  setInboxFollowup,
   downloadInboxRaw,
   insertInboxMessage,
   pushInbox,
@@ -36,7 +39,8 @@ import type {
 } from "../../lib/types";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type Parsed, parseRaw, shortDate } from "./shared";
-import { blobUrlBase64 } from "./shared";
+import { blobUrlBase64, daysFromNow } from "./shared";
+import { FollowUpSelect, SendLater } from "./FollowUps";
 
 /** A picked file -> base64 (no data: prefix). */
 function fileBase64(f: File): Promise<string> {
@@ -194,6 +198,8 @@ export function ComposeModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settingsQ.isLoading]);
   const [sending, setSending] = useState(false);
+  // 0297: "remind me if no reply in N days" (with the send, or the scheduled send).
+  const [followDays, setFollowDays] = useState<number | null>(null);
 
   // Attachments: files saved with the draft (storage) and ones picked since
   // (uploaded on the next save). Refs are the truth so overlapping saves
@@ -416,8 +422,12 @@ export function ComposeModal({
       .map((x) => x.trim())
       .filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
 
-  async function submit(e: FormEvent) {
+  function submit(e: FormEvent) {
     e.preventDefault();
+    void deliver(null);
+  }
+  /** Send now, or (0297) queue it for `at`. */
+  async function deliver(at: Date | null) {
     const toList = list(to);
     if (!toList.length) {
       error("Enter at least one recipient");
@@ -446,6 +456,47 @@ export function ComposeModal({
     const ccList = list(cc);
     try {
       await chain.current;
+      if (at) {
+        // Scheduled (0297): the files go to storage, the Outbox job sends it then.
+        const mbox = qc.getQueryData<Mailbox | null>(["my_mailbox"]) ?? null;
+        const schedId = crypto.randomUUID();
+        const files: InboxDraftFile[] = [...savedFiles.current];
+        for (const a of picked) files.push(await uploadInboxDraftFile(schedId, new File([await (await fetch(a.url)).blob()], a.name)));
+        for (const nf of newFiles.current) files.push(await uploadInboxDraftFile(schedId, nf));
+        await createInboxScheduled({
+          id: schedId,
+          mailbox_id: mbox?.id ?? null,
+          send_at: at.toISOString(),
+          to_emails: toList,
+          cc_emails: ccList,
+          bcc_emails: list(bcc),
+          subject: subject || "(no subject)",
+          body_html: html,
+          body_text: text,
+          draft_html: body,
+          from_name: settings?.mail_sender_name || null,
+          reply_to: settings?.mail_reply_to || null,
+          in_reply_to: replyTo?.message_id ?? null,
+          refs: references ?? null,
+          reply_to_id: replyTo?.id ?? null,
+          forward_id: fwd?.id ?? null,
+          thread_key: original?.thread_key ?? null,
+          job_id: original?.job_id ?? null,
+          job_linked_by: original?.job_id ? original?.job_linked_by ?? null : null,
+          attachments: files,
+          followup_days: followDays,
+        });
+        stopped.current = true;
+        // The draft goes; its files now belong to the scheduled email.
+        if (draftId.current) {
+          await deleteInboxDraftRow(draftId.current).catch(() => undefined);
+          qc.invalidateQueries({ queryKey: ["inbox_drafts"] });
+        }
+        qc.invalidateQueries({ queryKey: ["inbox_scheduled"] });
+        toast(`Scheduled for ${formatDateTime(at.toISOString())}`);
+        onClose();
+        return;
+      }
       const attachments = [
         ...(await Promise.all(picked.map(async (a) => ({ filename: a.name, content: await blobUrlBase64(a.url) })))),
         ...(await Promise.all(
@@ -510,6 +561,12 @@ export function ComposeModal({
         answered: false,
       });
       if (sentRes.copy) void pushInbox();
+      if (followDays && mb) {
+        await setInboxFollowup(rowId, daysFromNow(followDays).toISOString()).catch(() =>
+          error("Sent, but the follow-up reminder couldn't be set"),
+        );
+        qc.invalidateQueries({ queryKey: ["inbox_followups"] });
+      }
       if (replyTo) await update.mutateAsync({ id: replyTo.id, patch: { replied_at: new Date().toISOString() } });
       // Sent: the draft (and its files) go.
       await chain.current;
@@ -596,6 +653,7 @@ export function ComposeModal({
         <button type="button" className="btn outline" onClick={() => void close()}>
           {draftsOn ? "Save draft & close" : "Cancel"}
         </button>
+        <SendLater disabled={sending || seed === null || loadingTpl} onPick={(at) => void deliver(at)} />
         <button
           type="submit"
           className="btn"
@@ -632,6 +690,7 @@ export function ComposeModal({
         >
           Save as template
         </button>
+        <FollowUpSelect value={followDays} onChange={setFollowDays} />
         <span className="inbox-draft-state">
           {!draftsOn
             ? ""

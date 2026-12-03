@@ -1,7 +1,7 @@
 import type { VaultBudgetEntry, VaultBudgetDraft, VaultNote, VaultNoteDraft, VaultTodo } from "./types";
 import { supabase, brandPublicUrl, brandStorageUrl } from "./supabase";
 import type { PermKey } from "./permissions";
-import type { InboxLinkKind } from "./types";
+import type { InboxFollowup, InboxLinkKind, InboxScheduled } from "./types";
 import { duplicateQuoteDraft, quoteDraftFromJob } from "./quoteDraft";
 import {
   insuranceAmount,
@@ -2936,6 +2936,72 @@ export async function deleteInboxDraft(draft: Pick<InboxDraft, "id" | "attachmen
   const paths = (draft.attachments ?? []).map((a) => a.path);
   if (paths.length) await supabase.storage.from("inbox").remove(paths);
   unwrap(await supabase.from("inbox_drafts").delete().eq("id", draft.id));
+}
+/** A draft's row only (its files stay: a scheduled email now uses them). */
+export async function deleteInboxDraftRow(id: string): Promise<void> {
+  unwrap(await supabase.from("inbox_drafts").delete().eq("id", id));
+}
+
+/* ---------- Follow-ups and scheduled send (0297) ---------- */
+const before0297 = (e: { code?: string; message?: string } | null) =>
+  !!e && (e.code === "42P01" || e.code === "PGRST205" || e.code === "PGRST202" || /inbox_followup|inbox_scheduled/.test(e.message ?? ""));
+const NEEDS_0297 = "Follow-ups and scheduled send need migration 0297 to be run.";
+
+/** Your open and due follow-ups. */
+export async function listInboxFollowups(): Promise<InboxFollowup[]> {
+  const res = await supabase.from("inbox_followups").select("*").in("status", ["open", "due"]).order("due_at").limit(1000);
+  if (before0297(res.error)) return [];
+  return unwrap<InboxFollowup[]>(res);
+}
+/** Set (or, with a null date, clear) your follow-up on a conversation. */
+export async function setInboxFollowup(messageId: string, due: string | null, ifNoReply = true): Promise<void> {
+  const res = await supabase.rpc("inbox_followup_set", { p_message: messageId, p_due: due, p_if_no_reply: ifNoReply });
+  if (before0297(res.error)) throw new Error(NEEDS_0297);
+  unwrap(res);
+}
+export async function doneInboxFollowup(id: string): Promise<void> {
+  const res = await supabase.rpc("inbox_followup_done", { p_id: id });
+  if (before0297(res.error)) throw new Error(NEEDS_0297);
+  unwrap(res);
+}
+/** Your scheduled emails still to go, and ones that failed. */
+export async function listInboxScheduled(): Promise<InboxScheduled[]> {
+  const res = await supabase.from("inbox_scheduled").select("*").in("status", ["scheduled", "sending", "failed"]).order("send_at").limit(500);
+  if (before0297(res.error)) return [];
+  return unwrap<InboxScheduled[]>(res);
+}
+export async function createInboxScheduled(row: Partial<InboxScheduled>): Promise<InboxScheduled> {
+  const res = await supabase.from("inbox_scheduled").insert(row).select("*").single();
+  if (before0297(res.error)) throw new Error(NEEDS_0297);
+  return unwrap<InboxScheduled>(res);
+}
+/** Don't send it: it goes back to Drafts (with its files). */
+export async function cancelInboxScheduled(s: InboxScheduled): Promise<void> {
+  if (s.status === "scheduled") {
+    const res = await supabase.from("inbox_scheduled").update({ status: "cancelled" }).eq("id", s.id).eq("status", "scheduled").select("id");
+    const rows = unwrap<{ id: string }[]>(res);
+    if (!rows.length) throw new Error("It's already being sent, look in Sent in a minute");
+  }
+  unwrap(
+    await supabase.from("inbox_drafts").insert({
+      to_emails: s.to_emails.join(", "),
+      cc_emails: s.cc_emails.join(", "),
+      bcc_emails: s.bcc_emails.join(", "),
+      subject: s.subject ?? "",
+      body_html: s.draft_html ?? s.body_html,
+      reply_to_id: s.reply_to_id,
+      forward_id: s.forward_id,
+      include_original: true,
+      attachments: s.attachments,
+    }),
+  );
+  unwrap(await supabase.from("inbox_scheduled").delete().eq("id", s.id));
+}
+/** A failed one, thrown away with its files. */
+export async function deleteInboxScheduled(s: InboxScheduled): Promise<void> {
+  const paths = (s.attachments ?? []).map((a) => a.path);
+  if (paths.length) await supabase.storage.from("inbox").remove(paths);
+  unwrap(await supabase.from("inbox_scheduled").delete().eq("id", s.id));
 }
 export async function uploadInboxDraftFile(draftId: string, file: File): Promise<InboxDraftFile> {
   const path = `drafts/${draftId}/${crypto.randomUUID()}-${file.name.replace(/[^\w.\- ]+/g, "_")}`;

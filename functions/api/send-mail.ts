@@ -29,6 +29,10 @@
  * /api/inbox-sync to put in the mailbox's Sent folder, when the mailbox has
  * two-way on. The reply then carries { mailbox, copy }.
  *
+ * Scheduled Inbox mail (0297): the Outbox job (x-cron-key) passes
+ * `asMailbox: "<mailbox uuid>"` with `fromMailbox: true` to send from that
+ * mailbox (it has no signed-in user).
+ *
  * Not part of the Vite / tsc build; Cloudflare builds functions/ on its own.
  */
 import { buildMime } from "../../server/mail/mime";
@@ -242,12 +246,14 @@ export async function onRequestPost(context) {
   // mailbox's name, with replies to the mailbox (verifiedFrom below).
   let mailbox = null;
   let verifiedFrom = from;
-  if (body.fromMailbox && userId && !internalOnly && env.SUPABASE_SERVICE_ROLE_KEY) {
+  const cronMailbox =
+    viaCron && typeof body.asMailbox === "string" && /^[0-9a-f-]{36}$/i.test(body.asMailbox) ? body.asMailbox : "";
+  if (body.fromMailbox && ((userId && !internalOnly) || cronMailbox) && env.SUPABASE_SERVICE_ROLE_KEY) {
     try {
       const r = await fetch(
         env.SUPABASE_URL +
-          "/rest/v1/mailboxes?select=id,email,display_name,write_back&owner_id=eq." +
-          encodeURIComponent(userId),
+          "/rest/v1/mailboxes?select=id,email,display_name,write_back&" +
+          (cronMailbox ? "id=eq." + encodeURIComponent(cronMailbox) : "owner_id=eq." + encodeURIComponent(userId)),
         { headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, authorization: "Bearer " + env.SUPABASE_SERVICE_ROLE_KEY } },
       );
       const rows = r.ok ? await r.json() : [];

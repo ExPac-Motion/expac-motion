@@ -17,6 +17,12 @@
  * browser).
  *
  * Env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, CRON_SECRET
+ * Scheduled Motion Inbox mail (0297): each run also claims due
+ * inbox_scheduled rows (inbox_scheduled_claim), sends them from their
+ * mailbox through /api/send-mail (asMailbox), files the sent email in the
+ * conversation (inbox_messages), sets a follow-up when one was asked for,
+ * and removes its attachment files. A problem marks it failed.
+ *
  * Not part of the Vite / tsc build; Cloudflare builds functions/ on its own.
  */
 import { buildQuoteAutoEmail, buildShipmentEmail } from "../../src/lib/mailTemplates";
@@ -59,6 +65,11 @@ function rest(env) {
       if (!r.ok) throw new Error("PATCH " + path.split("?")[0] + " " + r.status + " " + (await r.text()).slice(0, 200));
       return returning ? r.json() : null;
     },
+    async rpc(name, args) {
+      const r = await fetch(base + "rpc/" + name, { method: "POST", headers, body: JSON.stringify(args || {}) });
+      if (!r.ok) throw new Error("RPC " + name + " " + r.status + " " + (await r.text()).slice(0, 200));
+      return r.json();
+    },
     async post(path, body) {
       const r = await fetch(base + path, {
         method: "POST",
@@ -71,6 +82,111 @@ function rest(env) {
 }
 
 const enc = encodeURIComponent;
+
+/** A stored file as base64 (attachments of a scheduled email). */
+async function storageBase64(env, path) {
+  const r = await fetch(env.SUPABASE_URL + "/storage/v1/object/inbox/" + path.split("/").map(enc).join("/"), {
+    headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, authorization: "Bearer " + env.SUPABASE_SERVICE_ROLE_KEY },
+  });
+  if (!r.ok) throw new Error("An attachment is missing (" + path.split("/").pop() + ")");
+  const bytes = new Uint8Array(await r.arrayBuffer());
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+/** Scheduled Motion Inbox emails (0297) whose time has come. */
+async function sendScheduledInbox(db, env, origin) {
+  const due = await db.rpc("inbox_scheduled_claim", { p_limit: 10 });
+  let sent = 0;
+  const failed = [];
+  for (const row of due || []) {
+    try {
+      const files = Array.isArray(row.attachments) ? row.attachments : [];
+      const attachments = [];
+      for (const f of files) attachments.push({ filename: f.name, content: await storageBase64(env, f.path) });
+      const mb = row.mailbox_id ? (await db.get("mailboxes?select=id,email,write_back&id=eq." + row.mailbox_id))[0] || null : null;
+      const rowId = crypto.randomUUID();
+      const res = await fetch(origin + "/api/send-mail", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-cron-key": env.CRON_SECRET },
+        body: JSON.stringify({
+          fromMailbox: !!mb,
+          asMailbox: mb ? mb.id : undefined,
+          copyToSent: mb && mb.write_back ? rowId : undefined,
+          to: row.to_emails,
+          cc: row.cc_emails || [],
+          bcc: row.bcc_emails || [],
+          subject: row.subject || "(no subject)",
+          html: row.body_html,
+          text: row.body_text || "",
+          fromName: row.from_name || undefined,
+          replyTo: row.reply_to || undefined,
+          inReplyTo: row.in_reply_to || undefined,
+          references: row.refs || undefined,
+          attachments: attachments.length ? attachments : undefined,
+        }),
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok || out.error || !out.id) throw new Error(out.error || "Mail service returned " + res.status);
+      const at = new Date().toISOString();
+      const text = row.body_text || "";
+      await db.post("inbox_messages", {
+        id: rowId,
+        mailbox_id: mb ? mb.id : null,
+        ...(out.copy ? { raw_path: out.copy.rawPath, message_id: out.copy.messageId, pending_append: true, pending_at: at } : {}),
+        direction: "out",
+        mailbox: mb ? String(mb.email).split("@")[0] : "support",
+        provider_id: out.id,
+        delivery_status: "sent",
+        from_email: (out.mailbox && out.mailbox.email) || (mb && mb.email) || "support@expac.co.za",
+        from_name: row.from_name || "ExPac",
+        to_emails: row.to_emails,
+        cc_emails: row.cc_emails || [],
+        subject: row.subject || "(no subject)",
+        snippet: text.replace(/\s+/g, " ").trim().slice(0, 180),
+        body_text: text,
+        body_html: row.body_html,
+        in_reply_to: row.in_reply_to || null,
+        refs: row.refs || null,
+        thread_key: row.thread_key || null,
+        job_id: row.job_id || null,
+        job_linked_by: row.job_id ? row.job_linked_by || null : null,
+        has_attachments: attachments.length > 0,
+        sent_at: at,
+        seen: true,
+        answered: false,
+      });
+      if (row.reply_to_id) await db.patch("inbox_messages?id=eq." + row.reply_to_id, { replied_at: at }, false).catch(() => undefined);
+      if (row.followup_days && mb) {
+        await db
+          .post("inbox_followups", {
+            mailbox_id: mb.id,
+            thread_key: row.thread_key || rowId,
+            subject: row.subject || null,
+            user_id: row.created_by,
+            due_at: new Date(Date.now() + row.followup_days * 86400000).toISOString(),
+            if_no_reply: true,
+          })
+          .catch(() => undefined);
+      }
+      await db.patch("inbox_scheduled?id=eq." + row.id, { status: "sent", sent_at: at, sent_message_id: rowId, error: null }, false);
+      if (files.length) {
+        await fetch(env.SUPABASE_URL + "/storage/v1/object/inbox", {
+          method: "DELETE",
+          headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, authorization: "Bearer " + env.SUPABASE_SERVICE_ROLE_KEY, "content-type": "application/json" },
+          body: JSON.stringify({ prefixes: files.map((f) => f.path) }),
+        }).catch(() => undefined);
+      }
+      sent += 1;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      failed.push({ id: row.id, error: msg });
+      await db.patch("inbox_scheduled?id=eq." + row.id, { status: "failed", error: msg.slice(0, 500) }, false).catch(() => undefined);
+    }
+  }
+  return { sent, failed };
+}
 
 /** A supplier mail (0288): recipients come from the row (supplier email +
  *  portal logins); no customer name or PO; not put in the customer's Comms
@@ -196,10 +312,13 @@ export async function onRequestPost(context) {
   const origin = new URL(context.request.url).origin;
   const now = new Date().toISOString();
 
+  // Scheduled Motion Inbox emails first (0297); before 0297 there are none.
+  const inbox = await sendScheduledInbox(db, env, origin).catch((e) => ({ sent: 0, failed: [], skipped: String(e).slice(0, 200) }));
+
   const due = await db.get(
     "mail_outbox?select=*&status=eq.scheduled&send_at=lte." + enc(now) + "&order=send_at.asc&limit=20",
   );
-  if (!due.length) return json({ sent: 0 });
+  if (!due.length) return json({ sent: 0, inbox });
 
   const settings = (await db.get(
     "company_settings?id=eq.1&select=shipment_comms,quotation_comms,mail_signature_html,mail_sender_name,mail_reply_to",
@@ -311,5 +430,5 @@ export async function onRequestPost(context) {
         .catch(() => undefined);
     }
   }
-  return json({ sent, failed });
+  return json({ sent, failed, inbox });
 }
