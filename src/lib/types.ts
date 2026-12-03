@@ -2249,6 +2249,13 @@ export interface InboxMessage {
   supplier_name?: string | null;
   /** Labels set by rules or by hand (0299). */
   labels?: string[];
+  /** Motion AI read it on arrival (0300). */
+  ai_status?: "queued" | "working" | "done" | "skipped" | "failed" | null;
+  ai_category?: InboxAiCategory | null;
+  ai_priority?: "high" | "normal" | "low" | null;
+  ai_summary?: string | null;
+  ai_ask?: string | null;
+  ai_needs_reply?: boolean | null;
   /** Organise (0182), in Motion only: Archive, Trash, Flag, Snooze. */
   archived_at?: string | null;
   deleted_at?: string | null;
@@ -2335,6 +2342,33 @@ export interface InboxSearchFilters {
   linked: "" | "any" | "none" | "job" | "quote" | "client" | "supplier";
   status: "" | "unread" | "needs" | "open" | "waiting" | "done";
   label: string;
+  /** Motion AI's type (0300), checked in Motion only. */
+  kind: "" | InboxAiCategory;
+}
+export type InboxAiCategory =
+  | "quote_request"
+  | "booking"
+  | "shipment_update"
+  | "invoice"
+  | "rate_sheet"
+  | "query"
+  | "complaint"
+  | "marketing"
+  | "other";
+/** One unanswered ask (inbox_outstanding_v, 0300). */
+export interface InboxOutstanding {
+  id: string;
+  mailbox_id: string;
+  thread_key: string | null;
+  from_name: string | null;
+  from_email: string | null;
+  subject: string | null;
+  sent_at: string;
+  ai_category: InboxAiCategory | null;
+  ai_priority: "high" | "normal" | "low" | null;
+  ai_summary: string | null;
+  ai_ask: string | null;
+  assigned_name: string | null;
 }
 export interface InboxState {
   mailbox: string;
