@@ -41,6 +41,9 @@ export interface PartnerShipmentRow {
   packages?: number | null;
   gross_kg?: number | null;
   cbm?: number | null;
+  /** 0309: party names (hidden until the partner accepts the shipment). */
+  shipper_name?: string | null;
+  consignee_name?: string | null;
   /** Latest position (0244), for the dashboard map. */
   tracking?: {
     vessel_lat: number | null;
