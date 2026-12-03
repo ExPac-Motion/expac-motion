@@ -105,6 +105,7 @@ function EntityForm({ initial, onDone }: { initial: EntityFields; onDone: () => 
 }
 
 function EntityCard({ data }: { data: PartnerComplianceData }) {
+  const preview = !!data.preview;
   const e = data.entity;
   const [editing, setEditing] = useState(false);
   const shown: EntityFields = e.pending ?? e;
@@ -150,7 +151,7 @@ function EntityCard({ data }: { data: PartnerComplianceData }) {
                 </tbody>
               </table>
             )}
-            {!e.pending && (
+            {!e.pending && !preview && (
               <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}>
                 <button type="button" className={`btn${hasValues ? " outline small" : ""}`} onClick={() => setEditing(true)}>
                   {hasValues ? "Propose changes" : "Enter company details"}
@@ -202,7 +203,7 @@ function HelpPanel({ doc }: { doc: PartnerComplianceDoc }) {
   );
 }
 
-function SignPanel({ doc, r }: { doc: PartnerComplianceDoc; r: AgreementReview }) {
+function SignPanel({ doc, r, preview }: { doc: PartnerComplianceDoc; r: AgreementReview; preview?: boolean }) {
   const accept = useAcceptAgreement();
   const { toast, error } = useToast();
   const [read, setRead] = useState(false);
@@ -212,6 +213,7 @@ function SignPanel({ doc, r }: { doc: PartnerComplianceDoc; r: AgreementReview }
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (preview || !r.review_token) return;
     const f = new FormData(e.currentTarget);
     const get = (k: string) => String(f.get(k) ?? "").trim();
     const form: Record<string, string> = {};
@@ -238,6 +240,7 @@ function SignPanel({ doc, r }: { doc: PartnerComplianceDoc; r: AgreementReview }
   const groups = [...new Set(CREDIT_FIELDS.map((c) => c.group))];
   return (
     <form className="pc-accept" onSubmit={submit}>
+      <fieldset disabled={preview} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       {doc.is_credit_form &&
         groups.map((g) => (
           <fieldset key={g} className="pc-group">
@@ -324,11 +327,12 @@ function SignPanel({ doc, r }: { doc: PartnerComplianceDoc; r: AgreementReview }
           </button>
         </div>
       </fieldset>
+      </fieldset>
     </form>
   );
 }
 
-function Review({ doc, canSign }: { doc: PartnerComplianceDoc; canSign: boolean }) {
+function Review({ doc, canSign, preview }: { doc: PartnerComplianceDoc; canSign: boolean; preview?: boolean }) {
   const q = useAgreementReview(doc.id);
   if (q.isLoading) return <Loading />;
   if (q.error || !q.data) return <ErrorNote error={q.error} />;
@@ -336,10 +340,19 @@ function Review({ doc, canSign }: { doc: PartnerComplianceDoc; canSign: boolean 
   return (
     <>
       <p className="hint" style={{ marginTop: 0 }}>
-        {doc.reference} · version {doc.version} · published {formatDate(doc.published_at)}
+        {doc.reference} · version {doc.version} · {doc.draft ? "draft, not published" : `published ${formatDate(doc.published_at)}`}
       </p>
       <div className="pc-doc" dangerouslySetInnerHTML={{ __html: legalHtml(r.body) }} />
-      {r.accepted ? null : !canSign ? (
+      {r.accepted ? null : preview ? (
+        <>
+          {r.missing.length > 0 && (
+            <div className="pc-decision is-pending">
+              The supplier can sign once the following is in place: <b>{r.missing.join(", ")}</b>.
+            </div>
+          )}
+          <SignPanel doc={doc} r={r} preview />
+        </>
+      ) : !canSign ? (
         <HelpPanel doc={doc} />
       ) : r.missing.length > 0 ? (
         <div className="pc-decision is-pending">
@@ -418,7 +431,13 @@ export default function PartnerCompliance(_props: { company?: string }) {
   return (
     <>
       <PageHeader eyebrow="Document Vault" title="Compliance" />
-      {!data.ok && blocking.length > 0 && (
+      {data.preview && (
+        <div className="pc-decision is-pending">
+          <b>Preview.</b> This is the supplier's Compliance page. Drafts are included and marked Draft preview so you can see
+          how they will look once published; suppliers never see drafts. Nothing can be signed or submitted here.
+        </div>
+      )}
+      {(!data.ok || data.preview) && blocking.length > 0 && (
         <div className="pc-gate">
           <b>Please sign {blocking.map((d) => d.title).join(" and ")} to open your portal.</b>
           <span>
@@ -427,7 +446,7 @@ export default function PartnerCompliance(_props: { company?: string }) {
           </span>
         </div>
       )}
-      {!data.can_sign && docs.some(needsSigning) && (
+      {!data.preview && !data.can_sign && docs.some(needsSigning) && (
         <p className="hint">You can read these agreements. Signing is done by your company's authorised representative.</p>
       )}
       <div className="pc-list">
@@ -448,13 +467,15 @@ export default function PartnerCompliance(_props: { company?: string }) {
                     <div className="hint">{d.summary || d.category}</div>
                   </div>
                   <div className="pc-state">
-                    <span className={`pc-pill ${due ? "is-due" : "is-ok"}`}>{due ? "To sign" : `Signed v${d.version}`}</span>
+                    <span className={`pc-pill ${d.draft ? "" : due ? "is-due" : "is-ok"}`}>
+                      {d.draft ? "Draft preview" : due ? "To sign" : `Signed v${d.version}`}
+                    </span>
                     <span className="hint">{d.reference}</span>
                   </div>
                 </button>
                 {open?.id === d.id && (
                   <div className="pc-body">
-                    <Review doc={d} canSign={data.can_sign} />
+                    <Review doc={d} canSign={data.can_sign} preview={data.preview} />
                   </div>
                 )}
               </div>
