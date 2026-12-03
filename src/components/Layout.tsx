@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { alertsOn, notifyNewMail } from "../lib/inboxAlerts";
 import { useOutbox } from "../lib/outbox";
@@ -431,12 +431,31 @@ export default function Layout() {
 /**
  * Admins: a background job (inbox, vessel positions, tracking, Sage) or the
  * notification emails failing (0207), so it's noticed in minutes, not weeks.
- * Hidden when all is well, or before 0207 is applied.
+ * Hidden when all is well, or before 0207 is applied. Dismissable: it stays
+ * hidden until a different failure starts (Settings › System health still
+ * shows it).
  */
+const HEALTH_DISMISS_KEY = "health.dismissed";
 function SystemHealthBanner() {
   const { pathname, search } = useLocation();
   const problems = healthProblems(useSystemHealth().data);
-  if (problems.length === 0 || (pathname === "/settings" && search.includes("tab=health"))) return null;
+  const signature = problems.map((p) => `${p.label}|${p.since ?? ""}`).sort().join(";");
+  const [dismissed, setDismissed] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(HEALTH_DISMISS_KEY);
+    } catch {
+      return null;
+    }
+  });
+  if (problems.length === 0 || dismissed === signature || (pathname === "/settings" && search.includes("tab=health"))) return null;
+  const dismiss = () => {
+    setDismissed(signature);
+    try {
+      localStorage.setItem(HEALTH_DISMISS_KEY, signature);
+    } catch {
+      /* private mode: hidden for this visit only */
+    }
+  };
   const [first, ...rest] = problems;
   return (
     <div className="health-banner" role="alert">
@@ -445,9 +464,14 @@ function SystemHealthBanner() {
         {first.since ? ` failing since ${formatDateTime(first.since)}` : " failing"}: {first.detail}
         {rest.length > 0 && ` (+${rest.length} more)`}
       </span>
-      <Link to="/settings?tab=health" className="btn outline btn-sm">
-        View System health
-      </Link>
+      <span className="health-banner-actions">
+        <Link to="/settings?tab=health" className="btn outline btn-sm">
+          View System health
+        </Link>
+        <button type="button" className="health-banner-close" onClick={dismiss} title="Hide this notice. It comes back if a different problem starts." aria-label="Hide this notice">
+          ×
+        </button>
+      </span>
     </div>
   );
 }

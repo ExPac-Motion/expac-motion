@@ -10965,6 +10965,24 @@ th.sage-num {
   color: var(--orange-ink);
   font-size: 0.86rem;
 }
+.health-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.health-banner-close {
+  border: 0;
+  background: none;
+  color: var(--orange-ink);
+  font-size: 1.25rem;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.health-banner-close:hover {
+  background: rgba(0, 0, 0, 0.06);
+}
 .health-head {
   display: flex;
   align-items: flex-start;
