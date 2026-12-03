@@ -26,6 +26,7 @@ import { formatDate, formatDateTime } from "../../lib/format";
 import type { InboxLinkKind, InboxMessage, InboxSupplierKind, Job } from "../../lib/types";
 import { isShipmentComplete } from "../../lib/types";
 import { useQueryClient } from "@tanstack/react-query";
+import { ExtractCards } from "./ExtractCards";
 import { AI_CATEGORY_LABEL, CATEGORY_LABEL, RECORD_ROUTE, cat, jobLabel } from "./shared";
 
 /** Beside the email: who the sender is in Motion, the shipment it's on,
@@ -307,6 +308,7 @@ export function SenderPanel({
           )}
         </section>
       )}
+      <ExtractCards msg={msg} />
       {labelsOn && (
         <section>
           <h4>Labels</h4>

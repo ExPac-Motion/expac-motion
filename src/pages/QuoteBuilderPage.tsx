@@ -30,6 +30,7 @@ import { useCustomerConsignees } from "../lib/customers";
 import { useQueryClient } from "@tanstack/react-query";
 import { applyRfqRates, rfqSections } from "../lib/rfq";
 import { getRfqRecipient, markRfqReplyUsed } from "../lib/rfqDb";
+import { getInboxExtraction, markInboxExtraction } from "../lib/db";
 import {
   autoQty,
   buyRate,
@@ -349,6 +350,41 @@ export default function QuoteBuilderPage() {
       .catch((e) => error(e instanceof Error ? e.message : "Could not load the agent's rates"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rfqReplyId, draft, existingQ.data]);
+
+  // Motion Inbox (0301): ?inboxPacking=<reading id> replaces the packing with
+  // the lines Motion AI read from an email's packing list, once the quote is
+  // in. Nothing is saved until Save, which marks the Inbox card used.
+  const inboxPackingId = new URLSearchParams(useLocation().search).get("inboxPacking");
+  const inboxPackingApplied = useRef<string | null>(null);
+  const [inboxPackingPending, setInboxPackingPending] = useState<string | null>(null);
+  useEffect(() => {
+    if (!inboxPackingId || !draft || !existingQ.data || inboxPackingApplied.current === inboxPackingId) return;
+    inboxPackingApplied.current = inboxPackingId;
+    getInboxExtraction(inboxPackingId)
+      .then((x) => {
+        type Line = { qty: number | null; length_cm: number | null; width_cm: number | null; height_cm: number | null; kg_each: number | null };
+        const lines = ((x?.result?.packing as Line[] | undefined) ?? []).filter((p) => p.qty || p.kg_each || p.length_cm);
+        if (!lines.length) {
+          error("Motion AI found no packing lines in that email's attachments.");
+          return;
+        }
+        const packing: PackingItem[] = lines.map((p, i) => ({
+          position: i,
+          length_cm: p.length_cm ?? 0,
+          width_cm: p.width_cm ?? 0,
+          height_cm: p.height_cm ?? 0,
+          actual_kg: p.kg_each ?? 0,
+          qty_pcs: 0,
+          qty_ctns: p.qty ?? 1,
+          cbm: "",
+        }));
+        setDraft((d) => (d ? { ...d, packing } : d));
+        setInboxPackingPending(inboxPackingId);
+        toast(`Packing from the email loaded: ${packing.length} line${packing.length === 1 ? "" : "s"}. Check the figures, then Save.`);
+      })
+      .catch((e) => error(e instanceof Error ? e.message : "Could not load the packing from the email"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inboxPackingId, draft, existingQ.data]);
 
   // Seed a brand-new quote's FX rates / incoterm from Settings > Quote Defaults,
   // once, as soon as they load, never touches an existing (edit) quote.
@@ -925,6 +961,10 @@ export default function QuoteBuilderPage() {
       const savedId = await saveQuote.mutateAsync(draft);
       // A duplicated quote takes today's date on its first save.
       await finalizeCopied.mutateAsync(savedId);
+      if (inboxPackingPending) {
+        await markInboxExtraction(inboxPackingPending, "used", `Packing on ${draft.reference}`).catch(() => undefined);
+        setInboxPackingPending(null);
+      }
       if (rfqPendingUse) {
         await markRfqReplyUsed(rfqPendingUse).catch(() => undefined);
         setRfqPendingUse(null);

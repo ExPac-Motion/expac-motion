@@ -1,7 +1,7 @@
 import type { VaultBudgetEntry, VaultBudgetDraft, VaultNote, VaultNoteDraft, VaultTodo } from "./types";
 import { supabase, brandPublicUrl, brandStorageUrl } from "./supabase";
 import type { PermKey } from "./permissions";
-import type { InboxAck, InboxFollowup, InboxLinkKind, InboxOutstanding, InboxRule, InboxScheduled, InboxSearchFilters } from "./types";
+import type { InboxAck, InboxExtraction, InboxFollowup, InboxLinkKind, InboxOutstanding, InboxRule, InboxScheduled, InboxSearchFilters } from "./types";
 import { duplicateQuoteDraft, quoteDraftFromJob } from "./quoteDraft";
 import {
   insuranceAmount,
@@ -3014,6 +3014,29 @@ export async function listInboxOutstanding(): Promise<InboxOutstanding[]> {
     .limit(500);
   if (res.error && (before0300(res.error) || res.error.code === "42P01" || res.error.code === "PGRST205")) return [];
   return unwrap<InboxOutstanding[]>(res);
+}
+
+/** Motion AI's attachment readings for one conversation (0301); [] before it. */
+export async function listInboxExtractions(mailboxId: string, threadKey: string): Promise<InboxExtraction[]> {
+  const res = await supabase
+    .from("inbox_extractions")
+    .select(
+      "id,message_id,kind,status,files,result,error,created_at,used_at,used_note," +
+        "message:inbox_messages!inner(id,raw_path,subject,job_id,quote_id,supplier_kind,supplier_id,thread_key,mailbox_id)",
+    )
+    .eq("message.mailbox_id", mailboxId)
+    .eq("message.thread_key", threadKey)
+    .order("created_at");
+  if (res.error && (res.error.code === "42P01" || res.error.code === "PGRST205" || res.error.code === "PGRST200" || /inbox_extractions/.test(res.error.message))) return [];
+  return unwrap<InboxExtraction[]>(res as never);
+}
+export async function getInboxExtraction(id: string): Promise<InboxExtraction | null> {
+  const res = await supabase.from("inbox_extractions").select("id,message_id,kind,status,files,result,error,created_at,used_at,used_note").eq("id", id).maybeSingle();
+  return unwrap<InboxExtraction | null>(res as never);
+}
+/** Records what was done with a card: used (with a note) or dismissed; "done" undoes it. */
+export async function markInboxExtraction(id: string, status: "used" | "dismissed" | "done", note?: string): Promise<void> {
+  unwrap(await supabase.rpc("inbox_extraction_mark", { p_id: id, p_status: status, p_note: note ?? null }));
 }
 
 /* ---------- Follow-ups and scheduled send (0297) ---------- */

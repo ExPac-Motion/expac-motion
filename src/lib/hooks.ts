@@ -491,6 +491,7 @@ const SHIPMENT_LIVE_KEYS: LiveKeys = {
   inbox_scheduled: ["inbox_scheduled"],
   inbox_rules: ["inbox_rules"],
   inbox_acks: ["inbox_acks"],
+  inbox_extractions: ["inbox_extractions"],
   inbox_drafts: ["inbox_drafts"],
   inbox_state: ["inbox_state"],
   // Own mailbox and its folders (0227).
@@ -2200,6 +2201,22 @@ export function useDeleteInboxRule() {
   return useMutation({
     mutationFn: (id: string) => db.deleteInboxRule(id),
     onSettled: () => qc.invalidateQueries({ queryKey: ["inbox_rules"] }),
+  });
+}
+/** Motion AI's attachment readings for a conversation (0301). */
+export function useInboxExtractions(mailboxId: string | null | undefined, threadKey: string | null | undefined) {
+  return useQuery({
+    queryKey: ["inbox_extractions", mailboxId, threadKey],
+    queryFn: () => db.listInboxExtractions(mailboxId as string, threadKey as string),
+    enabled: !!mailboxId && !!threadKey,
+    staleTime: 30_000,
+  });
+}
+export function useMarkInboxExtraction() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { id: string; status: "used" | "dismissed" | "done"; note?: string }) => db.markInboxExtraction(v.id, v.status, v.note),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["inbox_extractions"] }),
   });
 }
 /** Unanswered asks per conversation (0300). */

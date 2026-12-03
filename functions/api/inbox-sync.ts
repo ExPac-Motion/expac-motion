@@ -109,11 +109,19 @@ function htmlText(html) {
     });
 }
 /** The email's readable text (plain part, else the html as text); "" if none. */
+/** Whether the email bodyFrom() last read has real attachments. */
+let lastHadFiles = false;
 async function bodyFrom(bytes) {
+  lastHadFiles = false;
   try {
     const mail = await PostalMime.parse(bytes.subarray(0, Math.min(bytes.length, BODY_SCAN_BYTES)), {
       attachmentEncoding: "arraybuffer",
     });
+    // Real files: anything sent as an attachment, or a document (PDF, Office)
+    // however it's marked. Inline pictures (logos, signatures) don't count.
+    lastHadFiles = (mail.attachments || []).some(
+      (a) => a.disposition === "attachment" || (!a.related && !/^image\//i.test(String(a.mimeType || ""))),
+    );
     let t = String(mail.text || "").trim();
     if (!t && mail.html) t = htmlText(mail.html);
     return t
@@ -497,6 +505,7 @@ async function syncFolder(api, imap, mb, f) {
             // "" when there's no text, so the background fill skips it.
             row.body_text = await bodyFrom(lit);
             row.snippet = snippetOf(row.body_text);
+            if (lastHadFiles) row.has_attachments = true;
           }
         }
       }
@@ -695,6 +704,7 @@ async function backfillBodies(api) {
     // "" when there's no text, so it isn't tried again.
     const patch = { body_text: text };
     if (text) patch.snippet = snippetOf(text);
+    if (lastHadFiles) patch.has_attachments = true;
     const recent = r.direction === "in" && Date.parse(r.sent_at) > Date.now() - 14 * 86400000;
     if (text && recent && ["done", "failed", "skipped"].includes(r.ai_status)) {
       patch.ai_status = "queued";

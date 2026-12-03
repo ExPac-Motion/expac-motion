@@ -2355,6 +2355,22 @@ export type InboxAiCategory =
   | "complaint"
   | "marketing"
   | "other";
+/** Motion AI's reading of an email's attachments (0301). The result's
+ *  shape follows the kind: DocQuoteExtraction, SupplierInvoiceRead or the
+ *  air rate sheet answer. */
+export interface InboxExtraction {
+  id: string;
+  message_id: string;
+  kind: "shipping_docs" | "supplier_invoice" | "rate_sheet";
+  status: "queued" | "working" | "done" | "skipped" | "failed" | "used" | "dismissed";
+  files: { name: string; type: string; size: number }[];
+  result: Record<string, unknown> | null;
+  error: string | null;
+  created_at: string;
+  used_at: string | null;
+  used_note: string | null;
+  message?: { id: string; raw_path: string | null; subject: string | null; job_id: string | null; quote_id: string | null; supplier_kind: string | null; supplier_id: string | null } | null;
+}
 /** One unanswered ask (inbox_outstanding_v, 0300). */
 export interface InboxOutstanding {
   id: string;

@@ -8,7 +8,7 @@ export const RATE_FILE_ACCEPT = DOC_ACCEPT;
 const MAX_FILES = 4;
 const MAX_BYTES = 15 * 1024 * 1024;
 
-interface AiRateSheet {
+export interface AiRateSheet {
   sheets: {
     carrier: string;
     routing: string;
@@ -23,7 +23,7 @@ interface AiRateSheet {
 const cell = (s: string) => s.replace(/[\t\r\n]+/g, " ").trim();
 
 /** The AI's answer as tab-separated paste text (one block, header first). */
-function toPasteText(r: AiRateSheet): string {
+export function toPasteText(r: AiRateSheet): string {
   // Different airlines can use different breaks: one header with every break.
   const breaks = [...new Set(r.sheets.flatMap((s) => s.breaks.map((b) => cell(b).toUpperCase())))];
   const rows = ["CARRIER\tROUTE\tGW/VOL\t" + breaks.join("\t") + "\tFRQ"];

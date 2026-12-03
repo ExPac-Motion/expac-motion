@@ -314,6 +314,7 @@ export function AirImportModal({
   partnerId,
   mode,
   existing,
+  initial,
   onClose,
   onSave,
 }: {
@@ -321,11 +322,15 @@ export function AirImportModal({
   partnerId: string;
   mode: string;
   existing: PartnerRateSheet[];
+  /** Motion Inbox (0301): rates Motion AI already read from an email's attachment. */
+  initial?: { text: string; currency: string | null; warnings: string[]; from: string };
   onClose: () => void;
   onSave: (items: { id?: string; values: PartnerRateSheetDraft }[]) => Promise<void>;
 }) {
-  const [text, setText] = useState("");
-  const [cur, setCur] = useState<LineCurrency>("USD");
+  const [text, setText] = useState(initial?.text ?? "");
+  const [cur, setCur] = useState<LineCurrency>(
+    initial?.currency && (LINE_CURRENCIES as readonly string[]).includes(initial.currency) ? (initial.currency as LineCurrency) : "USD",
+  );
   const [validFrom, setValidFrom] = useState<string | null>(null);
   const [validUntil, setValidUntil] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -333,8 +338,8 @@ export function AirImportModal({
   // Image / PDF: Motion AI reads it into the same paste text (checked below before saving).
   const [reading, setReading] = useState(false);
   const [readError, setReadError] = useState<string | null>(null);
-  const [warnings, setWarnings] = useState<string[]>([]);
-  const [readFrom, setReadFrom] = useState<string | null>(null);
+  const [warnings, setWarnings] = useState<string[]>(initial?.warnings ?? []);
+  const [readFrom, setReadFrom] = useState<string | null>(initial?.from ?? null);
 
   async function readFiles(list: FileList | null) {
     const files = Array.from(list ?? []);
