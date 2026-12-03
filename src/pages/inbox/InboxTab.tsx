@@ -771,6 +771,11 @@ export default function InboxTab() {
         style={{ "--inbox-list": `${listWidth}px` } as React.CSSProperties}
       >
         {expanded && <div className="inbox-full-backdrop" onClick={() => setExpanded(false)} aria-hidden="true" />}
+        {expanded && (
+          <button type="button" className="inbox-full-close" onClick={() => setExpanded(false)} title="Close full view (Esc)" aria-label="Close full view">
+            ✕
+          </button>
+        )}
         <nav className="inbox-nav">
           {/* Motion Inbox rail: what needs doing first, then who it's from,
               then the mail folders. One pick at a time. */}
@@ -2234,6 +2239,21 @@ function Reader({
     if (!el || typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(([e]) => setWide(e.contentRect.width >= 760));
     ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  // The sender panel scrolls on its own, never taller than the visible
+  // reading area, so its top never slides up under the header.
+  useEffect(() => {
+    const el = root.current;
+    const scroller = el?.closest<HTMLElement>(".inbox-reader");
+    if (!el || !scroller || typeof ResizeObserver === "undefined") return;
+    const fit = () => {
+      const pad = parseFloat(getComputedStyle(el).paddingBottom) || 0;
+      el.style.setProperty("--side-h", `${Math.max(200, scroller.clientHeight - pad - 4)}px`);
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(scroller);
     return () => ro.disconnect();
   }, []);
   const [side, setSide] = useState(() => {

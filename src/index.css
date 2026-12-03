@@ -7574,11 +7574,38 @@ table.dt .task-title {
   --read-pad-x: 26px;
   padding: 18px 26px 24px;
 }
+/* Full view: a round close button on the popup's top-right corner. */
+.inbox-full-close {
+  position: fixed;
+  z-index: 92;
+  top: calc(6vh - 16px);
+  right: calc((100vw - min(1400px, 94vw)) / 2 - 16px);
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--white);
+  color: var(--ink);
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+}
+.inbox-full-close:hover {
+  background: var(--orange);
+  border-color: var(--orange);
+  color: #fff;
+}
 @media (max-width: 900px) {
   .panel.inbox.expanded .inbox-reader {
     inset: 0;
     width: 100vw;
     border-radius: 0;
+  }
+  .inbox-full-close {
+    top: 10px;
+    right: 10px;
   }
 }
 /* Inbox: alerts switch + shortcuts link under the folders, shortcuts help. */
@@ -13060,7 +13087,11 @@ body:has(.jobs-panel) .topbar-lead .search-box {
 .inbox-frame.fit { min-height: 0; height: 160px; border: 0; border-radius: 0; display: block; }
 .inbox-card-foot { padding: 0 12px 10px 52px; }
 
-.inbox-side { position: sticky; top: 0; align-self: start; padding-top: 2px; }
+.inbox-side {
+  position: sticky; top: 0; align-self: start; padding-top: 2px;
+  max-height: var(--side-h, none); overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; padding-right: 4px;
+}
 .inbox-side.stacked { position: static; margin: 10px 0 0; border: 1px solid var(--line); border-radius: 10px; padding: 4px 12px; }
 .inbox-side-in { display: grid; gap: 0; }
 .inbox-side-in section { padding: 10px 0; border-bottom: 1px solid var(--line); }
