@@ -39,6 +39,7 @@ import {
   codeOf,
 } from "../JobsBoard";
 import BackButton from "../../components/BackButton";
+import MailHistory from "../../components/MailHistory";
 import PartnersTab, { usePartnerUnread } from "./PartnersTab";
 import InvoicingTab from "../accounting/InvoicingTab";
 
@@ -49,7 +50,7 @@ import InvoicingTab from "../accounting/InvoicingTab";
  * Activity. Built from the same pieces as the View window.
  */
 
-const TABS = ["overview", "timeline", "cargo", "wms", "documents", "tasks", "notes", "partners", "financials", "invoicing", "activity"] as const;
+const TABS = ["overview", "timeline", "cargo", "wms", "documents", "tasks", "notes", "mail", "partners", "financials", "invoicing", "activity"] as const;
 type Tab = (typeof TABS)[number];
 const TAB_LABEL: Record<Tab, string> = {
   overview: "Overview",
@@ -59,6 +60,7 @@ const TAB_LABEL: Record<Tab, string> = {
   documents: "Documents",
   tasks: "Tasks",
   notes: "Notes",
+  mail: "Mail",
   partners: "Suppliers",
   financials: "Financials",
   invoicing: "Invoicing",
@@ -321,7 +323,7 @@ export default function ShipmentWorkspacePage() {
       </div>
 
       <nav className="ws-tabs" role="tablist">
-        {TABS.filter((t) => t !== "invoicing" || can("accounting")).map((t) => (
+        {TABS.filter((t) => (t !== "invoicing" || can("accounting")) && (t !== "mail" || can("inbox"))).map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>
             {TAB_LABEL[t]}
             {t === "tasks" && openTasks.length > 0 && <span className="ws-count">{openTasks.length}</span>}
@@ -357,6 +359,12 @@ export default function ShipmentWorkspacePage() {
         {tab === "notes" && (
           <div className="panel ws-panel">
             <NotesPanel kind="job" id={job.id} />
+          </div>
+        )}
+        {tab === "mail" && (
+          <div className="panel ws-panel">
+            {/* Every Motion Inbox email linked to this shipment or its quotation (0296). */}
+            <MailHistory emails={[]} link={{ kind: "job", id: job.id }} />
           </div>
         )}
         {tab === "partners" && <PartnersTab job={job} quote={quoteQ.data ?? null} />}

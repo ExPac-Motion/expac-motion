@@ -7395,6 +7395,7 @@ table.dt .task-title {
 }
 .inbox-chip.job { background: var(--teal-tint); color: var(--teal-ink); }
 .inbox-chip.needs { background: var(--orange-tint); color: var(--orange-ink); }
+.inbox-chip.quote { background: var(--amber-tint); color: var(--amber-ink); }
 .inbox-chip.cat-customer { background: var(--green-tint); color: var(--green-dark); }
 .inbox-chip.cat-lead { background: var(--amber-tint); color: var(--amber-ink); }
 .inbox-chip.cat-partner { background: var(--teal-tint); color: var(--teal-ink); }
@@ -16622,3 +16623,13 @@ select.job-owner {
   gap: 4px;
   margin-bottom: 6px;
 }
+
+/* Motion Inbox PR 3 (0296): "Linked to" in the reader's side panel. */
+.inbox-link-hint { margin: 0 0 6px; }
+.inbox-link-row { display: block; margin-bottom: 6px; }
+.inbox-link-label { display: block; font-size: 0.76rem; font-weight: 700; margin-bottom: 2px; }
+.inbox-link-label .muted { font-weight: 400; }
+.inbox-link-open { display: block; margin: -2px 0 6px; font-size: 0.8rem; }
+.inbox-side-card.quote { border-left-color: var(--amber); background: var(--amber-tint); margin-bottom: 6px; }
+.mail-history-linked { margin-left: 4px; align-self: center; }
+.mail-history-open { margin-top: 8px; font-size: 0.84rem; }

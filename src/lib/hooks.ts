@@ -15,6 +15,7 @@ import type {
   ClientSupplierInput,
   InboxMessage,
   InboxMessagePatch,
+  InboxLinkKind,
   Mailbox,
   MailboxFolder,
   MailboxPatch,
@@ -2161,6 +2162,18 @@ export function useUpdateInboxMessages() {
       qc.invalidateQueries({ queryKey: ["inbox"] });
       qc.invalidateQueries({ queryKey: ["inbox_unread"] });
       qc.invalidateQueries({ queryKey: ["inbox_search"] });
+    },
+  });
+}
+/** Link a whole conversation to a shipment, quotation, customer or supplier (0296). */
+export function useLinkInbox() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { messageId: string; kind: InboxLinkKind; id: string | null }) => db.linkInbox(input.messageId, input.kind, input.id),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ["inbox"] });
+      qc.invalidateQueries({ queryKey: ["inbox_search"] });
+      qc.invalidateQueries({ queryKey: ["mail_history"] });
     },
   });
 }

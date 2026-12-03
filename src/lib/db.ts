@@ -1,6 +1,7 @@
 import type { VaultBudgetEntry, VaultBudgetDraft, VaultNote, VaultNoteDraft, VaultTodo } from "./types";
 import { supabase, brandPublicUrl, brandStorageUrl } from "./supabase";
 import type { PermKey } from "./permissions";
+import type { InboxLinkKind } from "./types";
 import { duplicateQuoteDraft, quoteDraftFromJob } from "./quoteDraft";
 import {
   insuranceAmount,
@@ -2726,15 +2727,23 @@ const INBOX_LIST_COLS =
 const ORGANISE_COLS = ",archived_at,deleted_at,flagged,snoozed_until";
 /** Own mailbox and its folders (0227). */
 const MAILBOX_COLS = ",mailbox_id,folder,folder_role,gone_at,pending_at,pending_append";
+/** Quotation, customer and supplier links (0296). */
+const LINK_COLS =
+  ",quote_id,quote_linked_by,client_id,client_linked_by,supplier_kind,supplier_id,supplier_linked_by,quote_reference,client_name,supplier_name";
+const before0296 = (e: { message?: string } | null) =>
+  !!e && /quote_id|quote_linked_by|client_id|client_linked_by|supplier_kind|supplier_id|supplier_linked_by|quote_reference|client_name|supplier_name/.test(e.message ?? "");
 /** Before migration 0227 there's no inbox_mine_v (your own mailbox): the old shared view is used. */
 const before0227 = (e: { message?: string; code?: string } | null) =>
   !!e && (/inbox_mine|folder_role|mailbox_id|gone_at|pending_a/.test(e.message ?? "") || e.code === "42P01" || e.code === "PGRST205");
 export async function listInbox(): Promise<InboxMessage[]> {
-  const mine = await supabase
-    .from("inbox_mine_v")
-    .select((INBOX_LIST_COLS + MAILBOX_COLS) as "*")
-    .order("sent_at", { ascending: false })
-    .limit(2000);
+  const runMine = (cols: string) =>
+    supabase
+      .from("inbox_mine_v")
+      .select(cols as "*")
+      .order("sent_at", { ascending: false })
+      .limit(2000);
+  let mine = await runMine(INBOX_LIST_COLS + MAILBOX_COLS + LINK_COLS);
+  if (before0296(mine.error)) mine = await runMine(INBOX_LIST_COLS + MAILBOX_COLS);
   if (!before0227(mine.error)) return unwrap<InboxMessage[]>(mine);
   const run = (cols: string) =>
     supabase
@@ -2854,13 +2863,24 @@ export async function searchInbox(term: string): Promise<InboxMessage[]> {
       .or(["subject", "from_email", "from_name", "snippet", "body_text"].map((c) => `${c}.ilike.${like}`).join(","))
       .order("sent_at", { ascending: false })
       .limit(200);
-  const mine = await run(INBOX_LIST_COLS + MAILBOX_COLS, "inbox_mine_v");
+  let mine = await run(INBOX_LIST_COLS + MAILBOX_COLS + LINK_COLS, "inbox_mine_v");
+  if (before0296(mine.error)) mine = await run(INBOX_LIST_COLS + MAILBOX_COLS, "inbox_mine_v");
   if (!before0227(mine.error)) return unwrap<InboxMessage[]>(mine);
   const res = await run(INBOX_LIST_COLS);
   if (res.error && /archived_at|deleted_at|flagged|snoozed_until/.test(res.error.message)) {
     return unwrap<InboxMessage[]>(await run(INBOX_LIST_COLS.replace(ORGANISE_COLS, "")));
   }
   return unwrap<InboxMessage[]>(res);
+}
+/** Link (or, with a null id, unlink) a whole conversation by hand (0296). */
+export async function linkInbox(messageId: string, kind: InboxLinkKind, id: string | null): Promise<void> {
+  const res = await supabase.rpc("inbox_link", { p_message: messageId, p_kind: kind, p_id: id });
+  if (res.error && (res.error.code === "PGRST202" || res.error.code === "42883")) {
+    // Before 0296: only the shipment, on this email.
+    if (kind === "job") return updateInboxMessage(messageId, { job_id: id, job_linked_by: "manual" });
+    throw new Error("Linking quotations, customers and suppliers needs migration 0296 to be run.");
+  }
+  unwrap(res);
 }
 export async function insertInboxMessage(row: Partial<InboxMessage>): Promise<void> {
   unwrap(await supabase.from("inbox_messages").insert(row));
@@ -3157,9 +3177,20 @@ export interface MailHistoryRow {
   sent_at: string;
   has_attachments: boolean;
   job_id: string | null;
+  /** 0296: the quotation, whether it came from a link (not only the address), its conversation. */
+  quote_id?: string | null;
+  linked?: boolean;
+  thread_key?: string | null;
 }
 export async function listMailHistory(emails: string[]): Promise<MailHistoryRow[]> {
   return unwrap<MailHistoryRow[]>(await supabase.rpc("mail_history", { p_emails: emails, p_limit: 200 }));
+}
+/** Mail on a record (0296): by address and by link. A shipment also shows
+ *  its quotation's mail. Before 0296, by address only. */
+export async function listMailForRecord(emails: string[], kind: InboxLinkKind | null, id: string | null): Promise<MailHistoryRow[]> {
+  const res = await supabase.rpc("mail_for_record", { p_emails: emails, p_kind: kind, p_id: id, p_limit: 200 });
+  if (res.error && (res.error.code === "PGRST202" || res.error.code === "42883")) return emails.length ? listMailHistory(emails) : [];
+  return unwrap<MailHistoryRow[]>(res);
 }
 /** One email's text for reading in the history (plain text, never its html). */
 export async function getMailHistoryBody(id: string): Promise<string> {
