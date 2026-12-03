@@ -7238,7 +7238,7 @@ table.dt .task-title {
 .panel.inbox {
   display: grid;
   /* list width set by the draggable divider (--inbox-list) */
-  grid-template-columns: 210px var(--inbox-list, 380px) 7px minmax(0, 1fr);
+  grid-template-columns: 240px var(--inbox-list, 380px) 7px minmax(0, 1fr);
   gap: 0;
   padding: 0;
   /* A fixed height, so the folder list, the email list and the reading
@@ -7284,6 +7284,17 @@ table.dt .task-title {
   font-size: 0.84rem;
   color: var(--ink);
   cursor: pointer;
+  white-space: nowrap;
+  min-width: 0;
+}
+/* One line per item: a long folder name ends in "…" (full name on hover). */
+.inbox-nav-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.inbox-nav-item .inbox-count {
+  flex: none;
 }
 .inbox-nav-item:hover {
   background: var(--teal-tint);
