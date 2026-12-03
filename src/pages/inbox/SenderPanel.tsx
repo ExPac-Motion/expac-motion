@@ -26,7 +26,7 @@ import { formatDate, formatDateTime } from "../../lib/format";
 import type { InboxLinkKind, InboxMessage, InboxSupplierKind, Job } from "../../lib/types";
 import { isShipmentComplete } from "../../lib/types";
 import { useQueryClient } from "@tanstack/react-query";
-import { CATEGORY_LABEL, RECORD_ROUTE, cat, jobLabel } from "./shared";
+import { AI_CATEGORY_LABEL, CATEGORY_LABEL, RECORD_ROUTE, cat, jobLabel } from "./shared";
 
 /** Beside the email: who the sender is in Motion, the shipment it's on,
  *  their open shipments and quotes, and what to do next. */
@@ -291,6 +291,22 @@ export function SenderPanel({
         )}
       </section>
 
+      {msg.ai_summary && (
+        <section className="inbox-side-ai">
+          <h4>✦ Motion AI</h4>
+          <div className="inbox-side-tags">
+            {msg.ai_priority === "high" && <span className="inbox-chip ai-high">High priority</span>}
+            {msg.ai_category && <span className={`inbox-chip ai ai-${msg.ai_category}`}>{AI_CATEGORY_LABEL[msg.ai_category]}</span>}
+            {msg.ai_needs_reply === false && <span className="inbox-chip">No reply needed</span>}
+          </div>
+          <p>{msg.ai_summary}</p>
+          {msg.ai_ask && (
+            <p>
+              <b>Asks:</b> {msg.ai_ask}
+            </p>
+          )}
+        </section>
+      )}
       {labelsOn && (
         <section>
           <h4>Labels</h4>

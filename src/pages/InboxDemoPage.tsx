@@ -154,11 +154,20 @@ const MAIL_RAW = [
   },
 ];
 
+const AI: Record<string, Record<string, unknown>> = {
+  m1: { ai_status: "done", ai_category: "quote_request", ai_priority: "normal", ai_summary: "Demo Imports asks for an LCL rate, 4 pallets Ningbo to Durban.", ai_ask: "Quote 4 pallets Ningbo to Durban, sea LCL", ai_needs_reply: true },
+  m2: { ai_status: "done", ai_category: "shipment_update", ai_priority: "high", ai_summary: "Lily Chen says the container is rolled to next week's vessel.", ai_ask: "Confirm the customer accepts the new ETD", ai_needs_reply: true },
+  m4: { ai_status: "done", ai_category: "invoice", ai_priority: "normal", ai_summary: "Highveld Accounts sends the September statement.", ai_ask: null, ai_needs_reply: false },
+  m5: { ai_status: "done", ai_category: "marketing", ai_priority: "low", ai_summary: "Carrier newsletter announcing a peak season surcharge.", ai_ask: null, ai_needs_reply: false },
+};
+
 // Every demo email is in the shared support@ mailbox (0295).
 const MAIL = MAIL_RAW.map((m) => ({
   mailbox_id: "mb-1",
   // PR 5 (0299): rule labels.
   labels: m.id === "m1" ? ["Quote request"] : [],
+  // PR 6 (0300): Motion AI read each email on arrival.
+  ...(AI[m.id] ?? {}),
   // PR 3 (0296): the booking conversation is also on its quotation and customer.
   ...(m.job_id === "job-1"
     ? { quote_id: "q-1", quote_linked_by: "auto", quote_reference: "SEA826894", client_id: "c-1", client_linked_by: "auto", client_name: "Maritsu Van Straaten" }
@@ -247,6 +256,14 @@ export default function InboxDemoPage() {
       { id: "r-1", mailbox_id: "mb-1", name: "Quote requests: send an acknowledgement", enabled: false, sort: 10, cond_from: null, cond_subject: "quote, quotation, rfq, rate request", cond_to: null, cond_category: null, cond_attachments: null, act_assign: null, act_status: null, act_label: "Quote request", act_link_kind: null, act_link_id: null, act_archive: false, act_no_reply: false, act_ack: true, ack_subject: "Your request is being processed", ack_body: "Please note that your valued enquiry has been logged.", stop_after: false, match_count: 0, last_matched_at: null },
       { id: "r-2", mailbox_id: "mb-1", name: "Statements to Anika", enabled: true, sort: 20, cond_from: null, cond_subject: "statement", cond_to: null, cond_category: null, cond_attachments: true, act_assign: "u-3", act_status: null, act_label: "Accounts", act_link_kind: null, act_link_id: null, act_archive: false, act_no_reply: false, act_ack: false, ack_subject: null, ack_body: null, stop_after: true, match_count: 4, last_matched_at: ago(300) },
     ]);
+    seed(
+      ["inbox_outstanding"],
+      MAIL.filter((m) => AI[m.id]?.ai_needs_reply).map((m) => ({
+        ...AI[m.id],
+        id: m.id, mailbox_id: "mb-1", thread_key: m.thread_key, from_name: m.from_name, from_email: m.from_email,
+        subject: m.subject, sent_at: m.sent_at, assigned_name: null,
+      })),
+    );
     seed(["inbox_acks"], [{ id: "ack-1", message_id: "m1", status: "sent", sent_at: ago(240), error: null, created_at: ago(241) }]);
     seed(["inbox_scheduled"], [
       { id: "s-1", mailbox_id: "mb-1", created_by: "u-1", send_at: new Date(Date.now() + 86400000).toISOString(), status: "scheduled", to_emails: ["lily@shenzhen-agent.cn"], cc_emails: [], bcc_emails: [], subject: "Re: Booking confirmation SEA826893", body_html: "<p>Thanks Lily</p>", body_text: "Thanks Lily", draft_html: "<p>Thanks Lily</p>", from_name: null, reply_to: null, in_reply_to: null, refs: null, reply_to_id: null, forward_id: null, thread_key: "t2", job_id: null, job_linked_by: null, attachments: [], followup_days: 3, error: null, sent_at: null, created_at: ago(10) },

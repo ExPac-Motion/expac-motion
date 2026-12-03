@@ -542,7 +542,7 @@ async function gatherAttention(ctx: Parameters<ReadTool["run"]>[0]) {
   const stale = new Date(Date.now() - 48 * 3_600_000).toISOString();
   const [
     health, overdueTasks, dueToday, etaSoon, etaPast, held, expiring, followUp, tracking,
-    released, delivered, noOwner, unassigned, moving,
+    released, delivered, noOwner, unassigned, moving, mail,
   ] = await Promise.all([
     ctx.db.from("system_health").select("label,ok,detail,failing_since").eq("ok", false),
     ctx.db.from("ops_tasks").select(TASK_COLS).neq("status", "done").lt("due_date", today).order("due_date").limit(30),
@@ -580,6 +580,12 @@ async function gatherAttention(ctx: Parameters<ReadTool["run"]>[0]) {
       .is("ops_completed_at", null)
       .in("shipment_status", DEPARTED_OR_LATER)
       .limit(150),
+    // Emails still waiting for an answer (Motion AI read them on arrival, 0300).
+    ctx.db
+      .from("inbox_outstanding_v")
+      .select("from_name,from_email,subject,sent_at,ai_category,ai_priority,ai_summary,ai_ask,job_reference,quote_reference,client_name,assigned_name,mailbox_address")
+      .order("sent_at")
+      .limit(40),
   ]);
 
   type TrackRow = {
@@ -687,6 +693,23 @@ async function gatherAttention(ctx: Parameters<ReadTool["run"]>[0]) {
       issue: `Open task with nobody assigned: ${t.title}`,
     });
   }
+  type MailRow = {
+    from_name?: string | null; from_email?: string | null; subject?: string | null; sent_at?: string | null;
+    ai_category?: string | null; ai_priority?: string | null; ai_summary?: string | null; ai_ask?: string | null;
+    job_reference?: string | null; quote_reference?: string | null; client_name?: string | null; assigned_name?: string | null;
+  };
+  const mailRows = (mail.data ?? []) as MailRow[];
+  for (const m of mailRows) {
+    const hours = m.sent_at ? (Date.now() - new Date(m.sent_at).getTime()) / 3_600_000 : 0;
+    const p: Exception["priority"] = m.ai_priority === "high" || hours > 48 ? "high" : m.ai_priority === "low" ? "low" : "normal";
+    ex.push({
+      priority: p,
+      type: "email_unanswered",
+      reference: m.job_reference ?? m.quote_reference ?? m.client_name ?? m.from_name ?? m.from_email ?? "Email",
+      customer: m.client_name ?? undefined,
+      issue: `Email from ${m.from_name || m.from_email} ${dmy(m.sent_at)} not answered: ${m.ai_ask || m.ai_summary || m.subject}${m.assigned_name ? ` (with ${m.assigned_name})` : ""}`,
+    });
+  }
   ex.sort((a, b) => PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority]);
   const counts = ex.reduce((m, e) => ((m[e.priority] = (m[e.priority] ?? 0) + 1), m), {} as Record<string, number>);
 
@@ -709,6 +732,7 @@ async function gatherAttention(ctx: Parameters<ReadTool["run"]>[0]) {
     tracking_outdated_48h: trackingStale.map((r) => ({ reference: r.job?.reference, last_update: r.synced_at, status: r.job?.shipment_status })),
     quotes_expiring_within_7_days: (expiring.data ?? []).map(withStatusLabel),
     quotes_sent_3_plus_days_no_answer: (followUp.data ?? []).map(withStatusLabel),
+    emails_outstanding: mailRows,
   };
 }
 
@@ -716,7 +740,7 @@ export const getAlerts: ReadTool = {
   name: "get_alerts",
   kind: "read",
   description:
-    "Control Tower alerts right now, as one list 'exceptions' sorted by priority (critical, high, normal, low) with reference, customer and issue, plus the detail per type: failing system checks, Detained / Customs, tracking exceptions, ETA passed, arriving within 5 days, released awaiting delivery, missing documents (Bill of Lading / AWB, commercial invoice, packing list once departed), overdue tasks, delivered without POD, tracking not updated for 48 hours, quotes expiring or awaiting follow-up, shipments with no owner and unassigned tasks.",
+    "Control Tower alerts right now, as one list 'exceptions' sorted by priority (critical, high, normal, low) with reference, customer and issue, plus the detail per type: failing system checks, Detained / Customs, tracking exceptions, ETA passed, arriving within 5 days, released awaiting delivery, missing documents (Bill of Lading / AWB, commercial invoice, packing list once departed), overdue tasks, delivered without POD, tracking not updated for 48 hours, quotes expiring or awaiting follow-up, emails still waiting for an answer (with what the sender asked), shipments with no owner and unassigned tasks.",
   input_schema: { type: "object", properties: {}, additionalProperties: false },
   async run(ctx) {
     return compact(await gatherAttention(ctx));

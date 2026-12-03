@@ -1,7 +1,7 @@
 // Motion Inbox: types and helpers shared by the Inbox screens.
 import { useMemo } from "react";
 import { useProfiles } from "../../lib/hooks";
-import type { InboxSearchFilters, InboxThreadStatus, Profile } from "../../lib/types";
+import type { InboxAiCategory, InboxSearchFilters, InboxThreadStatus, Profile } from "../../lib/types";
 import {
   downloadInboxRaw,
 } from "../../lib/db";
@@ -14,7 +14,7 @@ import { checkSafety, isAutoReply } from "../../lib/mailSafety";
 
 /** "f:<path>" is one of your own folders on the mail server (0227). */
 export type Folder = "all" | InboxCategory | "spam" | "sent" | "drafts" | "scheduled" | "snoozed" | "archive" | "trash" | `f:${string}`;
-export type View = "all" | "mine" | "unassigned" | "today" | "unread" | "needs" | "waiting" | "followup" | "flagged" | "job";
+export type View = "all" | "mine" | "unassigned" | "today" | "unread" | "needs" | "outstanding" | "waiting" | "followup" | "flagged" | "job";
 /** Views that need a shared mailbox or conversation owners (0295). */
 export const TEAM_VIEWS: View[] = ["mine", "unassigned", "waiting"];
 
@@ -44,11 +44,25 @@ export const VIEWS: { key: View; label: string }[] = [
   { key: "today", label: "Today" },
   { key: "unread", label: "Unread" },
   { key: "needs", label: "Needs reply" },
+  { key: "outstanding", label: "Outstanding requests" },
   { key: "waiting", label: "Waiting" },
   { key: "followup", label: "Follow-up due" },
   { key: "flagged", label: "Flagged" },
   { key: "job", label: "Linked to a shipment" },
 ];
+/** Motion AI's types (0300). */
+export const AI_CATEGORY_LABEL: Record<InboxAiCategory, string> = {
+  quote_request: "Quote request",
+  booking: "Booking",
+  shipment_update: "Shipment update",
+  invoice: "Invoice / statement",
+  rate_sheet: "Rate sheet",
+  query: "Query",
+  complaint: "Complaint",
+  marketing: "Marketing",
+  other: "Other",
+};
+export const AI_PRIORITY_RANK: Record<string, number> = { high: 0, normal: 1, low: 2 };
 export const CATEGORY_LABEL: Record<InboxCategory, string> = {
   customer: "Customer",
   lead: "Lead",
@@ -236,7 +250,7 @@ export function personName(p: Pick<Profile, "full_name" | "email"> | undefined |
 }
 
 /* ---------- Search filters (0299) ---------- */
-export const EMPTY_FILTERS: InboxSearchFilters = { from: "", to: "", after: "", before: "", attach: "", linked: "", status: "", label: "" };
+export const EMPTY_FILTERS: InboxSearchFilters = { from: "", to: "", after: "", before: "", attach: "", linked: "", status: "", label: "", kind: "" };
 /** Filters the server searches on (status is worked out in Motion). */
 export const hasServerFilters = (f: InboxSearchFilters) => !!(f.from.trim() || f.to.trim() || f.after || f.before || f.attach || f.linked || f.label.trim());
 export const filterCount = (f: InboxSearchFilters) => Object.values(f).filter((v) => String(v).trim() !== "").length;

@@ -16713,3 +16713,13 @@ select.job-owner {
   text-shadow: 0 0 4px rgba(103, 232, 249, 0.6);
   box-shadow: inset 0 0 0 1px rgba(103, 232, 249, 0.18);
 }
+
+/* Motion Inbox: Motion AI on arrival (0300) */
+.inbox-chip.ai { background: var(--teal-tint, #e6f6f6); color: var(--teal-ink, #016b6e); }
+.inbox-chip.ai-quote_request, .inbox-chip.ai-booking { background: #e8f2dc; color: #44631c; }
+.inbox-chip.ai-complaint { background: #fde7e0; color: #a3300b; }
+.inbox-chip.ai-invoice { background: #fbf0d6; color: #8a6106; }
+.inbox-chip.ai-marketing { background: #efefef; color: #6b6b6b; }
+.inbox-chip.ai-high { background: var(--orange, #ef4910); color: #fff; }
+.inbox-snippet.ai { color: var(--teal-ink, #016b6e); }
+.inbox-side-ai p { margin: 6px 0 0; font-size: 13px; line-height: 1.4; }

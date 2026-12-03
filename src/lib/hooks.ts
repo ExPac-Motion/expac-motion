@@ -486,7 +486,7 @@ const SHIPMENT_LIVE_KEYS: LiveKeys = {
   ops_tasks: ["ops_tasks", "nav_counts"],
   shipment_documents: ["shipment_documents", "my_documents"],
   // Live Inbox (0203); the polls on the inbox queries stay as a fallback.
-  inbox_messages: ["inbox", "inbox_unread", "inbox_search", "inbox_sent"],
+  inbox_messages: ["inbox", "inbox_unread", "inbox_search", "inbox_sent", "inbox_outstanding"],
   inbox_followups: ["inbox_followups"],
   inbox_scheduled: ["inbox_scheduled"],
   inbox_rules: ["inbox_rules"],
@@ -2201,6 +2201,10 @@ export function useDeleteInboxRule() {
     mutationFn: (id: string) => db.deleteInboxRule(id),
     onSettled: () => qc.invalidateQueries({ queryKey: ["inbox_rules"] }),
   });
+}
+/** Unanswered asks per conversation (0300). */
+export function useInboxOutstanding(enabled = true) {
+  return useQuery({ queryKey: ["inbox_outstanding"], queryFn: db.listInboxOutstanding, enabled, staleTime: 60_000 });
 }
 export function useInboxAcks(enabled = true) {
   return useQuery({ queryKey: ["inbox_acks"], queryFn: db.listInboxAcks, enabled, staleTime: 60_000 });
