@@ -795,7 +795,7 @@ export default function JobsBoard({ mode }: { mode: BoardMode }) {
       "Container Type",
       "MBL No",
       "MAWB No",
-      "AWB/MBL No",
+      "HAWB/HBL No",
       "Agent",
       "Clearing Agent",
       "Destination Agent",
@@ -1120,7 +1120,7 @@ export default function JobsBoard({ mode }: { mode: BoardMode }) {
       },
       {
         key: "awb_mbl",
-        header: "AWB/MBL No",
+        header: "HAWB/HBL No",
         width: 150,
         sortValue: (j) => j.awb_mbl ?? "",
         render: (j) => j.awb_mbl || "—",
