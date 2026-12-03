@@ -37,11 +37,19 @@ export default function UploadSupplierInvoice({
   kind: fixedKind,
   partnerId: fixedId,
   jobId: fixedJob,
+  initialFile,
+  initialRead,
+  onSaved,
   onClose,
 }: {
   kind?: PartnerKind;
   partnerId?: string;
   jobId?: string;
+  /** Motion Inbox (0301): the attachment and Motion AI's reading of it. */
+  initialFile?: File;
+  initialRead?: SupplierInvoiceRead;
+  /** After a save, with the invoice number and shipment. */
+  onSaved?: (note: string) => void;
   onClose: () => void;
 }) {
   const qc = useQueryClient();
@@ -60,7 +68,7 @@ export default function UploadSupplierInvoice({
     [agents, transporters, clearing, dest],
   );
 
-  const [file, setFile] = useState<File | null>(null);
+  const [file, setFile] = useState<File | null>(initialFile ?? null);
   const [reading, setReading] = useState(false);
   const [read, setRead] = useState<SupplierInvoiceRead | null>(null);
   const [supplier, setSupplier] = useState(fixedKind && fixedId ? `${fixedKind}:${fixedId}` : "");
@@ -70,12 +78,8 @@ export default function UploadSupplierInvoice({
   const [saving, setSaving] = useState(false);
   const [kind, partnerId] = (supplier.split(":") as [PartnerKind, string]) ?? [];
 
-  async function onFile(fl: File | null) {
-    if (!fl) return;
-    setFile(fl);
-    setReading(true);
-    try {
-      const r = await readSupplierInvoice(fl);
+  /** Fills the form from a reading (and suggests the supplier from its name). */
+  function applyRead(r: SupplierInvoiceRead) {
       setRead(r);
       setF({
         invoice_no: r.invoice_no || "",
@@ -97,6 +101,21 @@ export default function UploadSupplierInvoice({
         }
         if (best.key) setSupplier(best.key);
       }
+  }
+  // Opened from the Inbox with Motion AI's reading: fill in once the
+  // supplier list is in (for the name match).
+  const [initialApplied, setInitialApplied] = useState(false);
+  if (initialRead && !initialApplied && (suppliers.length > 0 || (fixedKind && fixedId))) {
+    setInitialApplied(true);
+    applyRead(initialRead);
+  }
+
+  async function onFile(fl: File | null) {
+    if (!fl) return;
+    setFile(fl);
+    setReading(true);
+    try {
+      applyRead(await readSupplierInvoice(fl));
     } catch (e) {
       error(e instanceof Error ? e.message : "Could not read the invoice");
     } finally {
@@ -144,6 +163,7 @@ export default function UploadSupplierInvoice({
       for (const k of ["job_partner_invoices", "creditor_invoices", "staff_partner_invoices", "supplier_account", "shipment_documents"])
         qc.invalidateQueries({ queryKey: [k] });
       toast(`Invoice ${f.invoice_no} saved on ${job?.reference ?? "the shipment"}`);
+      onSaved?.(`Invoice ${f.invoice_no} on ${job?.reference ?? "the shipment"}`);
       onClose();
     } catch (e) {
       error(e instanceof Error ? e.message : "Could not save");

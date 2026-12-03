@@ -264,6 +264,36 @@ export default function InboxDemoPage() {
         subject: m.subject, sent_at: m.sent_at, assigned_name: null,
       })),
     );
+    // PR 7 (0301): approval cards from the attachments.
+    const xmsg = (id: string, extra: Record<string, unknown> = {}) => ({ id, raw_path: null, subject: "", job_id: null, quote_id: null, supplier_kind: null, supplier_id: null, ...extra });
+    seed(["inbox_extractions", "mb-1", "t1"], [
+      {
+        id: "x-1", message_id: "m1", kind: "shipping_docs", status: "done", created_at: ago(200), used_at: null, used_note: null, error: null,
+        files: [{ name: "CI-PL-2026-118.pdf", type: "application/pdf", size: 182000 }],
+        message: xmsg("m1"),
+        result: {
+          document_types: ["Commercial invoice", "Packing list"],
+          buyer: { company: "Demo Imports (Pty) Ltd", contact: "Gilbert O'Connell", email: "gilbert@demoimports.co.za", phone: null, address: "Durban, South Africa", vat_no: null, import_code: null },
+          seller: { company: "Ningbo Bright Lighting Co.", contact: null, email: null, phone: null, address: "Ningbo, China", vat_no: null, import_code: null },
+          invoice_no: "NB-2026-118", invoice_date: "2026-11-28", po_no: "PO-4471", currency: "USD", incoterm: "FOB", incoterm_place: "Ningbo",
+          origin: "Ningbo, China", destination: "Durban, South Africa", origin_code: "CNNGB", destination_code: "ZADUR", mode_hint: "sea_lcl",
+          container_type: null, commodity: "LED light fittings", invoice_total: 18450, packages: 4, gross_kg: 1180, net_kg: 1040, cbm: 5.2,
+          packing: [{ qty: 4, package_type: "pallet", length_cm: 120, width_cm: 100, height_cm: 110, kg_each: 295, description: "LED fittings" }],
+          warnings: ["Packing list says 1,180 kg, invoice says 1,160 kg"], sources: ["CI-PL-2026-118.pdf"],
+        },
+      },
+    ]);
+    seed(["inbox_extractions", "mb-1", "t2"], [
+      { id: "x-2", message_id: "m2", kind: "shipping_docs", status: "working", created_at: ago(2), used_at: null, used_note: null, error: null, files: [], result: null, message: xmsg("m2", { job_id: "job-1" }) },
+    ]);
+    seed(["inbox_extractions", "mb-1", "t4"], [
+      {
+        id: "x-3", message_id: "m4", kind: "supplier_invoice", status: "done", created_at: ago(90), used_at: null, used_note: null, error: null,
+        files: [{ name: "INV-55821.pdf", type: "application/pdf", size: 64000 }],
+        message: xmsg("m4", { supplier_kind: "transporter", supplier_id: "tr-1" }),
+        result: { supplier_name: "Highveld Haulage", invoice_no: "INV-55821", invoice_date: "2026-11-30", due_date: "2026-12-30", currency: "ZAR", amount_excl: 12400, vat: 1860, total: 14260, references: ["SEA826894", "MSCU1234567"], lines: [], warnings: [] },
+      },
+    ]);
     seed(["inbox_acks"], [{ id: "ack-1", message_id: "m1", status: "sent", sent_at: ago(240), error: null, created_at: ago(241) }]);
     seed(["inbox_scheduled"], [
       { id: "s-1", mailbox_id: "mb-1", created_by: "u-1", send_at: new Date(Date.now() + 86400000).toISOString(), status: "scheduled", to_emails: ["lily@shenzhen-agent.cn"], cc_emails: [], bcc_emails: [], subject: "Re: Booking confirmation SEA826893", body_html: "<p>Thanks Lily</p>", body_text: "Thanks Lily", draft_html: "<p>Thanks Lily</p>", from_name: null, reply_to: null, in_reply_to: null, refs: null, reply_to_id: null, forward_id: null, thread_key: "t2", job_id: null, job_linked_by: null, attachments: [], followup_days: 3, error: null, sent_at: null, created_at: ago(10) },

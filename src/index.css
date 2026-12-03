@@ -16723,3 +16723,13 @@ select.job-owner {
 .inbox-chip.ai-high { background: var(--orange, #ef4910); color: #fff; }
 .inbox-snippet.ai { color: var(--teal-ink, #016b6e); }
 .inbox-side-ai p { margin: 6px 0 0; font-size: 13px; line-height: 1.4; }
+
+/* Motion Inbox: approval cards from attachments (0301) */
+.inbox-xcards { display: grid; gap: 8px; }
+.inbox-xcard { border: 1px solid var(--line, #e3e3e3); border-left: 3px solid var(--teal); border-radius: 8px; padding: 8px 10px; background: #fff; font-size: 13px; line-height: 1.4; }
+.inbox-xcard.muted { border-left-color: var(--line, #e3e3e3); color: #6b6b6b; background: transparent; }
+.inbox-xcard-head { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; margin-bottom: 2px; }
+.inbox-xcard-files { color: #6b6b6b; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 55%; }
+.inbox-xcard-line { color: rgb(46, 46, 46); }
+.inbox-xcard-warn { margin-top: 4px; color: #8a6106; font-size: 12px; }
+.inbox-xcard-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
