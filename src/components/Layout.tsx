@@ -383,8 +383,8 @@ export default function Layout() {
               {/* Top bar: unread mail, quotations open or awaiting an answer, active shipments. */}
               {m.label}
               {m.to === "/inbox" && topBadge(unread, "Unread emails")}
-              {m.to === "/quotes" && nc && topBadge(nc.quotes_open + nc.quotes_sent, "Quotations open or sent, awaiting an answer")}
-              {m.to === "/jobs" && nc && topBadge(nc.jobs_active, "Active shipments")}
+              {m.to === "/quotes" && nc && topBadge(nc.quotes_not_won ?? nc.quotes_open + nc.quotes_sent, "Quotations not yet accepted")}
+              {m.to === "/jobs" && nc && topBadge(nc.jobs_not_delivered ?? nc.jobs_active, "Shipments not yet delivered")}
             </Link>
           ))}
         </nav>

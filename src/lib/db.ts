@@ -2793,6 +2793,10 @@ export interface NavCounts {
   leads_total?: number;
   clients_total?: number;
   suppliers_total?: number;
+  /** Top bar (0305): every quotation not accepted / completed, and every
+   *  shipment not delivered (absent before it is run). */
+  quotes_not_won?: number;
+  jobs_not_delivered?: number;
 }
 export async function getNavCounts(): Promise<NavCounts> {
   return unwrap<NavCounts>(await supabase.rpc("nav_counts"));
