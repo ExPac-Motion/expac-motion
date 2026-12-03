@@ -326,6 +326,13 @@ export default function Layout() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [myRowsQ.data]);
   const badge = (n: number) => (n > 0 ? <span className="nav-count">{n > 999 ? "999+" : n}</span> : null);
+  /** Top bar counts (Motion Inbox, Quotations, Shipments), in the Motion AI style. */
+  const topBadge = (n: number, title: string) =>
+    n > 0 ? (
+      <span className="nav-count top" title={title}>
+        {n > 999 ? "999+" : n}
+      </span>
+    ) : null;
 
   // Work waiting in each area (0184), refreshed every minute and whenever you
   // move to another page (so a count drops soon after you deal with something).
@@ -372,9 +379,11 @@ export default function Layout() {
               to={m.to}
               className={`topbar-tab${activeModule === m ? " active" : ""}`}
             >
-              {/* Counts sit on the sub-nav links, and on Motion Inbox (no sub-nav). */}
+              {/* Top bar: unread mail, quotations open or awaiting an answer, active shipments. */}
               {m.label}
-              {m.to === "/inbox" && badge(unread)}
+              {m.to === "/inbox" && topBadge(unread, "Unread emails")}
+              {m.to === "/quotes" && nc && topBadge(nc.quotes_open + nc.quotes_sent, "Quotations open or sent, awaiting an answer")}
+              {m.to === "/jobs" && nc && topBadge(nc.jobs_active, "Active shipments")}
             </Link>
           ))}
         </nav>
