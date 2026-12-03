@@ -53,6 +53,9 @@ interface Props<T> {
    *  bar doesn't need a whole separate row just for these. The table still
    *  owns all the underlying state; this only moves where the buttons draw. */
   toolsPortal?: HTMLElement | null;
+  /** Saved layout to start from while this tableKey has none of its own
+   *  (e.g. a filtered tab starting from the main grid's layout). */
+  prefsFallbackKey?: string;
   /** Extra classes on the <table> (e.g. "table--compact"). */
   className?: string;
 }
@@ -70,8 +73,12 @@ export default function DataTable<T>({
   toolbar,
   headerTools = "pull",
   toolsPortal,
+  prefsFallbackKey,
 }: Props<T>) {
-  const prefsQ = useTablePrefs(tableKey);
+  const ownPrefsQ = useTablePrefs(tableKey);
+  const fallbackPrefsQ = useTablePrefs(prefsFallbackKey ?? tableKey);
+  const ownEmpty = !!ownPrefsQ.data && Object.keys(ownPrefsQ.data).length === 0;
+  const prefsQ = prefsFallbackKey && ownEmpty ? fallbackPrefsQ : ownPrefsQ;
   const savePrefs = useSaveTablePrefs(tableKey);
 
   const fixed = useMemo(() => columns.filter((c) => c.fixed), [columns]);
