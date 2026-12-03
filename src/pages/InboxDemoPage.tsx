@@ -154,7 +154,14 @@ const MAIL_RAW = [
 ];
 
 // Every demo email is in the shared support@ mailbox (0295).
-const MAIL = MAIL_RAW.map((m) => ({ mailbox_id: "mb-1", ...m }));
+const MAIL = MAIL_RAW.map((m) => ({
+  mailbox_id: "mb-1",
+  // PR 3 (0296): the booking conversation is also on its quotation and customer.
+  ...(m.job_id === "job-1"
+    ? { quote_id: "q-1", quote_linked_by: "auto", quote_reference: "SEA826894", client_id: "c-1", client_linked_by: "auto", client_name: "Maritsu Van Straaten" }
+    : {}),
+  ...m,
+}));
 
 export default function InboxDemoPage() {
   const qc = useQueryClient();
@@ -230,7 +237,15 @@ export default function InboxDemoPage() {
     seed(["mailbox_members", "mb-1"], ["u-2"]);
     seed(["company_settings"], { id: 1, mail_signature_html: SIGNATURE, mail_sender_name: "ExPac Forwarding" });
     seed(["jobs"], [{ id: "job-1", reference: "SEA826893", origin: "CNSZX", destination: "ZADUR", mode: "Sea Freight (LCL)", client: { company: "Maritsu Van Straaten" } }]);
-    seed(["clients"], []);
+    seed(["clients"], [{ id: "c-1", company: "Maritsu Van Straaten" }, { id: "c-2", company: "Blue Crane Imports" }]);
+    seed(["quotes"], [
+      { id: "q-1", reference: "SEA826894", status: "accepted", mode: "Sea Freight (LCL)", origin: "CNSZX", destination: "ZADUR", client_id: "c-1", client: { company: "Maritsu Van Straaten" }, created_at: ago(2000) },
+    ]);
+    seed(["suppliers"], []);
+    seed(["agents"], [{ id: "a-1", company: "Jetda Logistics" }]);
+    seed(["transporters"], []);
+    seed(["clearing_agents"], []);
+    seed(["destination_agents"], []);
     seed(["leads"], []);
     seed(["media_assets"], []);
     seed(["inbox_drafts"], [

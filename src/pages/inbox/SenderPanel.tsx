@@ -1,5 +1,5 @@
 // Motion Inbox: the reader's side panel (sender, linked shipment, next steps).
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import Modal from "../../components/Modal";
 import { useToast } from "../../components/Toast";
@@ -12,13 +12,16 @@ import {
   useSaveLead,
   useCan,
   useQuotes,
+  useLinkInbox,
+  useClients,
+  useSuppliers,
+  useAgents,
+  useTransporters,
+  useClearingAgents,
+  useDestinationAgents,
 } from "../../lib/hooks";
 import { formatDate, formatDateTime } from "../../lib/format";
-import type {
-  InboxMessage,
-  InboxMessagePatch,
-  Job,
-} from "../../lib/types";
+import type { InboxLinkKind, InboxMessage, InboxSupplierKind, Job } from "../../lib/types";
 import { isShipmentComplete } from "../../lib/types";
 import { useQueryClient } from "@tanstack/react-query";
 import { CATEGORY_LABEL, RECORD_ROUTE, cat, jobLabel } from "./shared";
@@ -31,7 +34,6 @@ export function SenderPanel({
   text,
   needs,
   replied,
-  patch,
   onTask,
   onAddAs,
 }: {
@@ -41,7 +43,6 @@ export function SenderPanel({
   text: string;
   needs: boolean;
   replied: boolean;
-  patch: (p: InboxMessagePatch, done: string) => Promise<void>;
   onTask: () => void;
   onAddAs: () => void;
 }) {
@@ -69,6 +70,33 @@ export function SenderPanel({
         .slice(0, 5)
     : [];
   const linked = msg.job_id ? jobs.find((j) => j.id === msg.job_id) : undefined;
+  // Links beyond the shipment (0296).
+  const link = useLinkInbox();
+  const clients = [...(useClients().data ?? [])].sort((a, b) => (a.company ?? "").localeCompare(b.company ?? ""));
+  const quotes = [...(quotesQ.data ?? [])].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  const linkedQuote = msg.quote_id ? quotes.find((q) => q.id === msg.quote_id) : undefined;
+  const sup = useSuppliers().data ?? [];
+  const agt = useAgents().data ?? [];
+  const trn = useTransporters().data ?? [];
+  const clr = useClearingAgents().data ?? [];
+  const dst = useDestinationAgents().data ?? [];
+  const suppliers: { kind: InboxSupplierKind; id: string; company: string }[] = [
+    ...sup.map((r) => ({ kind: "supplier" as const, id: r.id, company: r.company })),
+    ...agt.map((r) => ({ kind: "agent" as const, id: r.id, company: r.company })),
+    ...trn.map((r) => ({ kind: "transporter" as const, id: r.id, company: r.company })),
+    ...clr.map((r) => ({ kind: "clearing_agent" as const, id: r.id, company: r.company })),
+    ...dst.map((r) => ({ kind: "destination_agent" as const, id: r.id, company: r.company })),
+  ].sort((a, b) => (a.company ?? "").localeCompare(b.company ?? ""));
+  /** Link (or unlink, with an empty id) the whole conversation. */
+  function linkTo(kind: InboxLinkKind, id: string, name: string | undefined) {
+    link.mutate(
+      { messageId: msg.id, kind, id: id || null },
+      {
+        onSuccess: () => toast(id ? `Conversation linked${name ? ` to ${name}` : ""}` : "Link removed from the conversation"),
+        onError: (e) => error(e instanceof Error ? e.message : "Could not link"),
+      },
+    );
+  }
 
   /** The sender as a new lead (Other / Unknown). */
   async function createLeadFromSender(): Promise<{ id: string; company: string }> {
@@ -141,26 +169,16 @@ export function SenderPanel({
       </section>
 
       <section>
-        <h4>Shipment</h4>
-        <select
-          className="inbox-job"
-          value={msg.job_id ?? ""}
-          onChange={(e) =>
-            patch(
-              // A hand-picked (or cleared) link is never overwritten by auto-linking.
-              { job_id: e.target.value || null, job_linked_by: "manual" },
-              e.target.value ? "Linked to the shipment" : "Unlinked from the shipment",
-            )
-          }
-          title="Shipment this email belongs to"
-        >
-          <option value="">Not linked to a shipment</option>
+        <h4>Linked to</h4>
+        <p className="hint inbox-link-hint">For the whole conversation. Motion links these itself; change any by hand.</p>
+        <LinkRow label="Shipment" by={msg.job_linked_by} value={msg.job_id ?? ""} onPick={(v) => linkTo("job", v, jobs.find((j) => j.id === v)?.reference)}>
+          <option value="">Not linked</option>
           {jobs.map((j) => (
             <option key={j.id} value={j.id}>
               {jobLabel(j)}
             </option>
           ))}
-        </select>
+        </LinkRow>
         {linked && (
           // Motion Inbox context card: the linked shipment at a glance.
           <div className="inbox-side-card">
@@ -187,6 +205,76 @@ export function SenderPanel({
             </button>
           </div>
         )}
+        <LinkRow label="Quotation" by={msg.quote_linked_by} value={msg.quote_id ?? ""} onPick={(v) => linkTo("quote", v, quotes.find((q) => q.id === v)?.reference)}>
+          <option value="">Not linked</option>
+          {quotes.map((q) => (
+            <option key={q.id} value={q.id}>
+              {q.reference}
+              {q.client?.company || q.lead?.company ? ` · ${q.client?.company || q.lead?.company}` : ""}
+              {` · ${QUOTE_STATUS_LABEL[q.status] ?? q.status}`}
+            </option>
+          ))}
+        </LinkRow>
+        {linkedQuote && (
+          <div className="inbox-side-card quote">
+            <div className="inbox-side-card-top">
+              <strong>{linkedQuote.reference}</strong>
+              <span className="inbox-chip quote">{QUOTE_STATUS_LABEL[linkedQuote.status] ?? linkedQuote.status}</span>
+            </div>
+            {(linkedQuote.client?.company || linkedQuote.lead?.company) && <div>{linkedQuote.client?.company || linkedQuote.lead?.company}</div>}
+            {(linkedQuote.origin || linkedQuote.destination) && (
+              <div className="muted">
+                {linkedQuote.mode ? `${linkedQuote.mode} · ` : ""}
+                {linkedQuote.origin || "?"} → {linkedQuote.destination || "?"}
+              </div>
+            )}
+            <button type="button" className="link-btn" onClick={() => navigate(`/quotes/${linkedQuote.id}/view`)}>
+              Open quotation ›
+            </button>
+          </div>
+        )}
+        <LinkRow label="Customer" by={msg.client_linked_by} value={msg.client_id ?? ""} onPick={(v) => linkTo("client", v, clients.find((x) => x.id === v)?.company)}>
+          <option value="">Not linked</option>
+          {clients.map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.company}
+            </option>
+          ))}
+        </LinkRow>
+        {msg.client_id && (
+          <button type="button" className="link-btn inbox-link-open" onClick={() => navigate(`/clients/${msg.client_id}?tab=mail`)}>
+            Open customer ›
+          </button>
+        )}
+        <LinkRow
+          label="Supplier / Creditor"
+          by={msg.supplier_linked_by}
+          value={msg.supplier_id && msg.supplier_kind ? `${msg.supplier_kind}:${msg.supplier_id}` : ""}
+          onPick={(v) => {
+            if (!v) return linkTo((msg.supplier_kind ?? "supplier") as InboxSupplierKind, "", undefined);
+            const [k, id] = v.split(":");
+            linkTo(k as InboxSupplierKind, id, suppliers.find((s) => s.kind === k && s.id === id)?.company);
+          }}
+        >
+          <option value="">Not linked</option>
+          {PARTNER_TYPES.map((p) => {
+            const rows = suppliers.filter((s) => s.kind === p.key);
+            return rows.length ? (
+              <optgroup key={p.key} label={p.label}>
+                {rows.map((s) => (
+                  <option key={s.id} value={`${s.kind}:${s.id}`}>
+                    {s.company}
+                  </option>
+                ))}
+              </optgroup>
+            ) : null;
+          })}
+        </LinkRow>
+        {msg.supplier_id && msg.supplier_kind && (
+          <button type="button" className="link-btn inbox-link-open" onClick={() => navigate(`${RECORD_ROUTE[msg.supplier_kind as string]}/${msg.supplier_id}?tab=mail`)}>
+            Open supplier / creditor ›
+          </button>
+        )}
       </section>
 
       {theirJobs.length > 0 && (
@@ -205,7 +293,7 @@ export function SenderPanel({
                   <button
                     type="button"
                     className="btn ghost small"
-                    onClick={() => patch({ job_id: j.id, job_linked_by: "manual" }, `Linked to ${j.reference}`)}
+                    onClick={() => linkTo("job", j.id, j.reference)}
                     title="Link this email to the shipment"
                   >
                     Link
@@ -261,6 +349,33 @@ export function SenderPanel({
         </div>
       </section>
     </div>
+  );
+}
+
+/** One "Linked to" row: the record, and whether Motion found it or a person set it. */
+function LinkRow({
+  label,
+  by,
+  value,
+  onPick,
+  children,
+}: {
+  label: string;
+  by: "auto" | "manual" | null | undefined;
+  value: string;
+  onPick: (v: string) => void;
+  children: ReactNode;
+}) {
+  return (
+    <label className="inbox-link-row">
+      <span className="inbox-link-label">
+        {label}
+        {value && by && <span className="muted"> · {by === "auto" ? "found by Motion" : "set by hand"}</span>}
+      </span>
+      <select className="inbox-job" value={value} onChange={(e) => onPick(e.target.value)} title={`${label} this conversation belongs to`}>
+        {children}
+      </select>
+    </label>
   );
 }
 

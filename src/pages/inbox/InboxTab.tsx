@@ -337,7 +337,7 @@ export default function InboxTab() {
         inView(m) &&
         (!needle ||
           found.has(m.id) ||
-          [m.subject, m.from_name, m.from_email, m.snippet, m.record_name, m.job_reference, ...(m.to_emails ?? [])]
+          [m.subject, m.from_name, m.from_email, m.snippet, m.record_name, m.job_reference, m.quote_reference, m.client_name, m.supplier_name, ...(m.to_emails ?? [])]
             .some((v) => (v ?? "").toLowerCase().includes(needle))),
     )
     // Back from a snooze: sorts as if it arrived then.
@@ -1041,6 +1041,11 @@ export default function InboxTab() {
                 <div className="inbox-meta">
                   {m.record_name && <span className={`inbox-chip cat-${cat(m)}`}>{m.record_name}</span>}
                   {m.job_reference && <span className="inbox-chip job">{m.job_reference}</span>}
+                  {m.quote_reference && m.quote_reference !== m.job_reference && (
+                    <span className="inbox-chip quote" title="Linked quotation">
+                      {m.quote_reference}
+                    </span>
+                  )}
                   {checkSafety(m).suspicious && (
                     <span className="inbox-chip warn" title={checkSafety(m).reasons.join(". ")}>
                       ⚠ Suspicious
@@ -2119,7 +2124,6 @@ function Reader({
       text={parsed?.text ?? msg.body_text ?? ""}
       needs={needs}
       replied={replied}
-      patch={patch}
       onTask={onTask}
       onAddAs={() => setAddingAs(true)}
     />

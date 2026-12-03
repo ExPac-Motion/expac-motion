@@ -1,25 +1,35 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { EmptyState, ErrorNote, Loading } from "./common";
-import { getMailHistoryBody, listMailHistory, type MailHistoryRow } from "../lib/db";
+import { getMailHistoryBody, listMailForRecord, type MailHistoryRow } from "../lib/db";
+import type { InboxLinkKind } from "../lib/types";
 import { useCan, useClientContacts, useLeadContacts } from "../lib/hooks";
 import { formatDateTime, timeAgo } from "../lib/format";
 
-/** Every email to or from these addresses that the Inbox holds (0191),
- *  newest first: what was last said, and by whom. Read-only. */
-export default function MailHistory({ emails }: { emails: (string | null | undefined)[] }) {
+/** Every email to or from these addresses that the Inbox holds (0191), plus
+ *  (0296) every email linked to the record, newest first: what was last
+ *  said, and by whom. Read-only. */
+export default function MailHistory({
+  emails,
+  link,
+}: {
+  emails: (string | null | undefined)[];
+  /** The record itself: its linked mail shows too (0296). */
+  link?: { kind: InboxLinkKind; id: string };
+}) {
   const can = useCan();
   const list = [...new Set(emails.map((e) => (e ?? "").trim().toLowerCase()).filter((e) => e.includes("@")))].sort();
   const q = useQuery({
-    queryKey: ["mail_history", list],
-    queryFn: () => listMailHistory(list),
-    enabled: list.length > 0 && can("inbox"),
+    queryKey: ["mail_history", list, link?.kind ?? null, link?.id ?? null],
+    queryFn: () => listMailForRecord(list, link?.kind ?? null, link?.id ?? null),
+    enabled: (list.length > 0 || !!link) && can("inbox"),
     retry: false,
   });
   const [open, setOpen] = useState<string | null>(null);
 
   if (!can("inbox")) return <p className="hint">Mail history needs Motion Inbox access (Settings › Team › permissions).</p>;
-  if (list.length === 0) return <EmptyState>No email address on this record yet, so there's no mail to show.</EmptyState>;
+  if (list.length === 0 && !link) return <EmptyState>No email address on this record yet, so there's no mail to show.</EmptyState>;
   if (q.isLoading) return <Loading />;
   if (q.isError) {
     const msg = q.error instanceof Error ? q.error.message : "";
@@ -46,13 +56,19 @@ export default function MailHistory({ emails }: { emails: (string | null | undef
             </span>
           </>
         ) : (
-          <span className="muted">No mail with {list.join(", ")} in Motion Inbox yet.</span>
+          <span className="muted">
+            {list.length ? `No mail with ${list.join(", ")} in Motion Inbox yet.` : "No email in Motion Inbox is linked to this yet."}
+          </span>
         )}
       </div>
       {rows.map((r) => (
         <MailRow key={r.id} row={r} open={open === r.id} onToggle={() => setOpen(open === r.id ? null : r.id)} />
       ))}
-      <p className="hint">Matched on {list.join(", ")}. Includes Quick Mail, Comms and Outlook mail copied to support@.</p>
+      <p className="hint">
+        {list.length ? `Matched on ${list.join(", ")}` : ""}
+        {list.length && link ? ", plus " : ""}
+        {link ? "every email linked to it in Motion Inbox" : ""}. Includes Quick Mail, Comms and Outlook mail copied to support@.
+      </p>
     </div>
   );
 }
@@ -61,7 +77,7 @@ export default function MailHistory({ emails }: { emails: (string | null | undef
 export function CustomerMailHistory({ clientId, email }: { clientId: string; email: string | null }) {
   const contacts = useClientContacts(clientId);
   if (contacts.isLoading) return <Loading />;
-  return <MailHistory emails={[email, ...(contacts.data ?? []).map((c) => c.email)]} />;
+  return <MailHistory emails={[email, ...(contacts.data ?? []).map((c) => c.email)]} link={{ kind: "client", id: clientId }} />;
 }
 
 /** A lead: its own email and every contact's. */
@@ -86,6 +102,11 @@ function MailRow({ row, open, onToggle }: { row: MailHistoryRow; open: boolean; 
     <div className={`mail-history-row${open ? " open" : ""}`}>
       <button type="button" className="mail-history-head" onClick={onToggle} aria-expanded={open}>
         <span className={`mail-history-dir ${out ? "out" : "in"}`}>{out ? "Sent" : "Received"}</span>
+        {row.linked && (
+          <span className="inbox-chip job mail-history-linked" title="Linked to this record in Motion Inbox">
+            Linked
+          </span>
+        )}
         <span className="mail-history-main">
           <span className="mail-history-subject">
             {row.subject || "(no subject)"}
@@ -103,6 +124,11 @@ function MailRow({ row, open, onToggle }: { row: MailHistoryRow; open: boolean; 
       {open && (
         <div className="mail-history-body">
           {body.isLoading ? <Loading /> : body.isError ? <ErrorNote error={body.error} /> : body.data || <span className="muted">(no text)</span>}
+          {row.thread_key && (
+            <div className="mail-history-open">
+              <Link to={`/inbox?thread=${encodeURIComponent(row.thread_key)}`}>Open in Motion Inbox ›</Link>
+            </div>
+          )}
         </div>
       )}
     </div>

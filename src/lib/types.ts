@@ -2236,6 +2236,17 @@ export interface InboxMessage {
   record_id: string | null;
   record_name: string | null;
   job_reference: string | null;
+  /** Links beyond the shipment (0296), set automatically or by hand. */
+  quote_id?: string | null;
+  quote_linked_by?: "auto" | "manual" | null;
+  client_id?: string | null;
+  client_linked_by?: "auto" | "manual" | null;
+  supplier_kind?: InboxSupplierKind | null;
+  supplier_id?: string | null;
+  supplier_linked_by?: "auto" | "manual" | null;
+  quote_reference?: string | null;
+  client_name?: string | null;
+  supplier_name?: string | null;
   /** Organise (0182), in Motion only: Archive, Trash, Flag, Snooze. */
   archived_at?: string | null;
   deleted_at?: string | null;
@@ -2253,6 +2264,10 @@ export interface InboxMessage {
   pending_at?: string | null;
   pending_append?: boolean;
 }
+/** Supplier / creditor tables an email can be linked to (0296). */
+export type InboxSupplierKind = "supplier" | "agent" | "transporter" | "clearing_agent" | "destination_agent";
+/** What an email conversation can be linked to by hand (0296). */
+export type InboxLinkKind = "job" | "quote" | "client" | InboxSupplierKind;
 export type InboxMessagePatch = Partial<
   Pick<
     InboxMessage,

@@ -8,6 +8,7 @@ import {
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import Modal from "../components/Modal";
 import MailHistory from "../components/MailHistory";
+import type { InboxLinkKind } from "../lib/types";
 import {
   BulkEditModal,
   EmptyState,
@@ -1501,7 +1502,10 @@ function ContactRecord({
 
         {tab === "mail" && (
           <div className="panel ws-panel">
-            <MailHistory emails={[record.email]} />
+            <MailHistory
+              emails={[record.email]}
+              link={kind === "client" || isPartner || kind === "supplier" ? { kind: kind as InboxLinkKind, id: record.id } : undefined}
+            />
           </div>
         )}
 

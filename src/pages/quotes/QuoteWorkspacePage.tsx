@@ -8,6 +8,7 @@ import { ErrorNote, Loading, PageHeader, StatusBadge, useBackTo } from "../../co
 import { useToast } from "../../components/Toast";
 import { formatDate, money } from "../../lib/format";
 import { useAcceptQuote, useCan, useDeleteQuote, useJobs, useOpsTasks, useQuote } from "../../lib/hooks";
+import MailHistory from "../../components/MailHistory";
 import { statusLabel } from "../../lib/steps";
 import { todayIso, useJobTimeline } from "../../lib/timeline";
 import { WON_QUOTE_STATUSES, type Job } from "../../lib/types";
@@ -25,7 +26,7 @@ import { useQuoteRfqs } from "../../lib/rfqDb";
  * quote View pop-up.
  */
 
-const TABS = ["overview", "charges", "rfq", "tasks", "notes", "shipment"] as const;
+const TABS = ["overview", "charges", "rfq", "tasks", "notes", "mail", "shipment"] as const;
 type Tab = (typeof TABS)[number];
 const TAB_LABEL: Record<Tab, string> = {
   overview: "Overview",
@@ -33,6 +34,7 @@ const TAB_LABEL: Record<Tab, string> = {
   rfq: "Agent rates",
   tasks: "Tasks",
   notes: "Notes",
+  mail: "Mail",
   shipment: "Shipment",
 };
 
@@ -49,7 +51,8 @@ export default function QuoteWorkspacePage() {
   const tasksQ = useOpsTasks();
   const accept = useAcceptQuote();
   const del = useDeleteQuote();
-  const canDelete = useCan()("delete");
+  const can = useCan();
+  const canDelete = can("delete");
   const goBack = useBackTo("/quotes");
   const [railOpen, setRailOpen] = useState(() => params.get("comms") === "1");
   const [rfqOpen, setRfqOpen] = useState(false);
@@ -141,7 +144,7 @@ export default function QuoteWorkspacePage() {
     actions.push({ key: tk.id, text: tk.title + (tk.due_date ? ` · due ${formatDate(tk.due_date)}` : ""), cta: "Tasks", go: () => setTab("tasks") });
   if (job) actions.push({ key: "job", text: `Shipment ${job.reference} is running`, cta: "Open shipment", go: () => navigate(`/jobs/${job.id}`) });
 
-  const tabs = TABS.filter((x) => x !== "shipment" || job);
+  const tabs = TABS.filter((x) => (x !== "shipment" || job) && (x !== "mail" || can("inbox")));
 
   return (
     <>
@@ -323,6 +326,12 @@ export default function QuoteWorkspacePage() {
           />
         )}
         {tab === "notes" && <NotesPanel kind="quote" id={q.id} />}
+        {tab === "mail" && (
+          <div className="panel ws-panel">
+            {/* Every Motion Inbox email linked to this quotation or its shipment (0296). */}
+            <MailHistory emails={[]} link={{ kind: "quote", id: q.id }} />
+          </div>
+        )}
         {tab === "shipment" && job && <QuoteShipment job={job} />}
       </div>
 
