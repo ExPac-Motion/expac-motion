@@ -325,23 +325,39 @@ export function previewTokens(body: string, allow: Placeholder[]): string {
 /* ---------------- Rendering ---------------- */
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] as string);
-/** Values placed into agreements arrive with Markdown characters escaped (\*); show them plainly. */
-const unescapeMd = (s: string) => s.replace(/\\([\\`*_#[\]<>|~{}])/g, "$1");
+/**
+ * Inline text as HTML, with **bold**. Values filled into an agreement arrive
+ * with Markdown characters backslash-escaped (\*); those are shown plainly and
+ * can never start or end bold, so supplier details cannot add formatting.
+ */
+function inlineHtml(raw: string): string {
+  const kept: string[] = [];
+  const guarded = raw.replace(/\\([\\`*_#[\]<>|~{}])/g, (_, c: string) => `\u0000${kept.push(c) - 1}\u0001`);
+  return esc(guarded)
+    .replace(/\*\*(?=\S)([^*\n]+?)\*\*/g, "<b>$1</b>")
+    .replace(/\u0000(\d+)\u0001/g, (_, i: string) => esc(kept[Number(i)]))
+    .replace(/\n/g, "<br/>");
+}
 
-/** Agreement text as HTML: "## " lines are headings, blank lines split paragraphs. HTML is always escaped. */
+/**
+ * Agreement text as HTML. A block starting "# " is the document title and
+ * "## " a heading (only that line; text below it is a paragraph); blank lines
+ * split paragraphs; **bold** inside text. All HTML is escaped.
+ */
 export function legalHtml(body: string): string {
   return body
     .split(/\n{2,}/)
     .map((block) => {
       const t = block.trim();
       if (!t) return "";
-      // Only the "## " line itself is a heading; text on the next lines is a paragraph.
-      if (t.startsWith("## ")) {
+      const m = /^(#{1,2}) /.exec(t);
+      if (m) {
         const [head, ...rest] = t.split("\n");
         const para = rest.join("\n").trim();
-        return `<h2>${esc(unescapeMd(head.slice(3).trim()))}</h2>${para ? `<p>${esc(unescapeMd(para)).replace(/\n/g, "<br/>")}</p>` : ""}`;
+        const text = inlineHtml(head.slice(m[0].length).trim());
+        return (m[1] === "#" ? `<h2 class="lg-title">${text}</h2>` : `<h2>${text}</h2>`) + (para ? `<p>${inlineHtml(para)}</p>` : "");
       }
-      return `<p>${esc(unescapeMd(t)).replace(/\n/g, "<br/>")}</p>`;
+      return `<p>${inlineHtml(t)}</p>`;
     })
     .join("");
 }
@@ -360,7 +376,7 @@ export function printExecutedCopy(a: Pick<ExecutedAgreement, "snapshot" | "snaps
     : "";
   w.document.write(`<!doctype html><html><head><title>${esc(s.agreement.reference)} ${esc(s.acceptance.reference)}</title>
 <style>body{font:14px/1.55 system-ui,sans-serif;color:#1d2433;max-width:760px;margin:32px auto;padding:0 24px}
-h1{font-size:22px;margin:0 0 4px}h2{font-size:15px;margin:20px 0 6px}.meta{color:#667;margin-bottom:20px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:15px;margin:20px 0 6px}h2.lg-title{font-size:17px;text-align:center}.meta{color:#667;margin-bottom:20px}
 .box{margin-top:28px;border:1px solid #ccd;border-radius:8px;padding:14px 16px}.box h2{margin-top:0}
 .s{font:italic 22px Georgia,serif}table{border-collapse:collapse;width:100%}th,td{text-align:left;vertical-align:top;padding:4px 8px;border-bottom:1px solid #eee}
 th{width:38%;color:#556;font-weight:600}.hash{font:12px ui-monospace,monospace;word-break:break-all}.note{color:#667;font-size:12px;margin-top:8px}

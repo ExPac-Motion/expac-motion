@@ -14752,6 +14752,10 @@ button.pt-kpi {
   font-size: 0.98rem;
   margin: 16px 0 4px;
 }
+.pc-doc h2.lg-title {
+  font-size: 1.08rem;
+  text-align: center;
+}
 .pc-doc p {
   margin: 6px 0;
 }
