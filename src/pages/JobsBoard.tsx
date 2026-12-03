@@ -89,10 +89,11 @@ import {
 import CommsRail from "./shipments/CommsRail";
 import { sharedWithPartner } from "../lib/partnerShipments";
 
-/** "AWB" for air/courier, "MBL" for sea, "Ref" otherwise. */
+/** The shipment's master bill field: "MAWB" for air/courier, "MBL" for
+ *  sea, "Ref" otherwise. (House numbers, HAWB / HBL, are on the quotation.) */
 export function docLabel(mode: string): string {
-  if (mode.startsWith("Air") || mode.startsWith("Courier")) return "HAWB No";
-  if (mode.startsWith("Sea")) return "HBL No";
+  if (mode.startsWith("Air") || mode.startsWith("Courier")) return "MAWB No";
+  if (mode.startsWith("Sea")) return "MBL No";
   return "Ref No";
 }
 
@@ -337,7 +338,8 @@ const MODE_SAMPLES = ["Sea Freight (LCL)", "Air Freight (AIR)", "Courier Express
 /** Columns that only apply to some transport modes (grid key -> mode tabs).
  *  Any column not listed here shows on every tab. */
 const MODE_COLUMNS: Record<string, ModeTab[]> = {
-  awb_mbl: ["Air", "Sea", "Courier"],
+  hawb_no: ["Air", "Courier"],
+  hbl_no: ["Sea"],
   container_no: ["Sea", "Road"],
   shipping_line: ["Sea"],
   vessel_name: ["Sea"],
@@ -591,12 +593,18 @@ export default function JobsBoard({ mode }: { mode: BoardMode }) {
     const id = partnerId(j, k);
     return id ? (partnerNames[k].get(id) ?? "") : "";
   }
-  /** MBL (sea) / MAWB (air): the quotation's master number only (the
-   *  shipment's own bill field is the house bill, HAWB/HBL). */
+  /** MBL (sea) / MAWB (air): the quotation's master number, else the
+   *  shipment's own master bill field (AWB/MBL) for that mode. */
   function masterNo(j: Job, kind: "mbl" | "mawb"): string {
     const qt = j.quote_id ? quoteById.get(j.quote_id) : undefined;
-    if (kind === "mbl") return (qt?.mbl_no || "").trim();
-    return (qt?.mawb_no || "").trim();
+    const air = (j.mode ?? "").startsWith("Air") || (j.mode ?? "").startsWith("Courier");
+    if (kind === "mbl") return (qt?.mbl_no || "").trim() || ((j.mode ?? "").startsWith("Sea") ? (j.awb_mbl ?? "").trim() : "");
+    return (qt?.mawb_no || "").trim() || (air ? (j.awb_mbl ?? "").trim() : "");
+  }
+  /** HBL (sea) / HAWB (air): the house bill number on the quotation. */
+  function houseNo(j: Job, kind: "hbl" | "hawb"): string {
+    const qt = j.quote_id ? quoteById.get(j.quote_id) : undefined;
+    return ((kind === "hbl" ? qt?.hbl_no : qt?.hawb_no) || "").trim();
   }
   /** Incoterm from the quotation; a house without its own quotation uses
    *  its master shipment's. */
@@ -743,6 +751,8 @@ export default function JobsBoard({ mode }: { mode: BoardMode }) {
           j.supplier?.company,
           j.po_no,
           j.awb_mbl,
+          houseNo(j, "hbl"),
+          houseNo(j, "hawb"),
           j.container_no,
           j.vessel_name,
           j.carrier_name,
@@ -806,7 +816,8 @@ export default function JobsBoard({ mode }: { mode: BoardMode }) {
       "Container Type",
       "MBL No",
       "MAWB No",
-      "HAWB/HBL No",
+      "HBL No",
+      "HAWB No",
       "Agent",
       "Clearing Agent",
       "Destination Agent",
@@ -836,7 +847,8 @@ export default function JobsBoard({ mode }: { mode: BoardMode }) {
       j.container_type ?? "",
       masterNo(j, "mbl"),
       masterNo(j, "mawb"),
-      j.awb_mbl ?? "",
+      houseNo(j, "hbl"),
+      houseNo(j, "hawb"),
       partnerName(j, "agent"),
       partnerName(j, "clearing_agent"),
       partnerName(j, "destination_agent"),
@@ -1130,11 +1142,18 @@ export default function JobsBoard({ mode }: { mode: BoardMode }) {
         ),
       },
       {
-        key: "awb_mbl",
-        header: "HAWB/HBL No",
+        key: "hbl_no",
+        header: "HBL No",
         width: 150,
-        sortValue: (j) => j.awb_mbl ?? "",
-        render: (j) => j.awb_mbl || "—",
+        sortValue: (j) => houseNo(j, "hbl"),
+        render: (j) => houseNo(j, "hbl") || "—",
+      },
+      {
+        key: "hawb_no",
+        header: "HAWB No",
+        width: 150,
+        sortValue: (j) => houseNo(j, "hawb"),
+        render: (j) => houseNo(j, "hawb") || "—",
       },
       {
         key: "container_no",
