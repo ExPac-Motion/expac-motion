@@ -167,7 +167,7 @@ export function PartnerDashboard({
       <PageHeader
         eyebrow={new Date().toLocaleDateString("en-ZA", { weekday: "long", day: "numeric", month: "long" })}
         title={`Good ${hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening"}${company ? `, ${company}` : ""}`}
-        center={<PortalTip pending={pendingTips} features={features} />}
+        center={<PortalTip pending={pendingTips} features={features} look="motion" />}
       />
       <div className="pp-top">
         <div className="pt-kpis pp-kpis">
