@@ -12,7 +12,8 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import DataTable, { type DataColumn } from "../../components/DataTable";
 import Modal from "../../components/Modal";
-import { EmptyState, Loading, PageHeader, PageTools, SearchInput } from "../../components/common";
+import { EmptyState, Loading, MailLink, PageHeader, PageTools, SearchInput } from "../../components/common";
+import { ChipRow } from "./PartnerCoverage";
 import { useToast } from "../../components/Toast";
 import { supabase } from "../../lib/supabase";
 import { formatDate } from "../../lib/format";
@@ -50,7 +51,16 @@ const PLURAL: Record<PartnerKind, string> = {
   destination_agent: "Destination Agents",
 };
 
-type Named = { id: string; company: string | null };
+type Named = {
+  id: string;
+  company: string | null;
+  contact?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  modes?: string[] | null;
+  countries?: string[] | null;
+  ports?: string[] | null;
+};
 type Slot = { id: string | null; viaMaster: boolean; needed: boolean };
 interface ShipRow {
   job: Job;
@@ -63,13 +73,32 @@ interface SupRow {
   kind: PartnerKind;
   id: string;
   name: string;
+  info?: Named;
   active: Job[];
+  /** Active shipments still waiting on this supplier's invoice. */
+  awaitingOn: Job[];
   total: number;
   last: string | null;
   awaiting: number;
 }
 
 const shortPort = (s: string | null | undefined) => (s ? s.split(",")[0].trim() : "");
+/** On the go: not Ops Complete and not yet delivered. */
+const isActive = (j: Job) => !j.ops_completed_at && j.shipment_status !== "Delivered";
+const refChips = (jobs: Job[], none: string) =>
+  jobs.length ? (
+    <span className="asup-refs">
+      {jobs.slice(0, 8).map((j) => (
+        <Link key={j.id} className="asup-ref" to={`/jobs/${j.id}`} onClick={(e) => e.stopPropagation()}>
+          {j.reference}
+        </Link>
+      ))}
+      {jobs.length > 8 && <span className="hint">+{jobs.length - 8} more</span>}
+    </span>
+  ) : (
+    <span className="hint">{none}</span>
+  );
+const dash = (v: string | null | undefined) => v || "-";
 
 export default function ActiveSuppliersPage() {
   const navigate = useNavigate();
@@ -95,7 +124,8 @@ export default function ActiveSuppliersPage() {
     clearing_agent: (useClearingAgents().data ?? []) as Named[],
     destination_agent: (useDestinationAgents().data ?? []) as Named[],
   };
-  const nameOf = (k: PartnerKind, id: string) => lists[k].find((p) => p.id === id)?.company || PARTNER_LABEL[k];
+  const infoOf = (k: PartnerKind, id: string) => lists[k].find((p) => p.id === id);
+  const nameOf = (k: PartnerKind, id: string) => infoOf(k, id)?.company || PARTNER_LABEL[k];
 
   // Supplier invoices on file and "No invoice required" marks (0251 / 0302).
   const invQ = useQuery({
@@ -133,7 +163,7 @@ export default function ActiveSuppliersPage() {
     });
   }, [jobs, quoteById]);
 
-  const activeShips = ships.filter((s) => !s.job.ops_completed_at);
+  const activeShips = ships.filter((s) => isActive(s.job));
   const gaps = activeShips.filter((s) => s.missing.length > 0);
 
   const suppliers: SupRow[] = useMemo(() => {
@@ -145,16 +175,19 @@ export default function ActiveSuppliersPage() {
         const key = `${k}:${id}`;
         let r = m.get(key);
         if (!r) {
-          r = { key, kind: k, id, name: "", active: [], total: 0, last: null, awaiting: 0 };
+          r = { key, kind: k, id, name: "", active: [], awaitingOn: [], total: 0, last: null, awaiting: 0 };
           m.set(key, r);
         }
         r.total++;
         if (!r.last || s.job.created_at > r.last) r.last = s.job.created_at;
-        if (!s.job.ops_completed_at) {
+        if (isActive(s.job)) {
           r.active.push(s.job);
           const billed = invQ.data?.has(`${s.job.id}|${key}`);
           const waived = (s.job.supplier_no_invoice ?? []).includes(key);
-          if (!billed && !waived && s.slots[k].needed) r.awaiting++;
+          if (!billed && !waived && s.slots[k].needed) {
+            r.awaiting++;
+            r.awaitingOn.push(s.job);
+          }
         }
       }
     }
@@ -163,7 +196,7 @@ export default function ActiveSuppliersPage() {
 
   const q = search.trim().toLowerCase();
   const supRows = suppliers
-    .map((r) => ({ ...r, name: nameOf(r.kind, r.id) }))
+    .map((r) => ({ ...r, name: nameOf(r.kind, r.id), info: infoOf(r.kind, r.id) }))
     .filter((r) => (kind === "all" || r.kind === kind) && (scope === "all" || r.active.length > 0))
     .filter((r) => !q || r.name.toLowerCase().includes(q) || r.active.some((j) => j.reference.toLowerCase().includes(q)))
     .sort((a, b) => b.active.length - a.active.length || a.name.localeCompare(b.name));
@@ -185,34 +218,50 @@ export default function ActiveSuppliersPage() {
     {
       key: "name",
       header: "Supplier",
-      width: 260,
+      width: 290,
       sortValue: (r) => r.name.toLowerCase(),
-      render: (r) => (
-        <Link to={`${PATH[r.kind]}/${r.id}`} onClick={(e) => e.stopPropagation()}>
-          {r.name}
-        </Link>
-      ),
+      render: (r) => <strong className="row-name">{r.name}</strong>,
     },
     { key: "kind", header: "Type", width: 140, sortValue: (r) => PARTNER_LABEL[r.kind], render: (r) => PARTNER_LABEL[r.kind] },
-    { key: "active", header: "Active shipments", width: 130, sortValue: (r) => r.active.length, render: (r) => (r.active.length ? <b>{r.active.length}</b> : "-") },
+    { key: "contact", header: "Contact", width: 160, sortValue: (r) => (r.info?.contact ?? "").toLowerCase(), render: (r) => dash(r.info?.contact) },
     {
-      key: "refs",
-      header: "On shipments",
-      width: 420,
-      label: "On shipments",
+      key: "email",
+      header: "Email",
+      width: 240,
+      defaultHidden: true,
+      sortValue: (r) => (r.info?.email ?? "").toLowerCase(),
       render: (r) =>
-        r.active.length ? (
-          <span className="asup-refs">
-            {r.active.slice(0, 8).map((j) => (
-              <Link key={j.id} className="asup-ref" to={`/jobs/${j.id}`} onClick={(e) => e.stopPropagation()}>
-                {j.reference}
-              </Link>
-            ))}
-            {r.active.length > 8 && <span className="hint">+{r.active.length - 8} more</span>}
+        r.info?.email ? (
+          <span className="email-cell">
+            {r.info.email}
+            <MailLink email={r.info.email} />
           </span>
         ) : (
-          <span className="hint">None active</span>
+          "-"
         ),
+    },
+    { key: "phone", header: "Phone", width: 150, defaultHidden: true, sortValue: (r) => r.info?.phone ?? "", render: (r) => dash(r.info?.phone) },
+    { key: "active", header: "Active shipments", width: 120, sortValue: (r) => r.active.length, render: (r) => (r.active.length ? <b>{r.active.length}</b> : "-") },
+    { key: "refs", header: "On shipments", width: 520, render: (r) => refChips(r.active, "None active") },
+    {
+      key: "customers",
+      header: "Customers",
+      width: 240,
+      defaultHidden: true,
+      render: (r) => {
+        const names = [...new Set(r.active.map((j) => j.client?.company).filter(Boolean))] as string[];
+        return names.length ? <ChipRow items={names} /> : "-";
+      },
+    },
+    {
+      key: "next_eta",
+      header: "Next ETA",
+      width: 110,
+      sortValue: (r) => r.active.map((j) => j.eta ?? "").filter(Boolean).sort()[0] ?? "",
+      render: (r) => {
+        const d = r.active.map((j) => j.eta ?? "").filter(Boolean).sort()[0];
+        return d ? formatDate(d) : "-";
+      },
     },
     { key: "total", header: "All shipments", width: 110, sortValue: (r) => r.total, render: (r) => r.total },
     { key: "last", header: "Last used", width: 110, sortValue: (r) => r.last ?? "", render: (r) => (r.last ? formatDate(r.last) : "-") },
@@ -223,6 +272,10 @@ export default function ActiveSuppliersPage() {
       sortValue: (r) => r.awaiting,
       render: (r) => (r.awaiting ? <span className="inv-status is-draft">{r.awaiting}</span> : "-"),
     },
+    { key: "awaiting_on", header: "Awaiting invoice on", width: 300, defaultHidden: true, render: (r) => refChips(r.awaitingOn, "-") },
+    { key: "modes", header: "Services / Modes", width: 240, defaultHidden: true, render: (r) => <ChipRow items={r.info?.modes ?? []} /> },
+    { key: "countries", header: "Countries", width: 200, defaultHidden: true, render: (r) => <ChipRow items={r.info?.countries ?? []} /> },
+    { key: "ports", header: "Ports / Airports", width: 200, defaultHidden: true, render: (r) => <ChipRow items={r.info?.ports ?? []} /> },
   ];
 
   const slotCell = (s: ShipRow, k: PartnerKind) => {
@@ -264,25 +317,38 @@ export default function ActiveSuppliersPage() {
       header: "Shipment",
       width: 120,
       sortValue: (s) => s.job.reference,
-      render: (s) => (
-        <Link to={`/jobs/${s.job.id}`} onClick={(e) => e.stopPropagation()}>
-          <b>{s.job.reference}</b>
-        </Link>
-      ),
+      render: (s) => <strong className="row-name">{s.job.reference}</strong>,
     },
-    { key: "client", header: "Customer", width: 200, sortValue: (s) => s.job.client?.company ?? "", render: (s) => s.job.client?.company ?? "-" },
+    { key: "client", header: "Customer", width: 220, sortValue: (s) => s.job.client?.company ?? "", render: (s) => s.job.client?.company ?? "-" },
+    { key: "mode", header: "Mode", width: 160, defaultHidden: true, sortValue: (s) => s.job.mode ?? "", render: (s) => dash(s.job.mode) },
     {
       key: "route",
       header: "Route",
       width: 180,
       render: (s) => [shortPort(s.job.origin), shortPort(s.job.destination)].filter(Boolean).join(" → ") || "-",
     },
+    { key: "status", header: "Status", width: 150, defaultHidden: true, sortValue: (s) => s.job.shipment_status ?? "", render: (s) => dash(s.job.shipment_status) },
+    { key: "etd", header: "ETD", width: 100, defaultHidden: true, sortValue: (s) => s.job.etd ?? "", render: (s) => (s.job.etd ? formatDate(s.job.etd) : "-") },
     { key: "eta", header: "ETA", width: 100, sortValue: (s) => s.job.eta ?? "", render: (s) => (s.job.eta ? formatDate(s.job.eta) : "-") },
+    {
+      key: "quote",
+      header: "Quotation",
+      width: 120,
+      defaultHidden: true,
+      render: (s) =>
+        s.quote ? (
+          <Link to={`/quotes/${s.quote.id}`} onClick={(e) => e.stopPropagation()}>
+            {s.quote.reference}
+          </Link>
+        ) : (
+          "-"
+        ),
+    },
     ...KINDS.map(
       (k): DataColumn<ShipRow> => ({
         key: k,
         header: PARTNER_LABEL[k],
-        width: 210,
+        width: 230,
         sortValue: (s) => (s.slots[k].id ? nameOf(k, s.slots[k].id!) : s.slots[k].needed ? "" : "~"),
         render: (s) => slotCell(s, k),
       }),
