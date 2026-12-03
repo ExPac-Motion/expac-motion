@@ -206,6 +206,8 @@ export interface PartnerComplianceDoc {
   accepted: boolean;
   /** Admin preview only: an unpublished draft shown as the supplier will see it. */
   draft?: boolean;
+  /** Blocking agreements only: the portal locks after this if still unsigned (0308). */
+  sign_by?: string | null;
 }
 
 export interface PartnerEntity extends EntityFields {
@@ -218,8 +220,10 @@ export interface PartnerEntity extends EntityFields {
 export interface PartnerCompliance {
   /** An admin viewing the portal as this supplier: read-only, drafts included. */
   preview?: boolean;
-  /** Every agreement that blocks the portal is accepted. */
+  /** The portal is open: every blocking agreement is accepted or still inside its signing window. */
   ok: boolean;
+  /** Earliest sign-by date among unsigned blocking agreements; null when nothing is due (0308). */
+  sign_by?: string | null;
   can_sign: boolean;
   entity: PartnerEntity;
   documents: PartnerComplianceDoc[];

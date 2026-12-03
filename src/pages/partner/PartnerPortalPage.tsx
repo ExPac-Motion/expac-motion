@@ -15,6 +15,7 @@ import { useToast } from "../../components/Toast";
 import { CoverageEditor, CoverageView, coverageOf, type Coverage } from "../partners/PartnerCoverage";
 import type { MyPartner } from "../../lib/types";
 import { PARTNER_LABEL } from "../../lib/tariff";
+import { formatDate } from "../../lib/format";
 import { usePartnerRfqs, usePartnerShipments } from "../../lib/partnerShipments";
 import PartnerRateSheets from "../partners/PartnerRateSheets";
 import BrokerDesk from "./BrokerDesk";
@@ -259,6 +260,8 @@ export default function PartnerPortalPage() {
   const gated = complianceQ.data ? !complianceQ.data.ok : false;
   const gateOpen = ["/partner/compliance", "/partner/hub", "/partner/rates"].some((p) => isActive(p, pathname));
   const toSign = (complianceQ.data?.documents ?? []).filter(needsSigning).length;
+  // Inside the 3-day signing window (0308): open, with a sign-by reminder.
+  const signBy = complianceQ.data?.ok && !complianceQ.data.preview ? complianceQ.data.sign_by ?? null : null;
   const quotesReady = (bookingsQ.data ?? []).filter((b) => b.status === "sent").length;
   const queried = (invoicesQ.data ?? []).filter((i) => i.status === "queried").length;
   const [navOpen, setNavOpen] = useState(false);
@@ -369,7 +372,17 @@ export default function PartnerPortalPage() {
             gated && !gateOpen ? (
               <Navigate to="/partner/compliance" replace />
             ) : (
-              <Outlet context={{ me, can } satisfies PartnerCtx} />
+              <>
+                {signBy && !isActive("/partner/compliance", pathname) && (
+                  <div className="pc-gate">
+                    <b>Please sign your ExPac agreements by {formatDate(signBy)}.</b>
+                    <span>
+                      Your portal stays open until then. <Link to="/partner/compliance">Open Compliance to sign</Link>
+                    </span>
+                  </div>
+                )}
+                <Outlet context={{ me, can } satisfies PartnerCtx} />
+              </>
             )
           )}
         </main>

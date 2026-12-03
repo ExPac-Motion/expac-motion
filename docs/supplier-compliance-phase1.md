@@ -223,3 +223,7 @@ Formatting in agreement text: start a line with `## ` for a heading; leave a bla
 - In preview nothing is written (the legal entity is read, not created), `can_sign` is false and no review token is issued; `partner_accept_agreement` and `partner_submit_legal_entity` still require a supplier login.
 - The preview also lists the latest draft per category, rendered as the supplier will see it and marked "Draft preview" (publication date shown as today, the signer's email as a marker). The Accept & Sign panel is shown disabled. Suppliers never see drafts.
 - Tests: `preview_test.mjs`, 13 of 13 passed.
+
+## 15. Signing window before the portal locks (0308)
+
+An unsigned blocking agreement (NDA, NCA, FAA) no longer locks a supplier out the moment it is published. The supplier has 3 days (`compliance_signing_days()`), counted from the later of the version's publish date and the supplier's first portal login (`profiles.created_at`). During the window the portal stays fully open and shows "Please sign by dd/mm/yyyy" on every page; after it, `partner_nda_ok()` returns false and the existing lock applies unchanged. A new version gives everyone 3 days again. `partner_compliance()` returns `sign_by` overall and per blocking document. Tests: `supabase/tests/compliance_phase1/window_test.mjs` (11 checks).

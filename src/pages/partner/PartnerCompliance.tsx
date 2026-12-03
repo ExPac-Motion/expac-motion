@@ -437,6 +437,17 @@ export default function PartnerCompliance(_props: { company?: string }) {
           how they will look once published; suppliers never see drafts. Nothing can be signed or submitted here.
         </div>
       )}
+      {data.ok && !data.preview && blocking.length > 0 && data.sign_by && (
+        <div className="pc-gate">
+          <b>
+            Please sign {blocking.map((d) => d.title).join(" and ")} by {formatDate(data.sign_by)}.
+          </b>
+          <span>
+            Your portal stays fully open until then. If {blocking.length > 1 ? "they are" : "it is"} not signed by that date,
+            your shipments, customs files and documents close until your authorised representative signs.
+          </span>
+        </div>
+      )}
       {(!data.ok || data.preview) && blocking.length > 0 && (
         <div className="pc-gate">
           <b>Please sign {blocking.map((d) => d.title).join(" and ")} to open your portal.</b>
