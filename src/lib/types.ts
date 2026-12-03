@@ -2247,6 +2247,8 @@ export interface InboxMessage {
   quote_reference?: string | null;
   client_name?: string | null;
   supplier_name?: string | null;
+  /** Labels set by rules or by hand (0299). */
+  labels?: string[];
   /** Organise (0182), in Motion only: Archive, Trash, Flag, Snooze. */
   archived_at?: string | null;
   deleted_at?: string | null;
@@ -2285,8 +2287,55 @@ export type InboxMessagePatch = Partial<
     | "flagged"
     | "snoozed_until"
     | "folder"
+    | "labels"
   >
 >;
+/** inbox_rules (0299): when a new email matches, Motion acts on it. */
+export interface InboxRule {
+  id: string;
+  mailbox_id: string;
+  name: string;
+  enabled: boolean;
+  sort: number;
+  cond_from: string | null;
+  cond_subject: string | null;
+  cond_to: string | null;
+  cond_category: "customer" | "lead" | "partner" | "unknown" | null;
+  cond_attachments: boolean | null;
+  act_assign: string | null;
+  act_status: "waiting" | "done" | null;
+  act_label: string | null;
+  act_link_kind: InboxLinkKind | null;
+  act_link_id: string | null;
+  act_archive: boolean;
+  act_no_reply: boolean;
+  act_ack: boolean;
+  ack_subject: string | null;
+  ack_body: string | null;
+  stop_after: boolean;
+  match_count: number;
+  last_matched_at: string | null;
+}
+/** inbox_acks (0299): an automatic acknowledgement a rule sent. */
+export interface InboxAck {
+  id: string;
+  message_id: string;
+  status: "queued" | "sending" | "sent" | "failed";
+  sent_at: string | null;
+  error: string | null;
+  created_at: string;
+}
+/** Motion Inbox search filters (0299). */
+export interface InboxSearchFilters {
+  from: string;
+  to: string;
+  after: string;
+  before: string;
+  attach: "" | "yes" | "no";
+  linked: "" | "any" | "none" | "job" | "quote" | "client" | "supplier";
+  status: "" | "unread" | "needs" | "open" | "waiting" | "done";
+  label: string;
+}
 export interface InboxState {
   mailbox: string;
   last_sync_at: string | null;

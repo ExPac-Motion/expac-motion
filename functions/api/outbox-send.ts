@@ -23,6 +23,11 @@
  * conversation (inbox_messages), sets a follow-up when one was asked for,
  * and removes its attachment files. A problem marks it failed.
  *
+ * Rule acknowledgements (0299): queued inbox_acks are claimed
+ * (inbox_acks_claim) and sent from their mailbox as a threaded reply,
+ * marked Auto-Submitted. Not filed as a reply, so the email still shows as
+ * needing one.
+ *
  * Not part of the Vite / tsc build; Cloudflare builds functions/ on its own.
  */
 import { buildQuoteAutoEmail, buildShipmentEmail } from "../../src/lib/mailTemplates";
@@ -93,6 +98,47 @@ async function storageBase64(env, path) {
   let bin = "";
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
   return btoa(bin);
+}
+
+const escHtml = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** Automatic acknowledgements queued by Motion Inbox rules (0299). */
+async function sendInboxAcks(db, env, origin) {
+  const due = await db.rpc("inbox_acks_claim", { p_limit: 10 });
+  let sent = 0;
+  const failed = [];
+  for (const a of due || []) {
+    try {
+      const paras = String(a.body)
+        .split(/\n\s*\n/)
+        .map((p) => "<p>" + escHtml(p).replace(/\n/g, "<br>") + "</p>")
+        .join("");
+      const res = await fetch(origin + "/api/send-mail", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-cron-key": env.CRON_SECRET },
+        body: JSON.stringify({
+          fromMailbox: true,
+          asMailbox: a.mailbox_id,
+          autoSubmitted: true,
+          to: [a.to_email],
+          subject: a.subject,
+          html: paras,
+          text: a.body,
+          inReplyTo: a.in_reply_to || undefined,
+          references: a.refs || undefined,
+        }),
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok || out.error || !out.id) throw new Error(out.error || "Mail service returned " + res.status);
+      await db.patch("inbox_acks?id=eq." + a.id, { status: "sent", sent_at: new Date().toISOString(), error: null }, false);
+      sent += 1;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      failed.push({ id: a.id, error: msg });
+      await db.patch("inbox_acks?id=eq." + a.id, { status: "failed", error: msg.slice(0, 500) }, false).catch(() => undefined);
+    }
+  }
+  return { sent, failed };
 }
 
 /** Scheduled Motion Inbox emails (0297) whose time has come. */
@@ -314,11 +360,13 @@ export async function onRequestPost(context) {
 
   // Scheduled Motion Inbox emails first (0297); before 0297 there are none.
   const inbox = await sendScheduledInbox(db, env, origin).catch((e) => ({ sent: 0, failed: [], skipped: String(e).slice(0, 200) }));
+  // Rule acknowledgements (0299); before 0299 there are none.
+  const acks = await sendInboxAcks(db, env, origin).catch((e) => ({ sent: 0, failed: [], skipped: String(e).slice(0, 200) }));
 
   const due = await db.get(
     "mail_outbox?select=*&status=eq.scheduled&send_at=lte." + enc(now) + "&order=send_at.asc&limit=20",
   );
-  if (!due.length) return json({ sent: 0, inbox });
+  if (!due.length) return json({ sent: 0, inbox, acks });
 
   const settings = (await db.get(
     "company_settings?id=eq.1&select=shipment_comms,quotation_comms,mail_signature_html,mail_sender_name,mail_reply_to",
@@ -430,5 +478,5 @@ export async function onRequestPost(context) {
         .catch(() => undefined);
     }
   }
-  return json({ sent, failed, inbox });
+  return json({ sent, failed, inbox, acks });
 }

@@ -17,6 +17,8 @@ import type {
   InboxMessagePatch,
   InboxLinkKind,
   InboxScheduled,
+  InboxRule,
+  InboxSearchFilters,
   Mailbox,
   MailboxFolder,
   MailboxPatch,
@@ -487,6 +489,8 @@ const SHIPMENT_LIVE_KEYS: LiveKeys = {
   inbox_messages: ["inbox", "inbox_unread", "inbox_search", "inbox_sent"],
   inbox_followups: ["inbox_followups"],
   inbox_scheduled: ["inbox_scheduled"],
+  inbox_rules: ["inbox_rules"],
+  inbox_acks: ["inbox_acks"],
   inbox_drafts: ["inbox_drafts"],
   inbox_state: ["inbox_state"],
   // Own mailbox and its folders (0227).
@@ -2178,6 +2182,36 @@ export function useLinkInbox() {
       qc.invalidateQueries({ queryKey: ["inbox_search"] });
       qc.invalidateQueries({ queryKey: ["mail_history"] });
     },
+  });
+}
+/* ---------- Rules, acknowledgements, filtered search (0299) ---------- */
+export function useInboxRules(mailboxId: string | null | undefined) {
+  return useQuery({ queryKey: ["inbox_rules", mailboxId], queryFn: () => db.listInboxRules(mailboxId as string), enabled: !!mailboxId });
+}
+export function useSaveInboxRule() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (row: Partial<InboxRule> & { mailbox_id: string }) => db.saveInboxRule(row),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["inbox_rules"] }),
+  });
+}
+export function useDeleteInboxRule() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => db.deleteInboxRule(id),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["inbox_rules"] }),
+  });
+}
+export function useInboxAcks(enabled = true) {
+  return useQuery({ queryKey: ["inbox_acks"], queryFn: db.listInboxAcks, enabled, staleTime: 60_000 });
+}
+/** Server search with filters: on when there are 3+ letters or any filter. */
+export function useInboxSearchFiltered(term: string, filters: InboxSearchFilters, serverFilters: boolean, mailboxId: string | null) {
+  return useQuery({
+    queryKey: ["inbox_search", term, filters, mailboxId],
+    queryFn: () => db.searchInboxFiltered(term, filters, mailboxId),
+    enabled: term.length >= 3 || serverFilters,
+    staleTime: 60_000,
   });
 }
 /* ---------- Follow-ups and scheduled send (0297) ---------- */
