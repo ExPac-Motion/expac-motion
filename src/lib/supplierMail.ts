@@ -32,6 +32,9 @@ export interface SupplierMailInput {
   /** Workflow key, e.g. "supplier.assigned" (sets the subject). */
   workflowKey?: string | null;
   partnerKind: string;
+  /** Every service this supplier has on the shipment, e.g. ["clearing_agent",
+   *  "transporter"]: one email lists them all (Assigned As). */
+  roles?: string[];
   company: string;
   remarks: string;
   job?: SupplierMailJob | null;
@@ -91,7 +94,7 @@ export function buildSupplierEmail(i: SupplierMailInput): { subject: string; htm
   if (i.job) {
     const mail = buildSupplierCommsEmail(
       i.job as unknown as Parameters<typeof buildSupplierCommsEmail>[0],
-      { company: i.company, partnerKind: i.partnerKind, message: i.remarks, subject },
+      { company: i.company, partnerKind: i.partnerKind, roles: i.roles, message: i.remarks, subject },
       i.signatureHtml,
     );
     return { subject: mail.subject, html: mail.html, text: mail.text };

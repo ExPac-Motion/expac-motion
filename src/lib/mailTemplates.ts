@@ -616,10 +616,21 @@ export function buildSupplierCommsEmail(
     | "container_no"
     | "supplier"
   >,
-  opts: { company: string; partnerKind: string; message: string; subject: string },
+  opts: {
+    company: string;
+    partnerKind: string;
+    message: string;
+    subject: string;
+    /** Every service this supplier has on the shipment (one email covers
+     *  them all); defaults to partnerKind. */
+    roles?: string[];
+  },
   signatureHtml?: string | null,
 ): BuiltEmail {
-  const transporter = opts.partnerKind === "transporter";
+  const roles = opts.roles?.length ? opts.roles : [opts.partnerKind];
+  const assigned = roles.map((r) => ASSIGNED_AS[r]).filter(Boolean);
+  // Transporter-only suppliers don't get the shipping line / vessel / container.
+  const transporter = roles.every((r) => r === "transporter");
   const lines = [
     ...(opts.company ? [`${opts.company},`, ""] : []),
     "Good day,",
@@ -627,7 +638,7 @@ export function buildSupplierCommsEmail(
     opts.message.trim(),
     "",
     `Update for Shipment: ${job.reference}`,
-    ...(ASSIGNED_AS[opts.partnerKind] ? [`Assigned As: ${ASSIGNED_AS[opts.partnerKind]}`] : []),
+    ...(assigned.length ? [`Assigned As: ${assigned.join(", ")}`] : []),
     `Supplier Name: ${job.supplier?.company ?? ""}`,
     `Shipped From: ${locodeCountry(job.origin)}`,
     RULE,
