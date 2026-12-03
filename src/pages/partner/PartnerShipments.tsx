@@ -477,8 +477,8 @@ function PartyBlock({ s }: { s: PartnerShipment }) {
   );
   return (
     <div className="ps-parties">
-      {s.pickup && party("Collect from (shipper)", s.pickup)}
-      {s.delivery && party("Deliver to", s.delivery)}
+      {s.pickup && party("Shipper (collect from)", s.pickup)}
+      {s.delivery && party("Consignee (deliver to)", s.delivery)}
     </div>
   );
 }
