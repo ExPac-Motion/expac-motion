@@ -210,6 +210,7 @@ declare
   n int;
   jq uuid;
   jc uuid;
+  found_it boolean;
 begin
   if not public.can_use_inbox() then
     raise exception 'Motion Inbox access is needed to link email';
@@ -222,7 +223,8 @@ begin
   if p_kind not in ('job', 'quote', 'client', 'supplier', 'agent', 'transporter', 'clearing_agent', 'destination_agent') then
     raise exception 'Unknown record kind %', p_kind;
   end if;
-  if p_id is not null and not case p_kind
+  -- (Worked out first: an IF condition stops at its first THEN.)
+  found_it := case p_kind
       when 'job'               then exists (select 1 from public.jobs where id = p_id)
       when 'quote'             then exists (select 1 from public.quotes where id = p_id)
       when 'client'            then exists (select 1 from public.clients where id = p_id)
@@ -231,7 +233,8 @@ begin
       when 'transporter'       then exists (select 1 from public.transporters where id = p_id)
       when 'clearing_agent'    then exists (select 1 from public.clearing_agents where id = p_id)
       when 'destination_agent' then exists (select 1 from public.destination_agents where id = p_id)
-    end then
+    end;
+  if p_id is not null and not coalesce(found_it, false) then
     raise exception 'That record no longer exists';
   end if;
 
