@@ -346,11 +346,11 @@ function SheetCard({
         <div className="table-wrap">
           <table className="charge-table tier-table">
             <colgroup>
-              <col style={{ width: "15%" }} />
-              <col style={{ width: "40%" }} />
-              <col style={{ width: "15%" }} />
-              <col style={{ width: "15%" }} />
-              <col style={{ width: "15%" }} />
+              <col style={{ width: 110 }} />
+              <col />
+              <col style={{ width: 90 }} />
+              <col style={{ width: 110 }} />
+              <col style={{ width: 130 }} />
             </colgroup>
             <thead>
               <tr>
