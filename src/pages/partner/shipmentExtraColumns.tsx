@@ -1,4 +1,4 @@
-// Extra columns for the Supplier Portal's shipment grids (0273, cargo 0275), hidden
+// Extra columns for the Supplier Portal's shipment grids (0273, cargo 0275, parties 0309), hidden
 // until switched on under Table settings. Grids pass the keys they already
 // show so nothing appears twice.
 import type { DataColumn } from "../../components/DataTable";
@@ -14,6 +14,8 @@ const ALL: DataColumn<PartnerShipmentRow>[] = [
   { key: "created_on", header: "Created on", width: 110, sortValue: (r) => r.created_at ?? "", render: (r) => d(r.created_at) },
   { key: "origin", header: "Origin", width: 200, sortValue: (r) => r.origin ?? "", render: (r) => t(r.origin) },
   { key: "destination", header: "Destination", width: 200, sortValue: (r) => r.destination ?? "", render: (r) => t(r.destination) },
+  { key: "shipper", header: "Shipper", width: 200, sortValue: (r) => r.shipper_name ?? "", render: (r) => t(r.shipper_name) },
+  { key: "consignee", header: "Consignee", width: 200, sortValue: (r) => r.consignee_name ?? "", render: (r) => t(r.consignee_name) },
   { key: "commodity", header: "Commodity", width: 180, sortValue: (r) => r.commodity ?? "", render: (r) => t(r.commodity) },
   { key: "packages", header: "Packages", width: 90, sortValue: (r) => Number(r.packages ?? 0), render: (r) => n(r.packages, 0) },
   { key: "gross_kg", header: "Gross weight (kg)", width: 130, sortValue: (r) => Number(r.gross_kg ?? 0), render: (r) => n(r.gross_kg, 2) },
