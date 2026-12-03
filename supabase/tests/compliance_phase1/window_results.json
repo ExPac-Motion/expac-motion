@@ -1,0 +1,75 @@
+{
+ "summary": {
+  "total": 11,
+  "passed": 11,
+  "failed": 0
+ },
+ "results": [
+  {
+   "ok": true,
+   "area": "window",
+   "name": "just published: existing supplier keeps full access, sign-by is 3 days after publishing",
+   "detail": "ok, 1 job, sign_by +3d"
+  },
+  {
+   "ok": true,
+   "area": "window",
+   "name": "2 days after publishing: still open",
+   "detail": "open"
+  },
+  {
+   "ok": true,
+   "area": "window",
+   "name": "4 days after publishing, unsigned: locked (no shipments), sign-by in the past",
+   "detail": "locked, 0 jobs"
+  },
+  {
+   "ok": true,
+   "area": "window",
+   "name": "supplier whose login was created 1 day ago: 3 days from their login, still open",
+   "detail": "open, sign_by = login + 3d"
+  },
+  {
+   "ok": true,
+   "area": "window",
+   "name": "supplier type the NDA isn't required for: unaffected, no sign-by",
+   "detail": "open, nothing due"
+  },
+  {
+   "ok": true,
+   "area": "window",
+   "name": "broker gate follows the same rule (locked agent gets no broker id)",
+   "detail": "null"
+  },
+  {
+   "ok": true,
+   "area": "window",
+   "name": "admin preview of the locked supplier shows the lock; of the new supplier shows open",
+   "detail": "matches supplier view"
+  },
+  {
+   "ok": true,
+   "area": "window",
+   "name": "helper not callable by logins: compliance_partner_since",
+   "detail": "refused: permission denied for function compliance_partner_since"
+  },
+  {
+   "ok": true,
+   "area": "window",
+   "name": "helper not callable by logins: compliance_sign_by",
+   "detail": "refused: permission denied for function compliance_sign_by"
+  },
+  {
+   "ok": true,
+   "area": "window",
+   "name": "helper not callable by logins: compliance_locked",
+   "detail": "refused: permission denied for function compliance_locked"
+  },
+  {
+   "ok": true,
+   "area": "window",
+   "name": "anon cannot call partner_compliance",
+   "detail": "refused: permission denied for function partner_compliance"
+  }
+ ]
+}
