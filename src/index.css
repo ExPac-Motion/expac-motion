@@ -431,6 +431,144 @@ button.subnav-tab {
   color: var(--green-dark);
   white-space: nowrap;
 }
+/* Tip of the Day, Motion AI style (supplier dashboard for now). */
+.pt-mtip {
+  position: relative;
+  width: 100%;
+  max-width: 600px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: linear-gradient(120deg, #212529 0%, #0b3577 45%, #4a7fb5 100%);
+  border-bottom: 2px solid #67e8f9;
+  box-shadow: 0 6px 18px rgba(11, 53, 119, 0.18);
+  color: #fff;
+}
+.pt-mtip-title,
+.pt-mtip-show {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 0.88rem;
+  white-space: nowrap;
+}
+.pt-mtip-title svg,
+.pt-mtip-show svg {
+  width: 18px;
+  height: 18px;
+  color: #67e8f9;
+  filter: drop-shadow(0 0 4px rgba(103, 232, 249, 0.6));
+}
+.pt-mtip-pick {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  background: #fff;
+  color: #212529;
+  border-radius: 8px;
+  padding: 6px 6px 6px 10px;
+}
+.pt-mtip-pick.pending {
+  background: var(--amber-tint);
+  color: var(--amber-ink);
+}
+.pt-mtip-pick p {
+  flex: 1;
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+.pt-mtip-pick p a {
+  font-weight: 700;
+  color: #0b3577;
+  white-space: nowrap;
+}
+.pt-mtip-list {
+  border: 0;
+  background: none;
+  color: #858585;
+  font-size: 0.75rem;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+.pt-mtip-list:hover {
+  color: #0b3577;
+}
+.pt-mtip-count {
+  font-size: 0.7rem;
+  color: #d4d4d4;
+  white-space: nowrap;
+}
+.pt-mtip-ctl {
+  border: 0;
+  background: none;
+  color: #d4d4d4;
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+.pt-mtip-ctl:hover {
+  color: #67e8f9;
+}
+.pt-mtip-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 60;
+  max-height: 340px;
+  overflow-y: auto;
+  background: #fff;
+  color: #212529;
+  border: 1px solid #d4d4d4;
+  border-radius: 10px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.18);
+  padding: 6px 0;
+}
+.pt-mtip-menu b {
+  display: block;
+  padding: 6px 12px 2px;
+  font-size: 0.68rem;
+  color: #858585;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.pt-mtip-menu button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: none;
+  padding: 5px 12px;
+  font-size: 0.8rem;
+  color: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pt-mtip-menu button:hover,
+.pt-mtip-menu button.on {
+  background: #eef2f7;
+}
+.pt-mtip-menu button.on {
+  font-weight: 600;
+}
+.pt-mtip-show {
+  margin-left: auto;
+  border: 1px solid #0b3577;
+  background: #fff;
+  color: #0b3577;
+  border-radius: 999px;
+  padding: 5px 12px;
+  cursor: pointer;
+}
 /* Tip of the Day: each new tip fades in (portal dashboard + website form). */
 .tip-fade {
   animation: tip-fade 0.45s ease;
