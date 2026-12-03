@@ -110,7 +110,7 @@ export default function PortalDashboardPage() {
       <PageHeader
         eyebrow="ExPac Motion · your supply chain"
         title={`${greetingFor(profileQ.data, user?.email)}! 👋`}
-        center={<PortalTip pending={pendingTips} />}
+        center={<PortalTip pending={pendingTips} look="motion" />}
         actions={
           <>
             <button className="btn outline" onClick={() => navigate("/portal/rates")}>

@@ -431,7 +431,7 @@ button.subnav-tab {
   color: var(--green-dark);
   white-space: nowrap;
 }
-/* Tip of the Day, Motion AI style (supplier dashboard for now). */
+/* Tip of the Day, Motion AI style (supplier + customer dashboards). */
 .pt-mtip {
   position: relative;
   width: 100%;
