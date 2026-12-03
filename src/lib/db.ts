@@ -1,7 +1,7 @@
 import type { VaultBudgetEntry, VaultBudgetDraft, VaultNote, VaultNoteDraft, VaultTodo } from "./types";
 import { supabase, brandPublicUrl, brandStorageUrl } from "./supabase";
 import type { PermKey } from "./permissions";
-import type { InboxAck, InboxFollowup, InboxLinkKind, InboxRule, InboxScheduled, InboxSearchFilters } from "./types";
+import type { InboxAck, InboxFollowup, InboxLinkKind, InboxOutstanding, InboxRule, InboxScheduled, InboxSearchFilters } from "./types";
 import { duplicateQuoteDraft, quoteDraftFromJob } from "./quoteDraft";
 import {
   insuranceAmount,
@@ -2732,6 +2732,9 @@ const LINK_COLS =
   ",quote_id,quote_linked_by,client_id,client_linked_by,supplier_kind,supplier_id,supplier_linked_by,quote_reference,client_name,supplier_name";
 /** Labels (0299). */
 const LABEL_COLS = ",labels";
+/** Motion AI on arrival (0300). */
+const AI_COLS = ",ai_status,ai_category,ai_priority,ai_summary,ai_ask,ai_needs_reply";
+const before0300 = (e: { message?: string; code?: string } | null) => !!e && /ai_status|ai_category|ai_priority|ai_summary|ai_ask|ai_needs_reply|inbox_outstanding/.test(e.message ?? "");
 const before0299 = (e: { message?: string; code?: string } | null) =>
   !!e && (/labels|inbox_search|inbox_rules|inbox_acks/.test(e.message ?? "") || e.code === "PGRST202" || e.code === "PGRST205" || e.code === "42P01");
 const before0296 = (e: { message?: string } | null) =>
@@ -2746,7 +2749,8 @@ export async function listInbox(): Promise<InboxMessage[]> {
       .select(cols as "*")
       .order("sent_at", { ascending: false })
       .limit(2000);
-  let mine = await runMine(INBOX_LIST_COLS + MAILBOX_COLS + LINK_COLS + LABEL_COLS);
+  let mine = await runMine(INBOX_LIST_COLS + MAILBOX_COLS + LINK_COLS + LABEL_COLS + AI_COLS);
+  if (before0300(mine.error)) mine = await runMine(INBOX_LIST_COLS + MAILBOX_COLS + LINK_COLS + LABEL_COLS);
   if (mine.error && /labels/.test(mine.error.message)) mine = await runMine(INBOX_LIST_COLS + MAILBOX_COLS + LINK_COLS);
   if (before0296(mine.error)) mine = await runMine(INBOX_LIST_COLS + MAILBOX_COLS);
   if (!before0227(mine.error)) return unwrap<InboxMessage[]>(mine);
@@ -2873,11 +2877,14 @@ export async function searchInboxFiltered(term: string, f: InboxSearchFilters, m
   if (before0299(ids.error)) return term.trim().length >= 3 ? searchInbox(term) : [];
   const list = unwrap<string[]>(ids);
   if (!list.length) return [];
-  const rows = await supabase
-    .from("inbox_mine_v")
-    .select((INBOX_LIST_COLS + MAILBOX_COLS + LINK_COLS + LABEL_COLS) as "*")
-    .in("id", list)
-    .order("sent_at", { ascending: false });
+  const read = (cols: string) =>
+    supabase
+      .from("inbox_mine_v")
+      .select(cols as "*")
+      .in("id", list)
+      .order("sent_at", { ascending: false });
+  let rows = await read(INBOX_LIST_COLS + MAILBOX_COLS + LINK_COLS + LABEL_COLS + AI_COLS);
+  if (before0300(rows.error)) rows = await read(INBOX_LIST_COLS + MAILBOX_COLS + LINK_COLS + LABEL_COLS);
   return unwrap<InboxMessage[]>(rows);
 }
 export async function searchInbox(term: string): Promise<InboxMessage[]> {
@@ -2996,6 +3003,17 @@ export async function listInboxAcks(): Promise<InboxAck[]> {
   const res = await supabase.from("inbox_acks").select("id,message_id,status,sent_at,error,created_at").gte("created_at", since).limit(2000);
   if (before0299(res.error)) return [];
   return unwrap<InboxAck[]>(res);
+}
+
+/** Unanswered asks, as Motion AI read them (0300); [] before the migration. */
+export async function listInboxOutstanding(): Promise<InboxOutstanding[]> {
+  const res = await supabase
+    .from("inbox_outstanding_v")
+    .select("id,mailbox_id,thread_key,from_name,from_email,subject,sent_at,ai_category,ai_priority,ai_summary,ai_ask,assigned_name")
+    .order("sent_at", { ascending: false })
+    .limit(500);
+  if (res.error && (before0300(res.error) || res.error.code === "42P01" || res.error.code === "PGRST205")) return [];
+  return unwrap<InboxOutstanding[]>(res);
 }
 
 /* ---------- Follow-ups and scheduled send (0297) ---------- */

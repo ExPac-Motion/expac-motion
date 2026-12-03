@@ -2,7 +2,7 @@
 import DateInput from "../../components/DateInput";
 import { Popover } from "../../components/common";
 import type { InboxSearchFilters } from "../../lib/types";
-import { EMPTY_FILTERS, filterCount } from "./shared";
+import { AI_CATEGORY_LABEL, EMPTY_FILTERS, filterCount } from "./shared";
 
 export function SearchFilters({
   value,
@@ -64,6 +64,17 @@ export function SearchFilters({
               <option value="open">Open</option>
               <option value="waiting">Waiting</option>
               <option value="done">Done</option>
+            </select>
+          </label>
+          <label className="ui-pop-row">
+            <span>Type</span>
+            <select value={value.kind} onChange={(e) => set({ kind: e.target.value as InboxSearchFilters["kind"] })}>
+              <option value="">Any</option>
+              {(Object.keys(AI_CATEGORY_LABEL) as (keyof typeof AI_CATEGORY_LABEL)[]).map((k) => (
+                <option key={k} value={k}>
+                  {AI_CATEGORY_LABEL[k]}
+                </option>
+              ))}
             </select>
           </label>
           <label className="ui-pop-row">

@@ -33,6 +33,7 @@ import {
   useMyMailboxes,
   useInboxThreads,
   useInboxFollowups,
+  useInboxOutstanding,
   useInboxScheduled,
   useMyProfile,
   useMailboxFolders,
@@ -73,7 +74,7 @@ import { MailboxMembers, ThreadTeam } from "./TeamWork";
 import { FollowUpBar, FollowUpMenu, ScheduledList } from "./FollowUps";
 import { RulesModal } from "./Rules";
 import { SearchFilters } from "./SearchFilters";
-import { EMPTY_FILTERS, filterCount, hasServerFilters } from "./shared";
+import { AI_CATEGORY_LABEL, AI_PRIORITY_RANK, EMPTY_FILTERS, filterCount, hasServerFilters } from "./shared";
 import type { InboxSearchFilters } from "../../lib/types";
 import type { InboxFollowup } from "../../lib/types";
 import { useAuth } from "../../auth/AuthProvider";
@@ -123,6 +124,9 @@ export default function InboxTab() {
     () => new Map((followupsQ.data ?? []).map((fu) => [`${fu.mailbox_id}|${fu.thread_key}`, fu])),
     [followupsQ.data],
   );
+  // Unanswered asks, as Motion AI read them (0300), by message.
+  const outstandingQ = useInboxOutstanding();
+  const outstandingMap = useMemo(() => new Map((outstandingQ.data ?? []).map((o) => [o.id, o])), [outstandingQ.data]);
   const followOf = (m: InboxMessage): InboxFollowup | undefined =>
     m.mailbox_id ? followMap.get(`${m.mailbox_id}|${threadKeyOf(m)}`) : undefined;
   const followDue = (m: InboxMessage) => {
@@ -370,6 +374,8 @@ export default function InboxTab() {
       ? teamView(view, m)
       : view === "followup"
       ? newestAny.has(m.id) && followDue(m)
+      : view === "outstanding"
+      ? outstandingMap.has(m.id)
       : view === "today"
       ? forToday(m, lastOut) && !parked(m)
       : view === "unread"
@@ -399,6 +405,7 @@ export default function InboxTab() {
     if (f.linked === "quote" && !m.quote_id) return false;
     if (f.linked === "client" && !m.client_id) return false;
     if (f.linked === "supplier" && !m.supplier_id) return false;
+    if (f.kind && m.ai_category !== f.kind) return false;
     if (f.label.trim() && !(m.labels ?? []).some((l) => l.toLowerCase() === f.label.trim().toLowerCase())) return false;
     if (f.status === "unread" && !isUnread(m)) return false;
     if (f.status === "needs" && !(needsReply(m, lastOut) && !parked(m))) return false;
@@ -418,8 +425,14 @@ export default function InboxTab() {
           [m.subject, m.from_name, m.from_email, m.snippet, m.record_name, m.job_reference, m.quote_reference, m.client_name, m.supplier_name, ...(m.to_emails ?? [])]
             .some((v) => (v ?? "").toLowerCase().includes(needle))),
     )
-    // Back from a snooze: sorts as if it arrived then.
-    .sort((a, b) => listDate(b).localeCompare(listDate(a)));
+    // Back from a snooze: sorts as if it arrived then. Outstanding: most
+    // urgent first, then the oldest waiting.
+    .sort((a, b) =>
+      view === "outstanding"
+        ? (AI_PRIORITY_RANK[a.ai_priority ?? "normal"] ?? 1) - (AI_PRIORITY_RANK[b.ai_priority ?? "normal"] ?? 1) ||
+          a.sent_at.localeCompare(b.sent_at)
+        : listDate(b).localeCompare(listDate(a)),
+    );
   // Nothing picked yet: the reading pane shows the top message of the list
   // (not marked read until it's actually clicked).
   const open = openId === null ? rows[0] ?? null : all.find((m) => m.id === openId) ?? null;
@@ -473,6 +486,8 @@ export default function InboxTab() {
       ? incoming.filter((m) => live(m) && teamView(v, m)).length
       : v === "followup"
       ? all.filter((m) => live(m) && newestAny.has(m.id) && followDue(m)).length
+      : v === "outstanding"
+      ? incoming.filter((m) => outstandingMap.has(m.id)).length
       : v === "today"
       ? incoming.filter((m) => live(m) && forToday(m, lastOut) && !parked(m)).length
       : v === "unread"
@@ -1138,6 +1153,16 @@ export default function InboxTab() {
                   {m.subject || "(no subject)"}
                 </div>
                 <div className="inbox-meta">
+                  {m.ai_priority === "high" && m.direction === "in" && (
+                    <span className="inbox-chip ai-high" title="Motion AI: high priority">
+                      High
+                    </span>
+                  )}
+                  {m.ai_category && m.ai_category !== "other" && (
+                    <span className={`inbox-chip ai ai-${m.ai_category}`} title="Motion AI's type for this email">
+                      {AI_CATEGORY_LABEL[m.ai_category]}
+                    </span>
+                  )}
                   {m.record_name && <span className={`inbox-chip cat-${cat(m)}`}>{m.record_name}</span>}
                   {m.job_reference && <span className="inbox-chip job">{m.job_reference}</span>}
                   {(m.labels ?? []).map((l) => (
@@ -1190,7 +1215,13 @@ export default function InboxTab() {
                   {backFromSnooze(m) && <span className="inbox-chip job">Back from snooze</span>}
                   {m.archived_at && folder !== "archive" && <span className="inbox-chip">Archived</span>}
                   {inOwnFolder(m) && ownKey === null && <span className="inbox-chip">📁 {folderLabel(foldersQ.data, m.folder)}</span>}
-                  {m.snippet && <span className="inbox-snippet">{m.snippet}</span>}
+                  {m.ai_summary ? (
+                    <span className="inbox-snippet ai" title={m.snippet ?? undefined}>
+                      ✦ {view === "outstanding" && m.ai_ask ? `Asks: ${m.ai_ask}` : m.ai_summary}
+                    </span>
+                  ) : (
+                    m.snippet && <span className="inbox-snippet">{m.snippet}</span>
+                  )}
                 </div>
                 </div>
               </div>
