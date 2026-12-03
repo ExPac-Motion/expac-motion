@@ -81,6 +81,37 @@
   .table td:first-child { color: #fff; font-weight: 600; width: 150px; }
   .chip.wait { background: #fdf0d5; color: #8a5a00; } .chip.sent { background: #d9f1ee; color: #0b6b62; }
   .chip.used { background: #dff2cf; color: #3d6e12; } .chip.late { background: #ef4910; color: #fff; }
+  /* 2026-12: portal mock-ups drawn in HTML (side menu, invoices, statement) */
+  .mock { background: #f4f1ea; color: #2e2e2e; border-radius: 14px; box-shadow: 0 24px 60px rgba(0,0,0,.45); overflow: hidden; font-size: 14px; }
+  .mock .mhead { padding: 16px 20px 6px; }
+  .mock .meyebrow { color: #5f9a22; font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+  .mock .mtitle { font-size: 22px; font-weight: 700; margin-top: 2px; }
+  .mock .mbody { padding: 10px 20px 18px; }
+  .mock table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 10px; overflow: hidden; }
+  .mock th { text-align: left; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #6b7280; padding: 8px 10px; border-bottom: 1px solid #e5e2da; }
+  .mock td { padding: 8px 10px; border-bottom: 1px solid #efece5; font-size: 13px; white-space: nowrap; }
+  .mock td.n, .mock th.n { text-align: right; }
+  .mock .ref { color: #5f9a22; font-weight: 700; }
+  .mock .btnm { display: inline-block; border-radius: 8px; padding: 6px 12px; font-size: 12px; font-weight: 700; background: #8cbc43; color: #fff; }
+  .mock .btnm.out { background: #fff; color: #02a5aa; border: 1px solid #02a5aa; }
+  .pst { border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 700; display: inline-block; }
+  .pst.sub { background: #d9f1ee; color: #0b6b62; } .pst.qry { background: #fdf0d5; color: #8a5a00; }
+  .pst.app { background: #ece7fb; color: #5a3fb0; } .pst.paid { background: #dff2cf; color: #3d6e12; }
+  .side { background: #333333; color: #fff; border-radius: 14px; box-shadow: 0 24px 60px rgba(0,0,0,.45); padding: 20px 14px; width: 300px; }
+  .side img { width: 130px; margin: 0 0 16px 8px; display: block; }
+  .side div { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-radius: 8px; font-size: 15px; font-weight: 600; color: #e5e7eb; }
+  .side div.on { background: #8cbc43; color: #202426; }
+  .side div i { font-style: normal; background: #ef4910; color: #fff; border-radius: 999px; font-size: 11px; padding: 1px 7px; }
+  .side div small { color: #9ca3af; font-weight: 500; font-size: 11px; }
+  .stmt { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .stmtc { background: #fff; border-radius: 12px; padding: 14px 16px; }
+  .stmtc .l { font-size: 11px; color: #6b7280; letter-spacing: .08em; text-transform: uppercase; font-weight: 700; }
+  .stmtc .t { font-size: 26px; font-weight: 800; margin: 2px 0 8px; }
+  .meter { height: 8px; background: #e5e2da; border-radius: 999px; overflow: hidden; } .meter span { display: block; height: 100%; background: #8cbc43; }
+  .figs { display: flex; justify-content: space-between; font-size: 12px; color: #6b7280; margin: 6px 0 10px; } .figs b { color: #2e2e2e; }
+  .agebar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; margin-bottom: 8px; }
+  .agebar span:nth-child(1) { background: #8cbc43; } .agebar span:nth-child(2) { background: #02a5aa; } .agebar span:nth-child(3) { background: #e9a91b; } .agebar span:nth-child(4) { background: #ef4910; } .agebar span:nth-child(5) { background: #202426; }
+  .agel { list-style: none; display: grid; gap: 3px; font-size: 12px; } .agel li { display: grid; grid-template-columns: 12px 1fr auto; gap: 8px; align-items: center; } .agel i { width: 10px; height: 10px; border-radius: 3px; display: block; }
 </style>
 </head>
 <body>
@@ -89,14 +120,14 @@
 <section class="slide shards">
   <div class="pad" style="padding-top:70px">
     <img src="img/logo-white.png" alt="ExPac" style="width:190px;margin-bottom:26px" />
-    <div class="eyebrow">ExPac Motion · Partner Portal</div>
+    <div class="eyebrow">ExPac Motion · Supplier Portal</div>
     <h1 style="max-width:520px">Vendor Profile<br />&amp; Portal Manual</h1>
-    <p style="color:var(--coral);font-size:26px;font-weight:600;margin:18px 0 16px">Your shipments, tracking, quotes and rates</p>
-    <p class="lead" style="max-width:470px">For ExPac's agents, transporters and destination partners: follow your ExPac shipments live, update milestones, reply to rate requests and keep your rates current.</p>
+    <p style="color:var(--coral);font-size:26px;font-weight:600;margin:18px 0 16px">Your shipments, tracking, quotes, invoices and rates</p>
+    <p class="lead" style="max-width:470px">For ExPac's agents, transporters, clearing agents and destination partners: accept and update your ExPac shipments, reply to rate requests, invoice ExPac and keep your rates current.</p>
   </div>
   <div class="browser" style="position:absolute;left:580px;top:110px;width:640px">
     <div class="bar"><i></i><i></i><i></i></div>
-    <div class="shot"><img src="img/c01-dashboard.png" alt="Partner dashboard" /></div>
+    <div class="shot"><img src="img/c01-dashboard.png" alt="Supplier dashboard" /></div>
   </div>
 </section>
 
@@ -105,15 +136,19 @@
   <div class="pad">
     <div class="eyebrow">What's inside</div>
     <h2>Everything on your profile, in one place</h2>
-    <div class="cards" style="grid-template-columns:repeat(4,1fr);max-width:1060px">
-      <div class="card"><div class="ico">1</div><b>Getting started</b><span>Your invite, signing in and the menu.</span></div>
+    <div class="cards compact" style="grid-template-columns:repeat(4,1fr);max-width:1060px;gap:14px">
+      <div class="card"><div class="ico">1</div><b>Getting started</b><span>Your invite, the menu and signing our agreements.</span></div>
       <div class="card"><div class="ico">2</div><b>Dashboard</b><span>What's moving, what's arriving and what needs you.</span></div>
-      <div class="card"><div class="ico">3</div><b>Shipments</b><span>Every ExPac shipment assigned to you, in one grid.</span></div>
+      <div class="card"><div class="ico">3</div><b>Shipments</b><span>Every shipment assigned to you. Accept or decline.</span></div>
       <div class="card"><div class="ico">4</div><b>Update a shipment</b><span>Booking details, milestones, delays and the POD.</span></div>
       <div class="card"><div class="ico">5</div><b>Documents &amp; messages</b><span>Upload your documents and talk to our ops team.</span></div>
       <div class="card"><div class="ico">6</div><b>Live tracking</b><span>All your shipments on one map.</span></div>
-      <div class="card"><div class="ico">7</div><b>Quotes</b><span>Our Requests for Quote and your replies.</span></div>
-      <div class="card"><div class="ico">8</div><b>Rate sheets</b><span>Keep your rates and coverage up to date.</span></div>
+      <div class="card"><div class="ico">7</div><b>Customs files</b><span>For clearing agents: lodge, query and clear.</span></div>
+      <div class="card"><div class="ico">8</div><b>Quotes</b><span>Our Requests for Quote and your replies.</span></div>
+      <div class="card"><div class="ico">9</div><b>Send us a shipment</b><span>Hand ExPac your own shipments to handle.</span></div>
+      <div class="card"><div class="ico">10</div><b>Invoices &amp; statement</b><span>Invoice ExPac per shipment and follow payment.</span></div>
+      <div class="card"><div class="ico">11</div><b>Rate sheets</b><span>Keep your rates and coverage up to date.</span></div>
+      <div class="card"><div class="ico">?</div><b>Good to know</b><span>Quick answers and where to find help.</span></div>
     </div>
   </div>
   <div class="footer">ExPac Motion · Vendor Profile &amp; Portal Manual</div><div class="pageno">2</div>
@@ -122,25 +157,50 @@
 <!-- 3. Getting started -->
 <section class="slide shards">
   <div class="pad">
-    <div class="eyebrow">1 · Getting started</div>
-    <h2>Sign in to your profile</h2>
-    <div class="browser" style="width:1010px;margin-bottom:26px">
-      <div class="bar"><i></i><i></i><i></i></div>
-      <div class="shot"><img src="img/c02-menu.png" alt="Menu" />
-        <span class="pin" style="left:57%;top:20%">3</span>
+    <div class="two">
+      <div>
+        <div class="eyebrow">1 · Getting started</div>
+        <h2>Sign in to your profile</h2>
+        <ul class="steps">
+          <li><div class="num">1</div><div><b>Open your invite</b><span>ExPac emails a "Create your partner login" link. Sign up with the same email address it was sent to.</span></div></li>
+          <li><div class="num">2</div><div><b>Sign in at expac-motion.co.za</b><span>Any computer or phone, no app to install. Your profile opens on the Dashboard.</span></div></li>
+          <li><div class="num">3</div><div><b>Use the side menu</b><span>A red number on a menu item means something is waiting for you there. Clearing agents also get Customs Files.</span></div></li>
+        </ul>
+        <div class="tip"><b>One profile per company.</b> Need a login for a colleague? Ask us and we'll send another invite.</div>
+      </div>
+      <div class="side" style="justify-self:center">
+        <div class="on">Dashboard</div>
+        <div>Shipments <i>2</i></div>
+        <div>Tracking</div>
+        <div>Quotes <i>1</i></div>
+        <div>Send us a shipment</div>
+        <div>Invoices <i>1</i></div>
+        <div>Customs Files <small>clearing agents</small></div>
+        <div>Rate Sheets</div>
+        <div>Compliance</div>
+        <div>Information Hub</div>
       </div>
     </div>
-    <ul class="steps" style="grid-template-columns:repeat(3,1fr);display:grid;max-width:1010px">
-      <li><div class="num">1</div><div><b>Open your invite</b><span>ExPac emails a "Create your partner login" link. Sign up with the same email address it was sent to.</span></div></li>
-      <li><div class="num">2</div><div><b>Sign in at expac-motion.co.za</b><span>Any computer or phone, no app to install. Your profile opens on the Dashboard.</span></div></li>
-      <li><div class="num">3</div><div><b>Use the top menu</b><span>Dashboard, Shipments, Tracking, Quotes and Rate Sheets. Your company and partner type show above each page.</span></div></li>
-    </ul>
-    <div class="tip" style="max-width:1010px"><b>One profile per company.</b> Need a login for a colleague? Ask us and we'll send another invite.</div>
   </div>
   <div class="footer">ExPac Motion · Vendor Profile &amp; Portal Manual</div><div class="pageno">3</div>
 </section>
 
-<!-- 4. Dashboard -->
+<!-- 4. Compliance -->
+<section class="slide shards">
+  <div class="pad">
+    <div class="eyebrow">1 · Getting started</div>
+    <h2>Sign our supplier agreements</h2>
+    <div class="cards" style="grid-template-columns:repeat(3,1fr);max-width:1010px">
+      <div class="card"><div class="ico">1</div><b>Your company details</b><span>Open <b style="display:inline;font-size:15px">Compliance</b> and enter or confirm your company's legal details: legal name, registration and VAT numbers and registered address.</span></div>
+      <div class="card"><div class="ico">2</div><b>Read and sign</b><span>Each agreement opens in full. The person with signing authority signs it on screen. Your signed copy stays in your Document Vault.</span></div>
+      <div class="card"><div class="ico">3</div><b>3 days to sign</b><span>You have 3 days from the day an agreement is published, or from your first login if you join later. The portal shows your sign-by date.</span></div>
+    </div>
+    <div class="tip" style="max-width:1010px"><b>After the sign-by date</b> only Compliance, Rate Sheets and the Information Hub stay open until the agreements are signed. Your shipments, customs files and documents come back the moment you sign.</div>
+  </div>
+  <div class="footer">ExPac Motion · Vendor Profile &amp; Portal Manual</div><div class="pageno">4</div>
+</section>
+
+<!-- 5. Dashboard -->
 <section class="slide shards">
   <div class="pad tight">
     <div class="eyebrow">2 · Dashboard</div>
@@ -157,10 +217,10 @@
       <span class="pin" style="left:62%;top:32%">3</span>
     </div>
   </div>
-  <div class="footer" style="bottom:12px">ExPac Motion · Vendor Profile &amp; Portal Manual</div><div class="pageno" style="bottom:12px">4</div>
+  <div class="footer" style="bottom:12px">ExPac Motion · Vendor Profile &amp; Portal Manual</div><div class="pageno" style="bottom:12px">5</div>
 </section>
 
-<!-- 5. Shipments grid -->
+<!-- 6. Shipments grid -->
 <section class="slide shards">
   <div class="pad tight">
     <div class="eyebrow">3 · Shipments</div>
@@ -173,13 +233,34 @@
       <div class="card"><div class="ico">1</div><b>Search</b><span>Shipment number, MBL / AWB, container or vessel.</span></div>
       <div class="card"><div class="ico">2</div><b>Filter</b><span>Active, Delivered or All, and by Air, Sea or Road.</span></div>
       <div class="card"><div class="ico">3</div><b>Action Needed</b><span>What ExPac is waiting for. A red ETA means arrival is 5 days away or less.</span></div>
-      <div class="card"><div class="ico">4</div><b>Your grid</b><span>Sort, resize and move columns, then Save Grid. Table settings shows or hides columns.</span></div>
+      <div class="card"><div class="ico">4</div><b>Your grid</b><span>Sort, resize and move columns, then Save Grid. Table settings adds columns such as Shipper, Consignee and cargo.</span></div>
     </div>
   </div>
-  <div class="footer" style="bottom:12px">ExPac Motion · Vendor Profile &amp; Portal Manual</div><div class="pageno" style="bottom:12px">5</div>
+  <div class="footer" style="bottom:12px">ExPac Motion · Vendor Profile &amp; Portal Manual</div><div class="pageno" style="bottom:12px">6</div>
 </section>
 
-<!-- 6. Shipment page -->
+<!-- 7. Accept or decline -->
+<section class="slide shards">
+  <div class="pad">
+    <div class="eyebrow">3 · Shipments</div>
+    <h2>Accept or decline a new shipment</h2>
+    <ul class="steps" style="grid-template-columns:repeat(3,1fr);display:grid;max-width:1010px;gap:28px">
+      <li><div class="num">1</div><div><b>Spot it</b><span>A new shipment shows <b style="display:inline;font-size:16px">Accept or decline</b> under Action Needed, and the Shipments menu item shows a count.</span></div></li>
+      <li><div class="num">2</div><div><b>Check it</b><span>Open it: route, dates, cargo and your charges are there before you decide.</span></div></li>
+      <li><div class="num">3</div><div><b>Accept, or decline with a reason</b><span>Accepting tells ExPac you're on it. Can't handle it? Decline and say why, and we'll make another plan.</span></div></li>
+    </ul>
+    <div class="tip" style="max-width:1010px"><b>Accepting unlocks the rest:</b> the shipper and consignee details, documents, messages and milestone updates, and you can invoice ExPac for the shipment. Once ExPac books the shipment it counts as accepted.</div>
+    <div class="mock" style="max-width:1010px;margin-top:26px">
+      <div class="mbody" style="padding:18px 22px;display:flex;justify-content:space-between;align-items:center;gap:24px">
+        <div><b style="font-size:16px">ExPac has handed you this shipment.</b><div style="color:#6b7280;margin-top:4px;font-size:13px;line-height:1.45;max-width:640px">Check the route, dates, cargo and your charges below, then accept it to see the full details, update milestones, upload documents and message ExPac. If you can't handle it, decline and tell us why.</div></div>
+        <div style="white-space:nowrap"><span class="btnm out" style="color:#ef4910;border-color:#ef4910">Decline</span> <span class="btnm">Accept shipment</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="footer">ExPac Motion · Vendor Profile &amp; Portal Manual</div><div class="pageno">7</div>
+</section>
+
+<!-- 8. Shipment page -->
 <section class="slide shards">
   <div class="pad">
     <div class="two">
@@ -187,8 +268,8 @@
         <div class="eyebrow">4 · Update a shipment</div>
         <h2>Open a shipment</h2>
         <ul class="steps">
-          <li><div class="num">1</div><div><b>Shipment details</b><span>Mode, incoterm, delivery terms, route, dates, carrier and container. Your leg only: no customer details or selling prices.</span></div></li>
-          <li><div class="num">2</div><div><b>Collect from / Deliver to</b><span>Agents see the shipper and pickup address; delivering partners see the delivery address and site contact.</span></div></li>
+          <li><div class="num">1</div><div><b>Shipment details</b><span>Mode, incoterm, delivery terms, route, dates, carrier and container. Your leg only: no selling prices.</span></div></li>
+          <li><div class="num">2</div><div><b>Shipper and consignee</b><span>Company, address, contact, phone and email for both, once you've accepted the shipment.</span></div></li>
         </ul>
       </div>
       <div class="panelshot">
@@ -198,10 +279,10 @@
       </div>
     </div>
   </div>
-  <div class="footer">ExPac Motion · Vendor Profile &amp; Portal Manual</div><div class="pageno">6</div>
+  <div class="footer">ExPac Motion · Vendor Profile &amp; Portal Manual</div><div class="pageno">8</div>
 </section>
 
-<!-- 7. Milestones -->
+<!-- 9. Milestones -->
 <section class="slide shards">
   <div class="pad tight">
     <div class="eyebrow">4 · Update a shipment</div>
@@ -220,10 +301,10 @@
       <div class="panelshot"><img src="img/c06-ship-status.png" alt="Update status" /></div>
     </div>
   </div>
-  <div class="footer">ExPac Motion · Vendor Profile &amp; Portal Manual</div><div class="pageno">7</div>
+  <div class="footer">ExPac Motion · Vendor Profile &amp; Portal Manual</div><div class="pageno">9</div>
 </section>
 
-<!-- 8. Booking details -->
+<!-- 10. Booking details -->
 <section class="slide shards">
   <div class="pad">
     <div class="two">
@@ -243,10 +324,10 @@
       </div>
     </div>
   </div>
-  <div class="footer">ExPac Motion · Vendor Profile &amp; Portal Manual</div><div class="pageno">8</div>
+  <div class="footer">ExPac Motion · Vendor Profile &amp; Portal Manual</div><div class="pageno">10</div>
 </section>
 
-<!-- 9. Charges & documents -->
+<!-- 11. Charges & documents -->
 <section class="slide shards">
   <div class="pad">
     <div class="two">
@@ -255,7 +336,7 @@
         <h2>Your charges and documents</h2>
         <ul class="steps">
           <li><div class="num">1</div><div><b>Your charges</b><span>The rates ExPac booked with you for this shipment, per charge, excl. VAT.</span></div></li>
-          <li><div class="num">2</div><div><b>Upload a document</b><span>Pick the type (B/L or AWB, HBL, invoice, packing list, POD, photos...) and choose the file. Your invoice goes in as "Supplier Invoice".</span></div></li>
+          <li><div class="num">2</div><div><b>Upload a document</b><span>Pick the type (B/L or AWB, HBL, packing list, POD, photos...) and choose the file. To bill ExPac, use Invoices (section 10).</span></div></li>
         </ul>
         <div class="tip"><b>Private by default.</b> Uploads go to ExPac only. Our team decides what the customer sees.</div>
       </div>
@@ -266,10 +347,10 @@
       </div>
     </div>
   </div>
-  <div class="footer">ExPac Motion · Vendor Profile &amp; Portal Manual</div><div class="pageno">9</div>
+  <div class="footer">ExPac Motion · Vendor Profile &amp; Portal Manual</div><div class="pageno">11</div>
 </section>
 
-<!-- 10. Messages & progress -->
+<!-- 12. Messages & progress -->
 <section class="slide shards">
   <div class="pad">
     <div class="two">
@@ -277,9 +358,9 @@
         <div class="eyebrow">5 · Documents &amp; messages</div>
         <h2>Talk to our ops team</h2>
         <ul class="steps">
-          <li><div class="num">1</div><div><b>Messages with ExPac</b><span>One thread per shipment. A "new" badge shows on the shipment when we write.</span></div></li>
+          <li><div class="num">1</div><div><b>Messages with ExPac</b><span>One thread per shipment. A "new" badge shows on the shipment when we write, including invoice approvals and payments.</span></div></li>
           <li><div class="num">2</div><div><b>Progress</b><span>Every milestone with its date, and the planned departure and arrival.</span></div></li>
-          <li><div class="num">3</div><div><b>Email alerts</b><span>We email you when a shipment is assigned to you and when ExPac moves its ETD, ETA or delivery date, grouped into one email.</span></div></li>
+          <li><div class="num">3</div><div><b>Email</b><span>We email you when ExPac assigns you a new shipment, with the service you're booked for.</span></div></li>
         </ul>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:22px;align-items:start">
@@ -288,10 +369,10 @@
       </div>
     </div>
   </div>
-  <div class="footer">ExPac Motion · Vendor Profile &amp; Portal Manual</div><div class="pageno">10</div>
+  <div class="footer">ExPac Motion · Vendor Profile &amp; Portal Manual</div><div class="pageno">12</div>
 </section>
 
-<!-- 11. Tracking -->
+<!-- 13. Tracking -->
 <section class="slide shards">
   <div class="pad tight">
     <div class="eyebrow">6 · Live tracking</div>
@@ -306,13 +387,28 @@
       <span class="pin" style="left:3%;top:79%">2</span>
     </div>
   </div>
-  <div class="footer" style="bottom:12px">ExPac Motion · Vendor Profile &amp; Portal Manual</div><div class="pageno" style="bottom:12px">11</div>
+  <div class="footer" style="bottom:12px">ExPac Motion · Vendor Profile &amp; Portal Manual</div><div class="pageno" style="bottom:12px">13</div>
 </section>
 
-<!-- 12. Quotes -->
+<!-- 14. Customs files -->
+<section class="slide shards">
+  <div class="pad">
+    <div class="eyebrow">7 · Customs files (clearing agents)</div>
+    <h2>Clear the shipments we hand you</h2>
+    <div class="cards" style="grid-template-columns:repeat(3,1fr);max-width:1010px">
+      <div class="card"><div class="ico">1</div><b>Open the file</b><span>Shipment and importer details, and every document: open them one by one, download all as a ZIP, or the data as CSV.</span></div>
+      <div class="card"><div class="ico">2</div><b>Move it along</b><span>Mark <b style="display:inline;font-size:15px">Entry lodged</b>, <b style="display:inline;font-size:15px">Query raised</b> or <b style="display:inline;font-size:15px">Customs cleared</b>. ExPac is told at every step.</span></div>
+      <div class="card"><div class="ico">3</div><b>Upload and note</b><span>Release note, customs entry, duty / VAT invoice and other customs documents, plus notes for our team.</span></div>
+    </div>
+    <div class="tip" style="max-width:1010px"><b>Customs cleared</b> lets the transporter know the cargo can be delivered, so mark it as soon as you have the release.</div>
+  </div>
+  <div class="footer">ExPac Motion · Vendor Profile &amp; Portal Manual</div><div class="pageno">14</div>
+</section>
+
+<!-- 15. Quotes -->
 <section class="slide shards">
   <div class="pad tight">
-    <div class="eyebrow">7 · Quotes</div>
+    <div class="eyebrow">8 · Quotes</div>
     <h2>Our Requests for Quote</h2>
     <div class="browser" style="width:1010px">
       <div class="bar"><i></i><i></i><i></i></div>
@@ -325,15 +421,15 @@
       <span class="chip late">Reply overdue</span><span>Past the reply-by date (48 hours from the request). Send what you can.</span>
     </div>
   </div>
-  <div class="footer" style="bottom:12px">ExPac Motion · Vendor Profile &amp; Portal Manual</div><div class="pageno" style="bottom:12px">12</div>
+  <div class="footer" style="bottom:12px">ExPac Motion · Vendor Profile &amp; Portal Manual</div><div class="pageno" style="bottom:12px">15</div>
 </section>
 
-<!-- 13. RFQ: the request -->
+<!-- 16. RFQ: the request -->
 <section class="slide shards">
   <div class="pad">
     <div class="two">
       <div>
-        <div class="eyebrow">7 · Quotes</div>
+        <div class="eyebrow">8 · Quotes</div>
         <h2>Check the request</h2>
         <ul class="steps">
           <li><div class="num">1</div><div><b>The shipment</b><span>RFQ number, reply-by date, mode, ports, incoterm, delivery terms, commodity, cargo ready date and what to collect.</span></div></li>
@@ -344,15 +440,15 @@
       <div class="panelshot" style="align-self:center"><img src="img/c13-reply-facts.png" alt="RFQ details" /></div>
     </div>
   </div>
-  <div class="footer">ExPac Motion · Vendor Profile &amp; Portal Manual</div><div class="pageno">13</div>
+  <div class="footer">ExPac Motion · Vendor Profile &amp; Portal Manual</div><div class="pageno">16</div>
 </section>
 
-<!-- 14. RFQ: your rates -->
+<!-- 17. RFQ: your rates -->
 <section class="slide shards">
   <div class="pad">
     <div class="two">
       <div>
-        <div class="eyebrow">7 · Quotes</div>
+        <div class="eyebrow">8 · Quotes</div>
         <h2>Send your rates</h2>
         <ul class="steps">
           <li><div class="num">1</div><div><b>Price each charge</b><span>Currency, rate, the unit you charge per (KG, CBM, W/M, AWB, container...) and any minimum.</span></div></li>
@@ -363,13 +459,134 @@
       <div class="panelshot" style="align-self:center"><img src="img/c14-reply-rates.png" alt="Your rates" /></div>
     </div>
   </div>
-  <div class="footer">ExPac Motion · Vendor Profile &amp; Portal Manual</div><div class="pageno">14</div>
+  <div class="footer">ExPac Motion · Vendor Profile &amp; Portal Manual</div><div class="pageno">17</div>
 </section>
 
-<!-- 15. Rate sheets -->
+<!-- 18. Send us a shipment -->
 <section class="slide shards">
   <div class="pad">
-    <div class="eyebrow">8 · Rate sheets</div>
+    <div class="eyebrow">9 · Send us a shipment</div>
+    <h2>Hand ExPac your own shipments</h2>
+    <p class="lead" style="max-width:1010px;margin-bottom:26px">Need customs clearance, delivery to your consignee or warehousing? Book it with us on the same portal.</p>
+    <div class="cards" style="grid-template-columns:repeat(4,1fr);max-width:1060px">
+      <div class="card"><div class="ico">1</div><b>Send it</b><span><b style="display:inline;font-size:15px">+ Send us a shipment</b> with the route, cargo, packing list and what you need.</span></div>
+      <div class="card"><div class="ico">2</div><b>We price it</b><span>ExPac sends you a quotation. The menu shows a count when one is ready.</span></div>
+      <div class="card"><div class="ico">3</div><b>Accept online</b><span>Open the quotation under Bookings and accept it, or decline it.</span></div>
+      <div class="card"><div class="ico">4</div><b>Follow it live</b><span>It becomes an ExPac shipment you can follow, with its documents and messages.</span></div>
+    </div>
+    <div class="tip" style="max-width:1060px"><b>Billing:</b> ExPac invoices your company for these shipments, as on the quotation you accepted.</div>
+  </div>
+  <div class="footer">ExPac Motion · Vendor Profile &amp; Portal Manual</div><div class="pageno">18</div>
+</section>
+
+<!-- 19. Submit an invoice -->
+<section class="slide shards">
+  <div class="pad">
+    <div class="two wide-text" style="grid-template-columns:400px 1fr">
+      <div>
+        <div class="eyebrow">10 · Invoices &amp; statement</div>
+        <h2>Invoice ExPac per shipment</h2>
+        <ul class="steps">
+          <li><div class="num">1</div><div><b>+ Submit invoice</b><span>On Invoices. Pick the shipment: any shipment you've accepted.</span></div></li>
+          <li><div class="num">2</div><div><b>The details</b><span>Your invoice number, currency, invoice and due date (30 days unless you change it), amount excl. VAT / tax and the VAT / tax.</span></div></li>
+          <li><div class="num">3</div><div><b>Attach the PDF</b><span>Required, PDF or image up to 20 MB. It's filed on the shipment as your Supplier Invoice.</span></div></li>
+        </ul>
+      </div>
+      <div class="mock">
+        <div class="mhead"><div class="mtitle">Submit an invoice to ExPac</div></div>
+        <div class="mbody">
+          <table>
+            <tr><th>Shipment</th><td colspan="3">SEA126049 · Shanghai to Durban</td></tr>
+            <tr><th>Your invoice number</th><td>DL-26-1184</td><th>Currency</th><td>USD</td></tr>
+            <tr><th>Invoice date</th><td>01/12/2026</td><th>Due date</th><td>31/12/2026</td></tr>
+            <tr><th>Amount excl. VAT / tax</th><td>1,840.00</td><th>VAT / tax</th><td>0.00</td></tr>
+            <tr><th>Invoice PDF</th><td colspan="3">DL-26-1184.pdf</td></tr>
+          </table>
+          <p style="text-align:right;margin:12px 0 10px;font-size:15px">Total <b>$ 1,840.00</b></p>
+          <div style="text-align:right"><span class="btnm out">Cancel</span> <span class="btnm">Submit invoice</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="footer">ExPac Motion · Vendor Profile &amp; Portal Manual</div><div class="pageno">19</div>
+</section>
+
+<!-- 20. Follow your invoices -->
+<section class="slide shards">
+  <div class="pad tight">
+    <div class="eyebrow">10 · Invoices &amp; statement</div>
+    <h2>Follow every invoice to payment</h2>
+    <div class="mock" style="max-width:1060px">
+      <div class="mbody" style="padding-top:16px">
+        <table>
+          <tr><th>Invoice</th><th>Shipment</th><th>Date</th><th>Due</th><th class="n">Total</th><th class="n">ExPac expects</th><th>Status</th><th></th></tr>
+          <tr><td class="ref">DL-26-1184</td><td>SEA126049</td><td>01/12/2026</td><td>31/12/2026</td><td class="n">$ 1,840.00</td><td class="n">$ 1,840.00</td><td><span class="pst sub">Submitted</span></td><td></td></tr>
+          <tr><td class="ref">DL-26-1171</td><td>AIR126101</td><td>22/11/2026</td><td>22/12/2026</td><td class="n">$ 2,215.50</td><td class="n">$ 2,080.00</td><td><span class="pst qry">Queried</span></td><td><span class="btnm" style="padding:3px 9px">Answer query</span></td></tr>
+          <tr><td class="ref">DL-26-1150</td><td>SEA125980</td><td>24/10/2026</td><td>23/11/2026</td><td class="n">$ 3,120.00</td><td class="n">$ 3,120.00</td><td><span class="pst app">Approved</span></td><td></td></tr>
+          <tr><td class="ref">DL-26-1122</td><td>SEA125911</td><td>09/10/2026</td><td>08/11/2026</td><td class="n">$ 2,760.00</td><td class="n">$ 2,760.00</td><td><span class="pst paid">Paid</span> <span style="color:#6b7280;font-size:12px">13/11/2026 · EFT 88213</span></td><td></td></tr>
+        </table>
+      </div>
+    </div>
+    <div class="status" style="max-width:1060px;margin-top:18px;grid-template-columns:120px 1fr 120px 1fr;gap:10px 14px">
+      <span class="pst sub" style="text-align:center">Submitted</span><span>With ExPac for checking.</span>
+      <span class="pst qry" style="text-align:center">Queried</span><span>We have a question. <b style="color:#fff">Answer query</b>, with a corrected PDF if needed.</span>
+      <span class="pst app" style="text-align:center">Approved</span><span>Approved for payment.</span>
+      <span class="pst paid" style="text-align:center">Paid</span><span>Paid, with the date and payment reference.</span>
+    </div>
+    <div class="tip" style="max-width:1060px;margin-top:14px"><b>ExPac expects</b> is what we booked with you for that shipment. If your total differs, add a note on the shipment so we can approve it faster.</div>
+  </div>
+  <div class="footer" style="bottom:12px">ExPac Motion · Vendor Profile &amp; Portal Manual</div><div class="pageno" style="bottom:12px">20</div>
+</section>
+
+<!-- 21. Statement -->
+<section class="slide shards">
+  <div class="pad">
+    <div class="two wide-text" style="grid-template-columns:400px 1fr">
+      <div>
+        <div class="eyebrow">10 · Invoices &amp; statement</div>
+        <h2>Your statement of account</h2>
+        <ul class="steps">
+          <li><div class="num">1</div><div><b>Per currency</b><span>What's outstanding, invoiced and paid, at the top of Invoices.</span></div></li>
+          <li><div class="num">2</div><div><b>Ageing</b><span>Outstanding by days past the due date: not yet due, 1-30, 31-60, 61-90 and 90+ days.</span></div></li>
+          <li><div class="num">3</div><div><b>Print statement</b><span>On ExPac's letterhead, ready to print or save as PDF.</span></div></li>
+        </ul>
+      </div>
+      <div class="mock">
+        <div class="mbody" style="padding-top:18px">
+          <div class="stmt">
+            <div class="stmtc">
+              <div class="l">Outstanding · USD</div>
+              <div class="t">$ 7,175.50</div>
+              <div class="meter"><span style="width:28%"></span></div>
+              <div class="figs"><span>Invoiced <b>$ 9,935.50</b></span><span>Paid <b>$ 2,760.00</b></span></div>
+              <div class="agebar"><span style="width:56%"></span><span style="width:44%"></span></div>
+              <ul class="agel">
+                <li><i style="background:#8cbc43"></i><span>Not yet due</span><b>$ 4,055.50</b></li>
+                <li><i style="background:#02a5aa"></i><span>1-30 days</span><b>$ 3,120.00</b></li>
+                <li><i style="background:#e9a91b"></i><span>31-60 days</span><b>-</b></li>
+                <li><i style="background:#ef4910"></i><span>61-90 days</span><b>-</b></li>
+                <li><i style="background:#202426"></i><span>90+ days</span><b>-</b></li>
+              </ul>
+            </div>
+            <div class="stmtc">
+              <div class="l">Outstanding · EUR</div>
+              <div class="t">€ 0.00</div>
+              <div class="meter"><span style="width:100%"></span></div>
+              <div class="figs"><span>Invoiced <b>€ 1,250.00</b></span><span>Paid <b>€ 1,250.00</b></span></div>
+              <p style="font-size:12px;color:#6b7280">Everything paid.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="footer">ExPac Motion · Vendor Profile &amp; Portal Manual</div><div class="pageno">21</div>
+</section>
+
+<!-- 22. Rate sheets -->
+<section class="slide shards">
+  <div class="pad">
+    <div class="eyebrow">11 · Rate sheets</div>
     <h2>Keep your rates and coverage current</h2>
     <div class="cards" style="grid-template-columns:repeat(3,1fr);max-width:1010px">
       <div class="card"><div class="ico">1</div><b>One sheet per route</b><span>A rate sheet per mode and trade route, on ExPac's charge codes, in your currency. Update a sheet whenever your rates change, at least weekly.</span></div>
@@ -378,27 +595,29 @@
     </div>
     <div class="tip" style="max-width:1010px"><b>Why it matters:</b> current rates on your sheets mean we can quote our customers on your rates straight away, without a new request each time.</div>
   </div>
-  <div class="footer">ExPac Motion · Vendor Profile &amp; Portal Manual</div><div class="pageno">15</div>
+  <div class="footer">ExPac Motion · Vendor Profile &amp; Portal Manual</div><div class="pageno">22</div>
 </section>
 
-<!-- 16. Quick answers -->
+<!-- 23. Quick answers -->
 <section class="slide shards">
-  <div class="pad">
+  <div class="pad tight">
     <div class="eyebrow">Quick answers</div>
     <h2>Good to know</h2>
-    <div class="faq" style="max-width:1060px">
-      <div><b>Why don't I see a shipment?</b><span>Only shipments ExPac has assigned to your company show. Ask us if one is missing.</span></div>
-      <div><b>Can I see the customer or our selling price?</b><span>No. Your profile shows your leg of the shipment and your own rates only.</span></div>
+    <div class="faq" style="max-width:1060px;gap:12px 24px">
+      <div><b>Why don't I see a shipment?</b><span>Only shipments ExPac has assigned to your company show, and delivered ones drop off after 60 days. Ask us if one is missing.</span></div>
+      <div><b>Can I see our selling price?</b><span>No. Your profile shows your leg of the shipment and your own rates only.</span></div>
       <div><b>I entered a wrong date or number.</b><span>Save the correct one. Every change is logged, and the latest value counts.</span></div>
       <div><b>Who sees my messages?</b><span>ExPac's ops team. Messages never go to the customer.</span></div>
+      <div><b>I submitted a wrong invoice.</b><span>Message us on the shipment. We'll query it, and you answer with the corrected PDF.</span></div>
       <div><b>Can I delete an upload?</b><span>No, uploads are kept for the record. Upload the right file and message us to ignore the wrong one.</span></div>
-      <div><b>Too many emails?</b><span>Alerts are grouped: one email per round of changes, not one per change.</span></div>
+      <div><b>Where's this manual?</b><span>In the Information Hub, with our presentations. Read online, download or share with your team.</span></div>
+      <div><b>My portal is locked.</b><span>An agreement is past its sign-by date. Open Compliance and sign it, and everything opens again.</span></div>
     </div>
   </div>
-  <div class="footer">ExPac Motion · Vendor Profile &amp; Portal Manual</div><div class="pageno">16</div>
+  <div class="footer">ExPac Motion · Vendor Profile &amp; Portal Manual</div><div class="pageno">23</div>
 </section>
 
-<!-- 17. Thank you -->
+<!-- 24. Thank you -->
 <section class="slide shards">
   <div class="pad" style="padding-top:110px">
     <img src="img/logo-white.png" alt="ExPac" style="width:190px;margin-bottom:22px" />
