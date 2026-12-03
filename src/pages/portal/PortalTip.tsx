@@ -106,7 +106,7 @@ export default function PortalTip({
   pending: Tip[];
   /** Supplier Portal passes its own. */
   features?: Tip[];
-  /** "motion": the Motion AI style (Supplier Portal; customer portal to follow). */
+  /** "motion": the Motion AI style (Supplier + Customer Portal dashboards). */
   look?: "classic" | "motion";
 }) {
   return look === "motion" ? <MotionTip pending={pending} features={features} /> : <ClassicTip pending={pending} features={features} />;
