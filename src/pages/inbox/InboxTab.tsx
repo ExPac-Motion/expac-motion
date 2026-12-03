@@ -802,7 +802,7 @@ export default function InboxTab() {
                     }}
                   >
                     <span className={`inbox-dot ${b.shared ? "mb-shared" : "mb-own"}`} />
-                    {b.display_name || b.email}
+                    <span className="inbox-nav-label">{b.display_name || b.email}</span>
                     {n > 0 && <span className="inbox-count">{n}</span>}
                   </button>
                 );
@@ -820,7 +820,7 @@ export default function InboxTab() {
                 onClick={() => pickView(v.key)}
               >
                 <span className={`inbox-dot view-${v.key}`} />
-                {v.label}
+                <span className="inbox-nav-label">{v.label}</span>
                 {n > 0 && <span className="inbox-count">{n}</span>}
               </button>
             );
@@ -851,7 +851,7 @@ export default function InboxTab() {
                     onClick={() => pickFolder(f.key)}
                   >
                     <span className={`inbox-dot cat-${f.key}`} />
-                    {f.label}
+                    <span className="inbox-nav-label">{f.label}</span>
                     {n > 0 && <span className="inbox-count">{n}</span>}
                   </button>
                 );
@@ -922,7 +922,7 @@ export default function InboxTab() {
                           onClick={() => pickFolder(key)}
                         >
                           <span className="inbox-dot cat-folder" />
-                          {f.name}
+                          <span className="inbox-nav-label">{f.name}</span>
                           {n > 0 && <span className="inbox-count">{n}</span>}
                         </button>
                       );
