@@ -14756,6 +14756,11 @@ button.pt-kpi {
   font-size: 1.08rem;
   text-align: center;
 }
+.pc-doc hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 14px 0;
+}
 .pc-doc p {
   margin: 6px 0;
 }
