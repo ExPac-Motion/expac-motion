@@ -91,8 +91,8 @@ import { sharedWithPartner } from "../lib/partnerShipments";
 
 /** "AWB" for air/courier, "MBL" for sea, "Ref" otherwise. */
 export function docLabel(mode: string): string {
-  if (mode.startsWith("Air") || mode.startsWith("Courier")) return "AWB No";
-  if (mode.startsWith("Sea")) return "MBL No";
+  if (mode.startsWith("Air") || mode.startsWith("Courier")) return "HAWB No";
+  if (mode.startsWith("Sea")) return "HBL No";
   return "Ref No";
 }
 
@@ -333,6 +333,18 @@ const MODE_TABS: { key: ModeTab; label: string }[] = [
 
 /** One mode per family (sea, air, courier, road) for naming the steps. */
 const MODE_SAMPLES = ["Sea Freight (LCL)", "Air Freight (AIR)", "Courier Express (CX)", "Road Freight (RDX)"];
+
+/** Columns that only apply to some transport modes (grid key -> mode tabs).
+ *  Any column not listed here shows on every tab. */
+const MODE_COLUMNS: Record<string, ModeTab[]> = {
+  awb_mbl: ["Air", "Sea", "Courier"],
+  container_no: ["Sea", "Road"],
+  shipping_line: ["Sea"],
+  vessel_name: ["Sea"],
+  mbl_no: ["Sea"],
+  carrier_name: ["Air", "Courier"],
+  mawb_no: ["Air"],
+};
 
 /** A job's transport mode label starts with "Air (AIR)", "Sea (FCL)"… */
 function matchesModeTab(mode: string, tab: ModeTab): boolean {
@@ -579,13 +591,12 @@ export default function JobsBoard({ mode }: { mode: BoardMode }) {
     const id = partnerId(j, k);
     return id ? (partnerNames[k].get(id) ?? "") : "";
   }
-  /** MBL (sea) / MAWB (air): the quotation's master number, else the
-   *  shipment's AWB/MBL field for that mode. */
+  /** MBL (sea) / MAWB (air): the quotation's master number only (the
+   *  shipment's own bill field is the house bill, HAWB/HBL). */
   function masterNo(j: Job, kind: "mbl" | "mawb"): string {
     const qt = j.quote_id ? quoteById.get(j.quote_id) : undefined;
-    const air = (j.mode ?? "").startsWith("Air") || (j.mode ?? "").startsWith("Courier");
-    if (kind === "mbl") return (qt?.mbl_no || "").trim() || ((j.mode ?? "").startsWith("Sea") ? (j.awb_mbl ?? "").trim() : "");
-    return (qt?.mawb_no || "").trim() || (air ? (j.awb_mbl ?? "").trim() : "");
+    if (kind === "mbl") return (qt?.mbl_no || "").trim();
+    return (qt?.mawb_no || "").trim();
   }
   /** Incoterm from the quotation; a house without its own quotation uses
    *  its master shipment's. */
@@ -1312,6 +1323,12 @@ export default function JobsBoard({ mode }: { mode: BoardMode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [sel, mode, modeTab, unreadJobIds, openTaskJobIds, mailedToday, sentTodayQ.isLoading, quoteById, partnerNames, hubsByJob, staff],
   );
+  // On a mode tab (Air, Sea, ...) only that mode's columns are shown and
+  // offered in Table settings; All Shipments keeps every column.
+  const tabCols = useMemo(
+    () => (modeTab === "All" ? jobCols : jobCols.filter((c) => !MODE_COLUMNS[c.key] || MODE_COLUMNS[c.key].includes(modeTab))),
+    [jobCols, modeTab],
+  );
 
   return (
     <>
@@ -1470,9 +1487,10 @@ export default function JobsBoard({ mode }: { mode: BoardMode }) {
           </EmptyState>
         ) : (
           <DataTable
-            tableKey={`jobs-${mode}`}
+            tableKey={modeTab === "All" ? `jobs-${mode}` : `jobs-${mode}-${modeTab.toLowerCase()}`}
+            prefsFallbackKey={modeTab === "All" ? undefined : `jobs-${mode}`}
             className="jobs-table"
-            columns={jobCols}
+            columns={tabCols}
             rows={rows}
             rowKey={(j) => j.id}
             toolsPortal={toolsSlot}
