@@ -1370,6 +1370,21 @@ export interface PartnerUser {
   created_at: string;
   last_sign_in_at: string | null;
 }
+/** Suppliers › Portal Access: one supplier portal login (0317). */
+export interface SupplierLogin {
+  id: string;
+  full_name: string | null;
+  email: string | null;
+  role: UserRole;
+  partner_kind: PartnerKind;
+  partner_id: string;
+  company: string | null;
+  permissions: Partial<Record<import("./permissions").PermKey, boolean>> | null;
+  created_at: string;
+  last_sign_in_at: string | null;
+  last_seen_at: string | null;
+  visits_30d: number;
+}
 /** Supplier record › Logins: a visit or an action by one login (0316). */
 export interface PartnerLoginActivity {
   at: string;

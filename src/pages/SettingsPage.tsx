@@ -801,7 +801,7 @@ function RolesTab() {
  *  login's own setting (Standard User / Partner Portal User, Role default
  *  follows Settings › Roles & Permissions) or its portal sections
  *  (Customer Portal). Admin always has everything. */
-function AccessChecklist({ profile: p, canEdit }: { profile: Profile; canEdit: boolean }) {
+export function AccessChecklist({ profile: p, canEdit }: { profile: Profile; canEdit: boolean }) {
   const settingsQ = useCompanySettings();
   const update = useUpdateProfile();
   const setPortal = useSetPortalPermissions();

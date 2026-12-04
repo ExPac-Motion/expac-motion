@@ -2406,6 +2406,14 @@ export function usePartnerUsers(kind: PartnerKind, partnerId: string) {
     queryFn: () => db.listPartnerUsers(kind, partnerId),
   });
 }
+/** Under "profiles" so a permission change (useUpdateProfile) refreshes it. */
+export function useSupplierLogins() {
+  return useQuery({
+    queryKey: ["profiles", "supplier_logins"],
+    queryFn: () => db.listSupplierLogins(),
+    retry: false,
+  });
+}
 export function usePartnerLoginActivity(kind: PartnerKind, partnerId: string) {
   return useQuery({
     queryKey: ["partner_login_activity", kind, partnerId],

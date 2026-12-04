@@ -31,6 +31,7 @@ import type {
   PartnerInvite,
   PartnerUser,
   PartnerLoginActivity,
+  SupplierLogin,
   MyPartner,
   RateTierId,
   TariffSheet,
@@ -2745,6 +2746,9 @@ export async function listPartnerLoginActivity(
   return unwrap(
     await supabase.rpc("partner_login_activity", { p_kind: kind, p_partner_id: partnerId }),
   );
+}
+export async function listSupplierLogins(): Promise<SupplierLogin[]> {
+  return unwrap(await supabase.rpc("list_supplier_logins"));
 }
 /** Portal visit ping (0316): a sign-in, or the tab still open. Never throws. */
 export async function logPortalVisit(): Promise<void> {

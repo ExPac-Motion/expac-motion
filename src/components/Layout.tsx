@@ -128,6 +128,7 @@ const NAV: NavModule[] = [
       { to: "/clearing-agents", label: "Clearing Agents" },
       { to: "/destination-agents", label: "Destination Agents" },
       { to: "/active-suppliers", label: "Active Suppliers" },
+      { to: "/supplier-access", label: "Portal Access" },
     ],
   },
   {
@@ -233,7 +234,9 @@ export default function Layout() {
     nav = nav.map((m) =>
       m.to === "/clients"
         ? { ...m, children: m.children?.filter((c) => !c.to.includes("portal-access")) }
-        : m,
+        : m.to === "/agents"
+          ? { ...m, children: m.children?.filter((c) => c.to !== "/supplier-access") }
+          : m,
     );
   }
   // Role permissions (0131): Rates & Tariff needs "rates" (the tables are
