@@ -21,6 +21,8 @@ import {
 } from "../../lib/portal";
 import { stepLabel } from "../../lib/timeline";
 
+const KIND_LABEL: Record<string, string> = { direct: "Direct", master: "Master", house: "House" };
+
 type ModeTab = "All" | "Air" | "Courier" | "Sea" | "Road";
 const MODE_TABS: { key: ModeTab; label: string }[] = [
   { key: "All", label: "All Shipments" },
@@ -211,6 +213,21 @@ export default function PortalShipmentsPage() {
       },
       sortValue: (j) => j.pod_delivered_at ?? "",
     },
+    // Optional columns (0315): off until picked in Table settings.
+    { key: "consignee", header: "Consignee", width: 180, defaultHidden: true, render: (j) => j.consignee_company || "—", sortValue: (j) => j.consignee_company ?? "" },
+    { key: "vessel", header: "Vessel", width: 160, defaultHidden: true, render: (j) => j.vessel_name || "—", sortValue: (j) => j.vessel_name ?? "" },
+    { key: "voyage", header: "Voyage", width: 110, defaultHidden: true, render: (j) => j.voyage_no || "—", sortValue: (j) => j.voyage_no ?? "" },
+    { key: "ctype", header: "Container Type", width: 130, defaultHidden: true, render: (j) => j.container_type || "—", sortValue: (j) => j.container_type ?? "" },
+    { key: "seal", header: "Seal No", width: 120, defaultHidden: true, render: (j) => j.seal_no || "—", sortValue: (j) => j.seal_no ?? "" },
+    { key: "kind", header: "Shipment Type", width: 120, defaultHidden: true, render: (j) => KIND_LABEL[j.shipment_kind ?? "direct"] ?? "Direct", sortValue: (j) => j.shipment_kind ?? "direct" },
+    { key: "house", header: "HBL / HAWB", width: 140, defaultHidden: true, render: (j) => j.house_no || "—", sortValue: (j) => j.house_no ?? "" },
+    { key: "master", header: "Master Shipment", width: 140, defaultHidden: true, render: (j) => j.master_reference || "—", sortValue: (j) => j.master_reference ?? "" },
+    { key: "incoterms", header: "Incoterms", width: 100, defaultHidden: true, render: (j) => j.incoterms || "—", sortValue: (j) => j.incoterms ?? "" },
+    { key: "commodity", header: "Commodity", width: 180, defaultHidden: true, render: (j) => j.commodity || "—", sortValue: (j) => j.commodity ?? "" },
+    { key: "packages", header: "Packages", width: 100, defaultHidden: true, render: (j) => (j.packages ? Number(j.packages).toLocaleString("en-ZA") : "—"), sortValue: (j) => Number(j.packages ?? 0) },
+    { key: "kg", header: "Gross kg", width: 110, defaultHidden: true, render: (j) => (j.gross_kg ? Number(j.gross_kg).toLocaleString("en-ZA", { maximumFractionDigits: 2 }) : "—"), sortValue: (j) => Number(j.gross_kg ?? 0) },
+    { key: "cbm", header: "CBM", width: 90, defaultHidden: true, render: (j) => (j.cbm ? Number(j.cbm).toLocaleString("en-ZA", { maximumFractionDigits: 3 }) : "—"), sortValue: (j) => Number(j.cbm ?? 0) },
+    { key: "signed", header: "Signed By", width: 150, defaultHidden: true, render: (j) => j.pod_signed_by || "—", sortValue: (j) => j.pod_signed_by ?? "" },
   ];
 
   return (
