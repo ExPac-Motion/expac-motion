@@ -63,6 +63,7 @@ import PartnerMailModal from "./partners/PartnerMailModal";
 import PartnerLoginAccess from "./partners/PartnerLoginAccess";
 import PartnerInvoicesStaff from "./partners/PartnerInvoicesStaff";
 import PartnerComplianceStaff from "./partners/PartnerComplianceStaff";
+import SupplierDocumentsShelf from "../components/SupplierDocumentsShelf";
 import SupplierAccountCard, { useSupplierAccount } from "./partners/SupplierAccount";
 import { money } from "../lib/arDocuments";
 import PartnerContactsTab from "./partners/PartnerContactsTab";
@@ -1145,7 +1146,7 @@ function ContactRecord({
     ? null
     : (mirrorSource(kind, record) ?? { kind: kind as PartnerKind, id: record.id });
 
-  type Tab = "overview" | "contacts" | "coverage" | "rates" | "logins" | "invoices" | "compliance" | "mail" | "tasks" | "notes";
+  type Tab = "overview" | "contacts" | "coverage" | "rates" | "logins" | "invoices" | "compliance" | "documents" | "mail" | "tasks" | "notes";
   const tabs: Tab[] = [
     "overview",
     ...(isPartner ? (["contacts"] as Tab[]) : []),
@@ -1154,6 +1155,7 @@ function ContactRecord({
     ...(isPartner && isAdmin ? (["logins"] as Tab[]) : []),
     ...(isPartner ? (["invoices"] as Tab[]) : []),
     ...(isPartner ? (["compliance"] as Tab[]) : []),
+    ...(isPartner ? (["documents"] as Tab[]) : []),
     "mail",
     ...(linkKey ? (["tasks"] as Tab[]) : []),
     ...(kind !== "client" ? (["notes"] as Tab[]) : []),
@@ -1166,6 +1168,7 @@ function ContactRecord({
     logins: "Supplier login",
     invoices: "Invoices",
     compliance: "Compliance",
+    documents: "Supplier Documents",
     mail: "Mail history",
     tasks: "Tasks",
     notes: "Notes",
@@ -1497,6 +1500,12 @@ function ContactRecord({
         {tab === "compliance" && isPartner && (
           <div className="ws-panel">
             <PartnerComplianceStaff kind={kind as PartnerKind} partnerId={record.id} />
+          </div>
+        )}
+
+        {tab === "documents" && isPartner && (
+          <div className="ws-panel">
+            <SupplierDocumentsShelf kind={kind as PartnerKind} partnerId={record.id} side="staff" company={record.company} />
           </div>
         )}
 
