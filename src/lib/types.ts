@@ -1279,6 +1279,18 @@ export interface PartnerSheetLine {
    *  ratio ("1:1", "≤1:1.4" ...). Quotes use the first row (mirrored into
    *  breaks) until automatic picking is added. */
   density?: DensityBand[];
+  /** Transport by area / distance: one row per area ("Local", "City
+   *  centre") or distance band ("0-30 KM"). Priced per shipment. */
+  transport?: TransportBand[];
+}
+/** One area / distance row of a transport rate: the minimum covers the first
+ *  `covers` KG or CBM, then `rate` per KG or CBM after that. */
+export interface TransportBand {
+  label: string;
+  min: number | null;
+  covers: number | null;
+  per: "KG" | "CBM";
+  rate: number | null;
 }
 /** One GW/VOL row on an air rate sheet. */
 export interface DensityBand {

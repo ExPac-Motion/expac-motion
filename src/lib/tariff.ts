@@ -11,6 +11,7 @@ import {
   type PartnerKind,
   type PartnerRateSheet,
   type PartnerSheetLine,
+  type TransportBand,
   type Quote,
   type RateTierId,
   type TariffSheet,
@@ -174,12 +175,43 @@ export function matchingIndex(labels: string[], kg: number): number {
   return best;
 }
 
-/** A partner's rate for one code at a chargeable weight. */
+/** Areas / distance bands a transport line is priced on. */
+export function transportBands(line: PartnerSheetLine | undefined): TransportBand[] {
+  return (line?.transport ?? []).filter((b) => b.label.trim() && (b.min != null || b.rate != null));
+}
+
+/** One transport band's price for the cargo: the minimum covers the first
+ *  `covers` KG / CBM, the rest at `rate` each. No minimum = rate x all. */
+export function transportCost(band: TransportBand, kg: number, cbm: number): number {
+  const qty = band.per === "CBM" ? cbm : kg;
+  const min = Number(band.min ?? 0);
+  const rate = Number(band.rate ?? 0);
+  if (band.min == null) return rate * qty;
+  return min + rate * Math.max(0, qty - Number(band.covers ?? 0));
+}
+
+/** "Min 450.00 for the first 10 KG, then 3.20 per KG" */
+export function transportLabel(b: TransportBand): string {
+  const n = (v: number | null) => Number(v ?? 0).toFixed(2);
+  const then = b.rate != null ? `${n(b.rate)} per ${b.per}` : "";
+  if (b.min == null) return then || "No rate";
+  const first = b.covers ? ` for the first ${Number(b.covers)} ${b.per}` : "";
+  return `Min ${n(b.min)}${first}${then ? `, then ${then}` : ""}`;
+}
+
+/** A partner's rate for one code at a chargeable weight. A transport line
+ *  (by area / distance) returns its whole cost, per shipment. */
 export function partnerRate(
   line: PartnerSheetLine | undefined,
   kg: number,
-): { buy: number; cur: LineCurrency; breakLabel?: string } | null {
+  opts: { cbm?: number; band?: string | null } = {},
+): { buy: number; cur: LineCurrency; breakLabel?: string; perShipment?: boolean } | null {
   if (!line) return null;
+  const bands = transportBands(line);
+  if (bands.length > 0) {
+    const b = bands.find((x) => x.label === opts.band) ?? bands[0];
+    return { buy: transportCost(b, kg, opts.cbm ?? 0), cur: line.cur, breakLabel: b.label, perShipment: true };
+  }
   const breaks = (line.breaks ?? []).filter((b) => b.rate != null);
   if (breaks.length > 0) {
     const i = matchingIndex(

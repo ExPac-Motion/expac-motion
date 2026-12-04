@@ -69,6 +69,9 @@ import {
   isSellOnlyCode,
   partnerIdKey,
   partnerRate,
+  transportBands,
+  transportCost,
+  transportLabel,
   partnerSectionsForIncoterm,
   sectionsForIncoterm,
   sheetIdKey,
@@ -306,6 +309,8 @@ export default function QuoteBuilderPage() {
     ),
   };
   const [pickedSheet, setPickedSheet] = useState<Partial<Record<PartnerKind, string>>>({});
+  // Transport by area / distance: the row Load rates prices on, per partner.
+  const [pickedBand, setPickedBand] = useState<Partial<Record<PartnerKind, string>>>({});
 
   // Adjust state when the loaded quote arrives (React-sanctioned set-state-in-render).
   if (isEdit && existingQ.data && loadedFor !== existingQ.data.id) {
@@ -804,14 +809,16 @@ export default function QuoteBuilderPage() {
         )
           continue;
         const pLine = sheet.lines[item.code];
-        const r = partnerRate(pLine, kg);
+        const r = partnerRate(pLine, kg, { cbm: packTotals.totalCbm, band: pickedBand[kind] });
         if (!r) continue;
         seen.add(item.code);
+        // A transport row is the whole cost for the shipment: one per shipment.
+        const perShipmentUnit = ["KGS", "THC", "CBM", "W/M", "R/T", "PKGS"].includes(item.unit) ? "AWB" : item.unit;
         fresh.push({
           ...newLine(g.category, 0),
           code: item.code,
-          description: item.description,
-          unit: pLine?.unit ?? item.unit,
+          description: r.perShipment ? `${item.description} · ${r.breakLabel}` : item.description,
+          unit: r.perShipment ? perShipmentUnit : pLine?.unit ?? item.unit,
           qty: 1,
           vat_pct: item.vat_pct ?? 0,
           cur: r.cur,
@@ -880,6 +887,35 @@ export default function QuoteBuilderPage() {
     );
     const sheetLabel = (s: PartnerRateSheet) =>
       `${s.route}${s.incoterm ? ` (${s.incoterm})` : ""}`;
+    // Transport rates by area / distance on this sheet: pick the row.
+    const bandLines = sheet ? Object.values(sheet.lines).filter((l) => transportBands(l).length > 0) : [];
+    const bandNames = [...new Set(bandLines.flatMap((l) => transportBands(l).map((b) => b.label)))];
+    const band = bandNames.includes(pickedBand[kind] ?? "") ? (pickedBand[kind] as string) : bandNames[0];
+    const bandCost = (name: string) =>
+      bandLines.reduce((sum, l) => {
+        const b = transportBands(l).find((x) => x.label === name);
+        return b ? sum + transportCost(b, packTotals.chargeable, packTotals.totalCbm) : sum;
+      }, 0);
+    const bandPicker =
+      canRates && draft[key] && bandNames.length > 0 ? (
+        <select
+          className="hint-select"
+          value={band}
+          onChange={(e) => setPickedBand((p) => ({ ...p, [kind]: e.target.value }))}
+          title={bandLines
+            .map((l) => transportBands(l).find((b) => b.label === band))
+            .filter(Boolean)
+            .map((b) => transportLabel(b!))
+            .join("; ")}
+        >
+          {bandNames.map((n) => (
+            <option key={n} value={n}>
+              Area / distance: {n}
+              {packTotals.chargeable > 0 ? ` · ${bandLines[0].cur} ${bandCost(n).toFixed(2)}` : ""}
+            </option>
+          ))}
+        </select>
+      ) : null;
     return (
       <div className="field">
         <label>{PARTNER_LABEL[kind]} (internal only)</label>
@@ -922,6 +958,7 @@ export default function QuoteBuilderPage() {
               : ""}
           </span>
         )}
+        {bandPicker}
       </div>
     );
   }
