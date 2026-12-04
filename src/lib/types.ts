@@ -1370,6 +1370,17 @@ export interface PartnerUser {
   created_at: string;
   last_sign_in_at: string | null;
 }
+/** Supplier record › Logins: a visit or an action by one login (0316). */
+export interface PartnerLoginActivity {
+  at: string;
+  user_id: string;
+  email: string | null;
+  full_name: string | null;
+  action: string;
+  detail: string | null;
+  /** Visits only: last seen on that visit. */
+  until: string | null;
+}
 export interface MyPartner {
   partner_kind: PartnerKind;
   partner_id: string;

@@ -30,6 +30,7 @@ import type {
   PartnerRateSheetDraft,
   PartnerInvite,
   PartnerUser,
+  PartnerLoginActivity,
   MyPartner,
   RateTierId,
   TariffSheet,
@@ -2736,6 +2737,22 @@ export async function listPartnerUsers(
   return unwrap(
     await supabase.rpc("list_partner_users", { p_kind: kind, p_partner_id: partnerId }),
   );
+}
+export async function listPartnerLoginActivity(
+  kind: PartnerKind,
+  partnerId: string,
+): Promise<PartnerLoginActivity[]> {
+  return unwrap(
+    await supabase.rpc("partner_login_activity", { p_kind: kind, p_partner_id: partnerId }),
+  );
+}
+/** Portal visit ping (0316): a sign-in, or the tab still open. Never throws. */
+export async function logPortalVisit(): Promise<void> {
+  try {
+    await supabase.rpc("log_portal_visit", { p_user_agent: navigator.userAgent });
+  } catch {
+    /* before 0316, or offline: nothing to record */
+  }
 }
 /* ---------- Admin Inbox (0134) ---------- */
 const INBOX_LIST_COLS =

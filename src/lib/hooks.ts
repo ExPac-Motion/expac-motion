@@ -2406,6 +2406,13 @@ export function usePartnerUsers(kind: PartnerKind, partnerId: string) {
     queryFn: () => db.listPartnerUsers(kind, partnerId),
   });
 }
+export function usePartnerLoginActivity(kind: PartnerKind, partnerId: string) {
+  return useQuery({
+    queryKey: ["partner_login_activity", kind, partnerId],
+    queryFn: () => db.listPartnerLoginActivity(kind, partnerId),
+    retry: false,
+  });
+}
 export function useSetPartnerAccess() {
   const qc = useQueryClient();
   return useMutation({

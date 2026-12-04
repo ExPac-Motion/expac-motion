@@ -61,6 +61,7 @@ import RateStructures from "./partners/RateStructures";
 import PartnerRateSheets from "./partners/PartnerRateSheets";
 import PartnerMailModal from "./partners/PartnerMailModal";
 import PartnerLoginAccess from "./partners/PartnerLoginAccess";
+import PartnerLoginActivity from "./partners/PartnerLoginActivity";
 import PartnerInvoicesStaff from "./partners/PartnerInvoicesStaff";
 import PartnerComplianceStaff from "./partners/PartnerComplianceStaff";
 import SupplierDocumentsShelf from "../components/SupplierDocumentsShelf";
@@ -1488,6 +1489,7 @@ function ContactRecord({
         {tab === "logins" && isPartner && isAdmin && (
           <div className="panel ws-panel">
             <PartnerLoginAccess kind={kind as PartnerKind} partnerId={record.id} company={record.company} email={record.email} />
+            <PartnerLoginActivity kind={kind as PartnerKind} partnerId={record.id} />
           </div>
         )}
 
