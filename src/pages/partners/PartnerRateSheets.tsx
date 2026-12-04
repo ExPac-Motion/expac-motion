@@ -108,6 +108,7 @@ export default function PartnerRateSheets({
   countries,
   canDelete = true,
   showHistory = false,
+  title = "Rate Sheets",
 }: {
   kind: PartnerKind;
   partnerId: string;
@@ -120,6 +121,8 @@ export default function PartnerRateSheets({
   canDelete?: boolean;
   /** Admin: each sheet's change history (partner_rate_sheet_history). */
   showHistory?: boolean;
+  /** Heading, e.g. a linked record's "Transporter Rate Sheets". */
+  title?: string;
 }) {
   const q = usePartnerRateSheets(kind, partnerId);
   const save = useSavePartnerRateSheet();
@@ -158,7 +161,7 @@ export default function PartnerRateSheets({
   return (
     <section className="rs-wrap">
       <div className="rs-head">
-        <h3>Rate Sheets</h3>
+        <h3>{title}</h3>
         <div style={{ display: "flex", gap: 8 }}>
           {canImportAir && (
             <button type="button" className="btn outline" onClick={() => setImporting(true)}>
@@ -1055,6 +1058,20 @@ export function PartnerSheetEditor({
                         }
                         return out;
                       })}
+                      {kind === "clearing_agent" && g.category === "Customs Clearance, VAT and Duty Charges" && (
+                        // Customs VAT is never a rate: 15% of the customs value,
+                        // paid over as assessed. Shown so the sheet reads complete.
+                        <tr className="rs-fixed-line">
+                          <td>CU-02</td>
+                          <td>Customs VAT</td>
+                          <td>ZAR</td>
+                          <td>—</td>
+                          <td className="num">15%</td>
+                          <td colSpan={2}>
+                            <span className="hint">of the customs value, as assessed</span>
+                          </td>
+                        </tr>
+                      )}
                     </tbody>
                   </table>
                 </div>
