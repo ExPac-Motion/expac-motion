@@ -240,6 +240,7 @@ export default function PartnerShipments({
         ) : (
           <DataTable
             tableKey={`partner-jobs-${view}`}
+            prefsFallbackKey={view === "all" ? undefined : "partner-jobs-all"}
             className="table--compact"
             toolsPortal={toolsSlot}
             columns={[...columns, ...extraShipmentColumns(columns.map((c) => c.key))]}

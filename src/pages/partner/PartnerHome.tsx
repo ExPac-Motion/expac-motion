@@ -521,6 +521,7 @@ export function PartnerQuotes({ demoRfqs }: { demoRfqs?: PartnerRfq[] }) {
         ) : (
           <DataTable
             tableKey={`partner-rfqs-${view}`}
+            prefsFallbackKey={view === "open" ? undefined : "partner-rfqs-open"}
             className="table--compact"
             toolsPortal={toolsSlot}
             columns={columns}
