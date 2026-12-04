@@ -26,12 +26,15 @@ import {
   type PartnerRateSheetChange,
   type PartnerRateSheetDraft,
   type PartnerSheetLine,
+  type TransportBand,
 } from "../../lib/types";
 import {
   codeSource,
   ddmmyyyy,
   PARTNER_LABEL,
   partnerSectionsForIncoterm,
+  transportBands,
+  transportLabel,
   worksheetGroups,
 } from "../../lib/tariff";
 import { itemCur } from "../../lib/chargeCatalog";
@@ -63,7 +66,10 @@ const placesIn = (country: string | null) =>
   LOCODES.filter((l) => !country || l.country === country).map(locodeLabel);
 
 const fmt = (n: number) =>
-  n.toLocaleString("en-ZA", { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+  n.toLocaleString("en-ZA", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 3,
+  });
 
 const AIR_BREAKS = ["0-45KG", "0-100KG", "0-300KG", "0-500KG", "0-1000KG"];
 const TIER_BREAKS = ["1-299KG", "300-499KG", "500-1000KG"];
@@ -96,7 +102,13 @@ function sheetModes(modes: string[] | null | undefined, have: string[] = []): st
 /** Codes that carry a rate on the sheet. */
 function filledCodes(s: Pick<PartnerRateSheet, "lines">): string[] {
   return Object.entries(s.lines)
-    .filter(([, l]) => l.buy != null || (l.breaks ?? []).some((b) => b.rate != null) || (l.density ?? []).length > 0)
+    .filter(
+      ([, l]) =>
+        l.buy != null ||
+        (l.breaks ?? []).some((b) => b.rate != null) ||
+        (l.density ?? []).length > 0 ||
+        transportBands(l).length > 0,
+    )
     .map(([code]) => code);
 }
 
@@ -136,9 +148,10 @@ export default function PartnerRateSheets({
   const [picked, setTab] = useState<string>("");
   const tab = tabs.includes(picked) ? picked : tabs[0];
   const shown = all.filter((s) => s.mode === tab);
-  const [editing, setEditing] = useState<{ id?: string; draft: PartnerRateSheetDraft } | null>(
-    null,
-  );
+  const [editing, setEditing] = useState<{
+    id?: string;
+    draft: PartnerRateSheetDraft;
+  } | null>(null);
   // Agents' air freight: paste a whole block of airline rates from Excel (0256).
   const canImportAir = kind === "agent" && !!tab && isAirMode(tab);
   const [importing, setImporting] = useState(false);
@@ -212,13 +225,11 @@ export default function PartnerRateSheets({
         })}
       </div>
       {q.isError ? (
-        <p className="hint">
-          Rate sheets aren't available yet, run migration 0119 in Supabase.
-        </p>
+        <p className="hint">Rate sheets aren't available yet, run migration 0119 in Supabase.</p>
       ) : shown.length === 0 ? (
         <p className="hint">
-          No {tab} rate sheets for {partnerName} yet. Add one per trade route, using the same
-          charge codes as the Quote Builder.
+          No {tab} rate sheets for {partnerName} yet. Add one per trade route, using the same charge
+          codes as the Quote Builder.
         </p>
       ) : (
         shown.map((s) => (
@@ -369,6 +380,29 @@ function SheetCard({
                 g.items.flatMap((item) => {
                   const l = s.lines[item.code];
                   const breaks = (l.breaks ?? []).filter((b) => b.rate != null);
+                  const bands = transportBands(l);
+                  if (bands.length > 0)
+                    return [
+                      <tr key={item.code}>
+                        <td className="c-code">{item.code}</td>
+                        <td>{item.description}</td>
+                        <td className="c-cur">{l.cur}</td>
+                        <td className="c-unit">Per shipment</td>
+                        <td className="num">
+                          <span className="hint">By area / KM ↓</span>
+                        </td>
+                      </tr>,
+                      ...bands.map((b, i) => (
+                        <tr key={`${item.code}-t${i}`}>
+                          <td />
+                          <td className="hint">↳ {b.label}</td>
+                          <td className="c-cur">{l.cur}</td>
+                          <td className="c-unit" colSpan={2} style={{ textAlign: "right" }}>
+                            {transportLabel(b)}
+                          </td>
+                        </tr>
+                      )),
+                    ];
                   if ((l.density ?? []).length > 0)
                     return [
                       <tr key={item.code}>
@@ -526,7 +560,10 @@ export function PartnerSheetEditor({
   // transport + local warehousing, clearing agent: customs), for the mode.
   const groupsFor = (mode: string) =>
     worksheetGroups(mode, { sellOnly: false })
-      .map((g) => ({ ...g, items: g.items.filter((i) => codeSource(i.code, g.category) === kind) }))
+      .map((g) => ({
+        ...g,
+        items: g.items.filter((i) => codeSource(i.code, g.category) === kind),
+      }))
       .filter((g) => g.items.length > 0);
   const groups = groupsFor(d.mode);
   // The sheet's incoterm decides which of those sections it prices (an
@@ -546,7 +583,10 @@ export function PartnerSheetEditor({
   const line = (code: string, cur: LineCurrency): PartnerSheetLine =>
     d.lines[code] ?? { buy: null, cur };
   const setLine = (code: string, cur: LineCurrency, p: Partial<PartnerSheetLine>) =>
-    setD((x) => ({ ...x, lines: { ...x.lines, [code]: { ...line(code, cur), ...p } } }));
+    setD((x) => ({
+      ...x,
+      lines: { ...x.lines, [code]: { ...line(code, cur), ...p } },
+    }));
 
   function changeMode(mode: string) {
     setD({ ...d, mode });
@@ -555,7 +595,9 @@ export function PartnerSheetEditor({
     setRows(keep.length ? keep : valid);
   }
   function addRow(category: string) {
-    const next = groups.find((g) => g.category === category)?.items.find((i) => !rows.includes(i.code));
+    const next = groups
+      .find((g) => g.category === category)
+      ?.items.find((i) => !rows.includes(i.code));
     if (next) setRows([...rows, next.code]);
   }
   function changeRow(from: string, to: string) {
@@ -587,8 +629,11 @@ export function PartnerSheetEditor({
       const breaks = (l.breaks ?? []).filter((b) => b.label.trim() && b.rate != null);
       const unit = l.unit ? { unit: l.unit } : {};
       const density = cleanBands(l.density);
+      const transport = transportBands(l);
+      // Transport by area / distance: priced per shipment from the rows.
+      if (transport.length > 0) lines[code] = { buy: null, cur: l.cur, transport, ...unit };
       // GW/VOL rows: quotes price on the first row (1:1) through breaks.
-      if (density.length > 0)
+      else if (density.length > 0)
         lines[code] = {
           buy: null,
           cur: l.cur,
@@ -600,7 +645,8 @@ export function PartnerSheetEditor({
       else if (l.buy != null) lines[code] = { buy: l.buy, cur: l.cur, ...unit };
     }
     const air = isAirMode(d.mode);
-    const text = (v: string | null | undefined) => (air && v?.trim() ? v.trim().toUpperCase() : null);
+    const text = (v: string | null | undefined) =>
+      air && v?.trim() ? v.trim().toUpperCase() : null;
     onSave({
       ...d,
       route: d.route.trim(),
@@ -705,7 +751,10 @@ export function PartnerSheetEditor({
           </div>
           <div className="field">
             <label>Valid from</label>
-            <DateInput value={d.valid_from} onChange={(v) => setD({ ...d, valid_from: v || null })} />
+            <DateInput
+              value={d.valid_from}
+              onChange={(v) => setD({ ...d, valid_from: v || null })}
+            />
           </div>
           <div className="field">
             <label>Valid until</label>
@@ -751,7 +800,12 @@ export function PartnerSheetEditor({
                   placeholder="e.g. CA, SQ, TK, KM"
                   maxLength={3}
                   value={d.carrier ?? ""}
-                  onChange={(e) => setD({ ...d, carrier: e.target.value.toUpperCase() || null })}
+                  onChange={(e) =>
+                    setD({
+                      ...d,
+                      carrier: e.target.value.toUpperCase() || null,
+                    })
+                  }
                 />
               </div>
               <div className="field">
@@ -759,7 +813,12 @@ export function PartnerSheetEditor({
                 <input
                   placeholder="e.g. CAN-SIN-JNB"
                   value={d.routing ?? ""}
-                  onChange={(e) => setD({ ...d, routing: e.target.value.toUpperCase() || null })}
+                  onChange={(e) =>
+                    setD({
+                      ...d,
+                      routing: e.target.value.toUpperCase() || null,
+                    })
+                  }
                 />
               </div>
               <div className="field">
@@ -767,7 +826,12 @@ export function PartnerSheetEditor({
                 <input
                   placeholder="e.g. DAILY, D13456"
                   value={d.frequency ?? ""}
-                  onChange={(e) => setD({ ...d, frequency: e.target.value.toUpperCase() || null })}
+                  onChange={(e) =>
+                    setD({
+                      ...d,
+                      frequency: e.target.value.toUpperCase() || null,
+                    })
+                  }
                 />
               </div>
             </>
@@ -775,7 +839,9 @@ export function PartnerSheetEditor({
         </div>
 
         {shown.length === 0 && (
-          <p className="hint">ExPac has no {PARTNER_LABEL[kind].toLowerCase()} charges for {d.mode}.</p>
+          <p className="hint">
+            ExPac has no {PARTNER_LABEL[kind].toLowerCase()} charges for {d.mode}.
+          </p>
         )}
         {shown.map((g) => {
           const codes = g.items.filter((i) => rows.includes(i.code));
@@ -803,11 +869,12 @@ export function PartnerSheetEditor({
                   <table className="charge-table tier-table">
                     <colgroup>
                       <col style={{ width: "13.7%" }} />
-                      <col style={{ width: "27.4%" }} />
+                      <col style={{ width: "21.4%" }} />
+                      <col style={{ width: "12.7%" }} />
+                      <col style={{ width: "12.7%" }} />
                       <col style={{ width: "13.7%" }} />
-                      <col style={{ width: "13.7%" }} />
-                      <col style={{ width: "13.7%" }} />
-                      <col style={{ width: "13.8%" }} />
+                      <col style={{ width: "7%" }} />
+                      <col style={{ width: "14.8%" }} />
                       <col style={{ width: "4%" }} />
                     </colgroup>
                     <thead>
@@ -817,6 +884,7 @@ export function PartnerSheetEditor({
                         <th>Cur</th>
                         <th>Unit</th>
                         <th className="num">Rate</th>
+                        <th className="num">VAT</th>
                         <th />
                         <th />
                       </tr>
@@ -827,7 +895,8 @@ export function PartnerSheetEditor({
                         const l = line(item.code, cur);
                         const density = l.density;
                         // With GW/VOL rows the grid below holds the rates, not breaks.
-                        const breaks = density ? undefined : l.breaks;
+                        const transport = l.transport;
+                        const breaks = density || transport ? undefined : l.breaks;
                         const canDensity = item.code === AIR_FREIGHT_CODE && isAirMode(d.mode);
                         const unit = l.unit ?? item.unit;
                         const out = [
@@ -887,6 +956,8 @@ export function PartnerSheetEditor({
                             <td className="num">
                               {density ? (
                                 <span className="hint">By GW/VOL ↓</span>
+                              ) : transport ? (
+                                <span className="hint">By area / KM ↓</span>
                               ) : breaks ? (
                                 <span className="hint">By weight ↓</span>
                               ) : (
@@ -903,66 +974,103 @@ export function PartnerSheetEditor({
                                 />
                               )}
                             </td>
+                            <td className="num" title="VAT ExPac charges on this code">
+                              {item.vat_pct ?? 0}%
+                            </td>
                             <td>
-                              {density ? (
-                                <button
-                                  type="button"
-                                  className="btn small ghost"
-                                  title="Back to plain weight breaks"
-                                  onClick={() =>
-                                    setLine(item.code, cur, {
-                                      density: undefined,
-                                      breaks: density[0]?.breaks ?? undefined,
-                                    })
-                                  }
-                                >
-                                  Weight breaks
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  className="btn small ghost"
-                                  title={
-                                    breaks
-                                      ? "Back to one flat rate"
-                                      : "Rates by chargeable weight (e.g. 0-45KG, 0-100KG)"
-                                  }
-                                  onClick={() =>
-                                    setLine(item.code, cur, {
-                                      breaks: breaks
-                                        ? undefined
-                                        : (unit === "KGS" ? AIR_BREAKS : TIER_BREAKS).map(
-                                            (label) => ({ label, rate: null }),
-                                          ),
-                                    })
-                                  }
-                                >
-                                  {breaks ? "Flat rate" : "Weight breaks"}
-                                </button>
-                              )}
-                              {canDensity && !density && (
-                                <button
-                                  type="button"
-                                  className="btn small ghost"
-                                  title="Rates per GW/VOL ratio (1:1, ≤1:1.4 …) and weight break"
-                                  onClick={() =>
-                                    setLine(item.code, cur, {
-                                      breaks: undefined,
-                                      density: [
-                                        {
-                                          label: "1:1",
-                                          breaks: DEFAULT_DENSITY_BREAKS.map((label) => ({
-                                            label,
-                                            rate: null,
-                                          })),
-                                        },
-                                      ],
-                                    })
-                                  }
-                                >
-                                  GW/VOL
-                                </button>
-                              )}
+                              <div className="rs-line-btns">
+                                {transport ? (
+                                  <button
+                                    type="button"
+                                    className="btn small ghost"
+                                    title="Back to one flat rate"
+                                    onClick={() =>
+                                      setLine(item.code, cur, {
+                                        transport: undefined,
+                                      })
+                                    }
+                                  >
+                                    Flat rate
+                                  </button>
+                                ) : density ? (
+                                  <button
+                                    type="button"
+                                    className="btn small ghost"
+                                    title="Back to plain weight breaks"
+                                    onClick={() =>
+                                      setLine(item.code, cur, {
+                                        density: undefined,
+                                        breaks: density[0]?.breaks ?? undefined,
+                                      })
+                                    }
+                                  >
+                                    Weight breaks
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="btn small ghost"
+                                    title={
+                                      breaks
+                                        ? "Back to one flat rate"
+                                        : "Rates by chargeable weight (e.g. 0-45KG, 0-100KG)"
+                                    }
+                                    onClick={() =>
+                                      setLine(item.code, cur, {
+                                        breaks: breaks
+                                          ? undefined
+                                          : (unit === "KGS" ? AIR_BREAKS : TIER_BREAKS).map(
+                                              (label) => ({
+                                                label,
+                                                rate: null,
+                                              }),
+                                            ),
+                                      })
+                                    }
+                                  >
+                                    {breaks ? "Flat rate" : "Weight breaks"}
+                                  </button>
+                                )}
+                                {kind === "transporter" && !transport && (
+                                  <button
+                                    type="button"
+                                    className="btn small ghost"
+                                    title="Rates per area or distance: a minimum for the first KG / CBM, then per KG / CBM"
+                                    onClick={() =>
+                                      setLine(item.code, cur, {
+                                        breaks: undefined,
+                                        density: undefined,
+                                        transport: DEFAULT_TRANSPORT_BANDS.map((x) => ({ ...x })),
+                                      })
+                                    }
+                                  >
+                                    Areas / KM
+                                  </button>
+                                )}
+                                {canDensity && !density && (
+                                  <button
+                                    type="button"
+                                    className="btn small ghost"
+                                    title="Rates per GW/VOL ratio (1:1, ≤1:1.4 …) and weight break"
+                                    onClick={() =>
+                                      setLine(item.code, cur, {
+                                        breaks: undefined,
+                                        density: [
+                                          {
+                                            label: "1:1",
+                                            breaks: DEFAULT_DENSITY_BREAKS.map((label) => ({
+                                              label,
+                                              rate: null,
+                                            })),
+                                          },
+                                        ],
+                                      })
+                                    }
+                                  >
+                                    GW/VOL
+                                  </button>
+                                )}
+                              </div>
                             </td>
                             <td>
                               <button
@@ -979,10 +1087,27 @@ export function PartnerSheetEditor({
                         if (density) {
                           out.push(
                             <tr key={`${item.code}-density`}>
-                              <td colSpan={7} className="ar-cell">
+                              <td colSpan={8} className="ar-cell">
                                 <DensityGrid
                                   bands={density}
                                   onChange={(bands) => setLine(item.code, cur, { density: bands })}
+                                />
+                              </td>
+                            </tr>,
+                          );
+                        }
+                        if (transport) {
+                          out.push(
+                            <tr key={`${item.code}-transport`}>
+                              <td colSpan={8} className="ar-cell">
+                                <TransportGrid
+                                  bands={transport}
+                                  cur={l.cur}
+                                  onChange={(bands) =>
+                                    setLine(item.code, cur, {
+                                      transport: bands,
+                                    })
+                                  }
                                 />
                               </td>
                             </tr>,
@@ -1017,12 +1142,18 @@ export function PartnerSheetEditor({
                                     onChange={(e) =>
                                       setLine(item.code, cur, {
                                         breaks: breaks.map((x, j) =>
-                                          j === i ? { ...x, rate: numOrNull(e.target.value) } : x,
+                                          j === i
+                                            ? {
+                                                ...x,
+                                                rate: numOrNull(e.target.value),
+                                              }
+                                            : x,
                                         ),
                                       })
                                     }
                                   />
                                 </td>
+                                <td />
                                 <td>
                                   {i === breaks.length - 1 && (
                                     <button
@@ -1058,20 +1189,6 @@ export function PartnerSheetEditor({
                         }
                         return out;
                       })}
-                      {kind === "clearing_agent" && g.category === "Customs Clearance, VAT and Duty Charges" && (
-                        // Customs VAT is never a rate: 15% of the customs value,
-                        // paid over as assessed. Shown so the sheet reads complete.
-                        <tr className="rs-fixed-line">
-                          <td>CU-02</td>
-                          <td>Customs VAT</td>
-                          <td>ZAR</td>
-                          <td>—</td>
-                          <td className="num">15%</td>
-                          <td colSpan={2}>
-                            <span className="hint">of the customs value, as assessed</span>
-                          </td>
-                        </tr>
-                      )}
                     </tbody>
                   </table>
                 </div>
@@ -1080,11 +1197,19 @@ export function PartnerSheetEditor({
           );
         })}
         <p className="hint">
-          Only ExPac's charge codes for your services are listed, add the lines you charge, ✕ the ones
-          you don't. Weight breaks are picked by the quote's chargeable weight, 35 kg uses 0-45KG.
+          Only ExPac's charge codes for your services are listed, add the lines you charge, ✕ the
+          ones you don't. Weight breaks are picked by the quote's chargeable weight, 35 kg uses
+          0-45KG.
         </p>
 
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 12 }}>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "flex-end",
+            gap: 8,
+            marginTop: 12,
+          }}
+        >
           <button type="button" className="btn outline" onClick={onClose}>
             Cancel
           </button>
@@ -1094,5 +1219,146 @@ export function PartnerSheetEditor({
         </div>
       </form>
     </Modal>
+  );
+}
+
+const DEFAULT_TRANSPORT_BANDS: TransportBand[] = [
+  { label: "Local", min: null, covers: 10, per: "KG", rate: null },
+  { label: "City centre", min: null, covers: 10, per: "KG", rate: null },
+  { label: "0-30 KM", min: null, covers: 1, per: "CBM", rate: null },
+  { label: "0-60 KM", min: null, covers: 1, per: "CBM", rate: null },
+  { label: "0-120 KM", min: null, covers: 1, per: "CBM", rate: null },
+];
+
+/** Transport rates by area / distance: each row a minimum for the first
+ *  KG / CBM, then a rate per KG / CBM after that. The quote picks a row. */
+function TransportGrid({
+  bands,
+  cur,
+  onChange,
+}: {
+  bands: TransportBand[];
+  cur: string;
+  onChange: (bands: TransportBand[]) => void;
+}) {
+  const set = (i: number, p: Partial<TransportBand>) =>
+    onChange(bands.map((b, j) => (j === i ? { ...b, ...p } : b)));
+  return (
+    <div className="tr-grid">
+      <table className="charge-table">
+        <colgroup>
+          <col style={{ width: "26%" }} />
+          <col style={{ width: "17%" }} />
+          <col style={{ width: "17%" }} />
+          <col style={{ width: "17%" }} />
+          <col style={{ width: "17%" }} />
+          <col style={{ width: "6%" }} />
+        </colgroup>
+        <thead>
+          <tr>
+            <th>Area / distance</th>
+            <th className="num">Minimum ({cur})</th>
+            <th className="num">Covers first</th>
+            <th>Then per</th>
+            <th className="num">Rate ({cur})</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {bands.map((b, i) => (
+            <tr key={i}>
+              <td>
+                <input
+                  value={b.label}
+                  placeholder="e.g. Local, 0-30 KM"
+                  onChange={(e) => set(i, { label: e.target.value })}
+                />
+              </td>
+              <td className="num">
+                <input
+                  type="number"
+                  step="0.01"
+                  value={b.min ?? ""}
+                  placeholder="—"
+                  onChange={(e) => set(i, { min: numOrNull(e.target.value) })}
+                />
+              </td>
+              <td className="num">
+                <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={b.covers ?? ""}
+                    placeholder="0"
+                    onChange={(e) => set(i, { covers: numOrNull(e.target.value) })}
+                  />
+                  <span className="hint">{b.per}</span>
+                </div>
+              </td>
+              <td>
+                <select
+                  value={b.per}
+                  onChange={(e) => set(i, { per: e.target.value as TransportBand["per"] })}
+                >
+                  <option value="KG">KG</option>
+                  <option value="CBM">CBM</option>
+                </select>
+              </td>
+              <td className="num">
+                <input
+                  type="number"
+                  step="0.001"
+                  value={b.rate ?? ""}
+                  placeholder="—"
+                  onChange={(e) => set(i, { rate: numOrNull(e.target.value) })}
+                />
+              </td>
+              <td>
+                <button
+                  type="button"
+                  className="row-icon-btn"
+                  title="Remove this row"
+                  onClick={() => onChange(bands.filter((_, j) => j !== i))}
+                >
+                  ✕
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: 12,
+          marginTop: 6,
+        }}
+      >
+        <span className="hint">
+          Cost = Minimum + Rate × the KG or CBM above what the minimum covers. No minimum = Rate ×
+          all of it. The quote picks the row.
+        </span>
+        <button
+          type="button"
+          className="btn small outline"
+          onClick={() =>
+            onChange([
+              ...bands,
+              {
+                label: "",
+                min: null,
+                covers: bands.at(-1)?.covers ?? null,
+                per: bands.at(-1)?.per ?? "KG",
+                rate: null,
+              },
+            ])
+          }
+        >
+          + Add row
+        </button>
+      </div>
+    </div>
   );
 }

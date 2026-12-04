@@ -17094,3 +17094,10 @@ select.job-owner {
   padding: 5px 8px;
   background: var(--white);
 }
+
+/* Rate sheet editor: a line's mode buttons (Weight breaks, Areas / KM, GW/VOL) wrap. */
+.rs-line-btns { display: flex; flex-wrap: wrap; gap: 2px 4px; white-space: normal; }
+.rs-line-btns .btn { white-space: nowrap; }
+/* Transport by area / distance grid under a transporter's line. */
+.tr-grid { padding: 6px 0 10px; }
+.tr-grid .charge-table input, .tr-grid .charge-table select { width: 100%; }
