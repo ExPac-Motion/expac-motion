@@ -21,6 +21,7 @@ import PartnerRateSheets from "../partners/PartnerRateSheets";
 import BrokerDesk from "./BrokerDesk";
 import PartnerInvoices from "./PartnerInvoices";
 import PartnerGallery from "./PartnerGallery";
+import PartnerDocuments from "./PartnerDocuments";
 import { usePartnerBookings } from "../../lib/partnerBookings";
 import HubGrid from "../../components/HubGrid";
 import { useHubItems } from "../../lib/hub";
@@ -135,6 +136,12 @@ export function PartnerTrackingRoute() {
 export function PartnerInvoicesRoute() {
   const { me } = usePartnerCtx();
   return <PartnerInvoices company={me.company || "Your company"} />;
+}
+
+export function PartnerDocumentsRoute() {
+  const { me } = usePartnerCtx();
+  const readOnly = partnerPreviewActive(useMyProfile().data);
+  return <PartnerDocuments kind={me.partner_kind} partnerId={me.partner_id} readOnly={readOnly} />;
 }
 
 export function PartnerComplianceRoute() {
@@ -263,7 +270,7 @@ export default function PartnerPortalPage() {
   // Until the NDA is accepted only Compliance, the Hub and rate sheets open
   // (the database returns no shipments either). No migration yet = no gate.
   const gated = complianceQ.data ? !complianceQ.data.ok : false;
-  const gateOpen = ["/partner/compliance", "/partner/hub", "/partner/gallery", "/partner/rates"].some((p) => isActive(p, pathname));
+  const gateOpen = ["/partner/compliance", "/partner/documents", "/partner/hub", "/partner/gallery", "/partner/rates"].some((p) => isActive(p, pathname));
   const toSign = (complianceQ.data?.documents ?? []).filter(needsSigning).length;
   // Inside the 3-day signing window (0308): open, with a sign-by reminder.
   const signBy = complianceQ.data?.ok && !complianceQ.data.preview ? complianceQ.data.sign_by ?? null : null;
@@ -286,6 +293,7 @@ export default function PartnerPortalPage() {
       : []),
     { to: "/partner/rates", label: "Rate Sheets", icon: "tariff" },
     { to: "/partner/compliance", label: "Compliance", icon: "compliance", badge: toSign },
+    { to: "/partner/documents", label: "Supplier Documents", icon: "documents" },
     { to: "/partner/hub", label: "Information Hub", icon: "hub" },
     { to: "/partner/gallery", label: "Gallery", icon: "gallery" },
   ];

@@ -17002,3 +17002,76 @@ select.job-owner {
 .pt-gallery-nav.next {
   right: 16px;
 }
+
+/* Supplier Documents (0313): supplier portal page + supplier record tab */
+.sdoc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.sdoc-panel .panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sdoc-panel .panel-head h3 {
+  margin: 0;
+}
+.sdoc-sub {
+  margin: 4px 0 12px;
+}
+.sdoc-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.sdoc-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--white);
+}
+.sdoc-ico {
+  font-size: 1.3rem;
+  line-height: 1;
+}
+.sdoc-main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.sdoc-panel .sdoc-title {
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: var(--ink);
+  text-decoration: none;
+  text-align: left;
+  padding: 0;
+}
+.sdoc-panel .sdoc-title:hover {
+  color: var(--teal-ink);
+  text-decoration: underline;
+}
+.sdoc-main .hint {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.sdoc-notes {
+  font-size: 0.82rem;
+  color: var(--muted);
+  white-space: pre-wrap;
+}
+.sdoc-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}

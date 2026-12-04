@@ -110,6 +110,7 @@ const EMOJI: Record<string, string> = {
   hub: "📚",
   gallery: "🖼️",
   compliance: "🛡️",
+  documents: "📂",
   calendar: "📅",
   plane: "✈️",
   ship: "🚢",
