@@ -22,6 +22,7 @@ import { partnerFeatureTips } from "./partnerTips";
 import { needsSigning, usePartnerCompliance } from "../../lib/compliance";
 import {
   partnerRfqStatus,
+  serviceLabel,
   usePartnerRfqs,
   usePartnerShipments,
   type PartnerRfq,
@@ -102,6 +103,7 @@ function weekAhead(rows: PartnerShipmentRow[]) {
 export function PartnerDashboard({
   kind,
   company,
+  greeting,
   onOpen,
   onTab,
   demoRows,
@@ -109,6 +111,8 @@ export function PartnerDashboard({
 }: {
   kind: PartnerKind;
   company?: string;
+  /** "Good morning, Li Wei": the person logged in, as on the customer portal. */
+  greeting?: string;
   onOpen: (id: string) => void;
   onTab: (t: DashTab) => void;
   demoRows?: PartnerShipmentRow[];
@@ -166,7 +170,7 @@ export function PartnerDashboard({
     <>
       <PageHeader
         eyebrow={new Date().toLocaleDateString("en-ZA", { weekday: "long", day: "numeric", month: "long" })}
-        title={`Good ${hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening"}${company ? `, ${company}` : ""}`}
+        title={greeting || `Good ${hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening"}${company ? `, ${company}` : ""}`}
         center={<PortalTip pending={pendingTips} features={features} look="motion" />}
       />
       <div className="pp-top">
@@ -346,6 +350,7 @@ export function PartnerTracking({
       ),
       sortValue: (r) => r.reference,
     },
+    { key: "service", header: "Service", width: 160, render: (r) => <span className="ps-service">{serviceLabel(r.services)}</span>, sortValue: (r) => serviceLabel(r.services) },
     { key: "mode", header: "Mode", width: 140, render: (r) => r.mode || "-", sortValue: (r) => r.mode ?? "" },
     { key: "status", header: "Status", width: 150, render: (r) => <StatusPill status={r.shipment_status} mode={r.mode} />, sortValue: (r) => r.shipment_status ?? "" },
     ...(kind === "transporter"

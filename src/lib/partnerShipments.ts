@@ -42,6 +42,8 @@ export interface PartnerShipmentRow {
   gross_kg?: number | null;
   cbm?: number | null;
   /** 0309: party names (hidden until the partner accepts the shipment). */
+  /** 0314: what ExPac needs from this supplier on the shipment. */
+  services?: PartnerService[];
   shipper_name?: string | null;
   consignee_name?: string | null;
   /** Latest position (0244), for the dashboard map. */
@@ -122,6 +124,9 @@ export interface PartnerTracking {
 export interface PartnerShipment {
   id: string;
   partner_kind: PartnerKind;
+  /** 0314: the services and the roles this login has on the shipment. */
+  services?: PartnerService[];
+  roles?: PartnerKind[];
   reference: string;
   shipment_kind: string | null;
   master_reference: string | null;
@@ -188,6 +193,30 @@ export const PARTNER_DOC_SLOTS: Record<PartnerKind, string[]> = {
   destination_agent: ["Arrival Notification (ANF)", "Proof of Delivery", "Supplier Invoice"],
   clearing_agent: ["Customs Release Note", "Customs Entry", "Supplier Invoice"],
 };
+
+/** 0314: what ExPac needs from a supplier on a shipment. */
+export type PartnerService = "forwarding" | "clearing" | "delivery" | "destination";
+const SERVICE_NAME: Record<PartnerService, string> = {
+  forwarding: "Forwarding",
+  clearing: "Clearing",
+  delivery: "Delivery",
+  destination: "Destination handling",
+};
+/** "Clearing & Delivery", "Clearing only", "Delivery only", "Forwarding"... */
+export function serviceLabel(services: PartnerService[] | null | undefined): string {
+  const s = (services ?? []).filter((x) => SERVICE_NAME[x]);
+  if (s.length === 0) return "-";
+  if (s.length === 1) return s[0] === "clearing" || s[0] === "delivery" ? `${SERVICE_NAME[s[0]]} only` : SERVICE_NAME[s[0]];
+  return s.map((x) => SERVICE_NAME[x]).join(" & ");
+}
+const uniq = (a: string[]) => [...new Set(a)];
+/** Statuses / document types / expected documents for every role on a shipment. */
+export const statusesForRoles = (roles: PartnerKind[], mode: string | null | undefined) => uniq(roles.flatMap((r) => partnerStatuses(r, mode)));
+export const docTypesForRoles = (roles: PartnerKind[]) => {
+  const all = uniq(roles.flatMap((r) => PARTNER_DOC_TYPES[r]));
+  return [...all.filter((t) => t !== "Other"), ...(all.includes("Other") ? ["Other"] : [])];
+};
+export const docSlotsForRoles = (roles: PartnerKind[]) => uniq(roles.flatMap((r) => PARTNER_DOC_SLOTS[r]));
 
 /** Document types each partner kind may upload (partner_add_document). */
 export const PARTNER_DOC_TYPES: Record<PartnerKind, string[]> = {
