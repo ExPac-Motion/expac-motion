@@ -24,11 +24,11 @@ import { aisRoute } from "../../lib/trackRoute";
 import { shipmentStatusSlug, type PartnerKind } from "../../lib/types";
 import {
   isMissingPartnerShipments,
-  PARTNER_DOC_SLOTS,
-  PARTNER_DOC_TYPES,
-  partnerStatuses,
+  docSlotsForRoles,
+  docTypesForRoles,
+  serviceLabel,
+  statusesForRoles,
   respondToShipment,
-  PARTNER_STATUSES,
   sendPartnerMessage,
   updatePartnerShipment,
   uploadPartnerDocument,
@@ -89,6 +89,7 @@ export default function PartnerShipments({
   const setOpenId = (id: string | null) => (onOpen ? onOpen(id) : setOpenLocal(id));
   const [view, setView] = useState<"active" | "delivered" | "all">("all");
   const [modeTab, setModeTab] = useState<ModeTab>("all");
+  const [service, setService] = useState("all");
   const [search, setSearch] = useState("");
   const [toolsSlot, setToolsSlot] = useState<HTMLDivElement | null>(null);
   const all = useMemo(() => demoRows ?? q.data ?? [], [demoRows, q.data]);
@@ -96,6 +97,7 @@ export default function PartnerShipments({
   const rows = all
     .filter((r) => (view === "all" ? true : view === "delivered" ? r.completed : !r.completed))
     .filter((r) => modeTab === "all" || modeOf(r.mode) === modeTab)
+    .filter((r) => service === "all" || serviceLabel(r.services) === service)
     .filter(
       (r) =>
         !needle ||
@@ -105,6 +107,9 @@ export default function PartnerShipments({
     )
     // Shipments waiting for an answer first.
     .sort((a, b) => Number(b.acceptance === "pending") - Number(a.acceptance === "pending"));
+
+  // Service filter, only when this supplier has more than one kind of job.
+  const serviceOptions = [...new Set(all.map((r) => serviceLabel(r.services)).filter((x) => x !== "-"))].sort();
 
   const columns: DataColumn<PartnerShipmentRow>[] = [
     {
@@ -132,6 +137,7 @@ export default function PartnerShipments({
       ),
       sortValue: (r) => r.reference,
     },
+    { key: "service", header: "Service", width: 160, render: (r) => <span className="ps-service">{serviceLabel(r.services)}</span>, sortValue: (r) => serviceLabel(r.services) },
     { key: "mode", header: "Mode", width: 140, render: (r) => r.mode || "-", sortValue: (r) => r.mode ?? "" },
     { key: "inco", header: "Incoterm", width: 90, render: (r) => r.incoterms || "-", sortValue: (r) => r.incoterms ?? "" },
     {
@@ -215,6 +221,16 @@ export default function PartnerShipments({
                 </button>
               ))}
             </div>
+            {serviceOptions.length > 1 && (
+              <select className="ps-service-filter" value={service} onChange={(e) => setService(e.target.value)} aria-label="Service">
+                <option value="all">All services</option>
+                {serviceOptions.map((o) => (
+                  <option key={o} value={o}>
+                    {o}
+                  </option>
+                ))}
+              </select>
+            )}
           </>
         }
         count={!demoRows && q.isLoading ? undefined : `${rows.length} shipment${rows.length === 1 ? "" : "s"}`}
@@ -284,6 +300,15 @@ function ShipmentBody({ s, kind, demo }: { s: PartnerShipment; kind: PartnerKind
   const save = usePartnerMutation((p: PartnerUpdate) => (demo ? Promise.resolve() : updatePartnerShipment(s.id, p)));
   const air = isAir(s.mode);
   const pending = s.acceptance === "pending";
+  // 0314: every role this login has on the shipment (e.g. clearing + delivery).
+  const roles: PartnerKind[] = s.roles?.length ? s.roles : [kind];
+  const deliveryOnly = roles.every((r) => r === "transporter");
+  const statuses = statusesForRoles(roles, s.mode);
+  const delayKind: PartnerKind = roles.includes("agent")
+    ? "agent"
+    : roles.includes("transporter") || roles.includes("destination_agent")
+      ? "transporter"
+      : "clearing_agent";
   const run = async (p: PartnerUpdate, ok: string) => {
     try {
       await save.mutateAsync(p);
@@ -309,14 +334,14 @@ function ShipmentBody({ s, kind, demo }: { s: PartnerShipment; kind: PartnerKind
     ["Delivery Date", d(s.delivery_date)],
     ...(!air && s.container_type ? ([["Container Type", s.container_type]] as [string, string][]) : []),
   ];
-  if (kind !== "transporter") {
+  if (!deliveryOnly) {
     facts.push(
       [air ? "Airline" : "Carrier", dash(s.carrier_name ?? s.shipping_line)],
       [air ? "Flight" : "Vessel / Voyage", dash([s.vessel_name, s.voyage_no].filter(Boolean).join(" / "))],
       [air ? "MAWB" : "MBL", dash(s.awb_mbl)],
     );
   }
-  if (!air) facts.push(["Container / Seal", dash([s.container_no, kind !== "transporter" ? s.seal_no : null].filter(Boolean).join(" / "))]);
+  if (!air) facts.push(["Container / Seal", dash([s.container_no, !deliveryOnly ? s.seal_no : null].filter(Boolean).join(" / "))]);
   if (s.customs_stage !== undefined) {
     facts.push(["Customs", s.customs_released ? "Released" : dash(s.customs_stage?.replace(/_/g, " "))]);
     if (s.entry_no) facts.push(["Entry No", s.entry_no]);
@@ -328,6 +353,7 @@ function ShipmentBody({ s, kind, demo }: { s: PartnerShipment; kind: PartnerKind
         <div className="ps-head">
           <h2>{s.reference}</h2>
           <StatusPill status={s.shipment_status} mode={s.mode} />
+          {(s.services?.length ?? 0) > 0 && <span className="ps-service">{serviceLabel(s.services)}</span>}
           <span className="hint">
             {dash(s.mode)}
             {s.master_reference ? ` · on ${s.master_reference}` : ""}
@@ -374,7 +400,7 @@ function ShipmentBody({ s, kind, demo }: { s: PartnerShipment; kind: PartnerKind
             {(s.pickup || s.delivery) && <PartyBlock s={s} />}
           </div>
 
-          {!pending && kind === "agent" && !s.completed && <BookingPanel s={s} air={air} busy={save.isPending} run={run} />}
+          {!pending && roles.includes("agent") && !s.completed && <BookingPanel s={s} air={air} busy={save.isPending} run={run} />}
 
           <PackingPanel s={s} />
           <ChargesPanel s={s} demo={demo} />
@@ -382,16 +408,16 @@ function ShipmentBody({ s, kind, demo }: { s: PartnerShipment; kind: PartnerKind
         </div>
 
         <div className="ps-side">
-          {!pending && !s.completed && PARTNER_STATUSES[kind].length > 0 && <StatusPanel key={s.shipment_status ?? ""} s={s} kind={kind} busy={save.isPending} run={run} />}
-          {!pending && <DocumentsPanel s={s} kind={kind} demo={demo} />}
-          {kind === "clearing_agent" && (
+          {!pending && !s.completed && statuses.length > 0 && <StatusPanel key={s.shipment_status ?? ""} s={s} statuses={statuses} busy={save.isPending} run={run} />}
+          {!pending && <DocumentsPanel s={s} roles={roles} demo={demo} />}
+          {roles.includes("clearing_agent") && (
             <div className="panel">
               <p className="hint" style={{ margin: 0 }}>
                 Customs steps (entry lodged, query, cleared) are on the <b>Customs Files</b> tab.
               </p>
             </div>
           )}
-          {!pending && !s.completed && <DelayPanel kind={kind} busy={save.isPending} run={run} />}
+          {!pending && !s.completed && <DelayPanel kind={delayKind} busy={save.isPending} run={run} />}
           {!pending && <MessagesPanel s={s} demo={demo} />}
         </div>
       </div>
@@ -564,8 +590,8 @@ function BookingPanel({ s, air, busy, run }: { s: PartnerShipment; air: boolean;
   );
 }
 
-function StatusPanel({ s, kind, busy, run }: { s: PartnerShipment; kind: PartnerKind; busy: boolean; run: Run }) {
-  const options = partnerStatuses(kind, s.mode);
+function StatusPanel({ s, statuses, busy, run }: { s: PartnerShipment; statuses: string[]; busy: boolean; run: Run }) {
+  const options = statuses;
   const cur = options.indexOf(s.shipment_status ?? "");
   const next = options[Math.min(cur + 1, options.length - 1)] ?? options[0];
   const [status, setStatus] = useState(next);
@@ -804,9 +830,9 @@ function ChargesPanel({ s, demo }: { s: PartnerShipment; demo: boolean }) {
   );
 }
 
-function DocumentsPanel({ s, kind, demo }: { s: PartnerShipment; kind: PartnerKind; demo: boolean }) {
+function DocumentsPanel({ s, roles, demo }: { s: PartnerShipment; roles: PartnerKind[]; demo: boolean }) {
   const { toast, error } = useToast();
-  const types = PARTNER_DOC_TYPES[kind];
+  const types = docTypesForRoles(roles);
   const [docType, setDocType] = useState(types[0]);
   const input = useRef<HTMLInputElement>(null);
   const upload = usePartnerMutation((f: File) => (demo ? Promise.resolve() : uploadPartnerDocument(s.id, f, docType).then(() => undefined)));
@@ -821,7 +847,7 @@ function DocumentsPanel({ s, kind, demo }: { s: PartnerShipment; kind: PartnerKi
     setDocType(t);
     input.current?.click();
   };
-  const slots = PARTNER_DOC_SLOTS[kind];
+  const slots = docSlotsForRoles(roles);
   const others = s.documents.filter((doc) => !slots.includes(doc.doc_type ?? ""));
   return (
     <div className="panel">

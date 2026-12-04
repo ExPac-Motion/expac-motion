@@ -16,6 +16,7 @@ import { CoverageEditor, CoverageView, coverageOf, type Coverage } from "../part
 import type { MyPartner } from "../../lib/types";
 import { PARTNER_LABEL } from "../../lib/tariff";
 import { formatDate } from "../../lib/format";
+import { greetingFor } from "../../lib/portal";
 import { usePartnerRfqs, usePartnerShipments } from "../../lib/partnerShipments";
 import PartnerRateSheets from "../partners/PartnerRateSheets";
 import BrokerDesk from "./BrokerDesk";
@@ -104,10 +105,15 @@ function MyCoverage({ me, canEdit }: { me: MyPartner; canEdit: boolean }) {
 export function PartnerDashboardRoute() {
   const { me } = usePartnerCtx();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const profile = useMyProfile().data;
+  // The person logged in, as on the customer portal; the company in View portal as.
+  const greeting = partnerPreviewActive(profile) ? undefined : greetingFor(profile, user?.email);
   return (
     <PartnerDashboard
       kind={me.partner_kind}
       company={me.company || undefined}
+      greeting={greeting}
       onOpen={(id) => navigate(`/partner/shipments/${id}`)}
       onTab={(t) => navigate(TAB_PATH[t])}
     />
