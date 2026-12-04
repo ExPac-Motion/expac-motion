@@ -125,9 +125,12 @@ export default function DataTable<T>({
     ]);
     setWidths(saved?.widths ?? {});
     setSort(saved?.sort ?? null);
-    setHidden(
-      (saved?.hidden ?? defaultHidden).filter((k) => movableKeys.includes(k)),
-    );
+    // A column added after the layout was saved keeps its default (hidden
+    // ones stay hidden until picked in Table settings).
+    const savedHidden = saved?.hidden
+      ? [...saved.hidden, ...defaultHidden.filter((k) => saved.order?.length && !saved.order.includes(k))]
+      : defaultHidden;
+    setHidden(savedHidden.filter((k) => movableKeys.includes(k)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefsQ.data, movableSig]);
 

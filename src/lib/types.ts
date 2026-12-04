@@ -352,6 +352,17 @@ export interface ClientJob {
   destination: string | null;
   created_at: string;
   supplier_company: string | null;
+  /** More Table settings columns (0315); quote fields fall back to the
+   *  master's quotation for a house booked without one. */
+  voyage_no?: string | null;
+  container_type?: string | null;
+  master_reference?: string | null;
+  incoterms?: string | null;
+  commodity?: string | null;
+  consignee_company?: string | null;
+  packages?: number | null;
+  gross_kg?: number | string | null;
+  cbm?: number | string | null;
 }
 
 export interface ClientMessage {
