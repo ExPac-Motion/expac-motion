@@ -3,13 +3,13 @@
 // (pt-* classes, PortalLayout), with real routes under /partner so refresh,
 // back and shared links work. The database only ever returns this partner's
 // own shipments, RFQs and rate sheets (RLS / SECURITY DEFINER RPCs).
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, Navigate, Outlet, useLocation, useNavigate, useOutletContext, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../../auth/AuthProvider";
 import { ErrorNote, Loading, PageHeader } from "../../components/common";
 import { useCan, useMyPartner, useMyProfile } from "../../lib/hooks";
-import { partnerPreviewActive, setPortalPreview } from "../../lib/db";
+import { logPortalVisit, partnerPreviewActive, setPortalPreview } from "../../lib/db";
 import { updateMyCoverage } from "../../lib/db";
 import { useToast } from "../../components/Toast";
 import { CoverageEditor, CoverageView, coverageOf, type Coverage } from "../partners/PartnerCoverage";
@@ -273,6 +273,17 @@ export default function PartnerPortalPage() {
   const invoicesQ = usePartnerInvoices(!!me);
   const bookingsQ = usePartnerBookings(!!me);
   const complianceQ = usePartnerCompliance(!!me);
+  // Sign-in history (0316): a visit on load, kept alive while the tab is in
+  // view. Staff previews are skipped here and in the database.
+  const signedIn = !!me && !preview;
+  useEffect(() => {
+    if (!signedIn) return;
+    void logPortalVisit();
+    const t = window.setInterval(() => {
+      if (document.visibilityState === "visible") void logPortalVisit();
+    }, 5 * 60 * 1000);
+    return () => window.clearInterval(t);
+  }, [signedIn]);
   // Until the NDA is accepted only Compliance, the Hub and rate sheets open
   // (the database returns no shipments either). No migration yet = no gate.
   const gated = complianceQ.data ? !complianceQ.data.ok : false;
