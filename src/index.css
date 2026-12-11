@@ -17137,6 +17137,10 @@ select.job-owner {
 .inv-foot-sum {
   grid-column: 3;
   grid-row: 1 / span 2;
+  /* the dark box fills down to the bottom of row 2, so it ends level with
+     the invoice number / website line */
+  display: flex;
+  flex-direction: column;
 }
 .inv-foot-cols > div {
   min-width: 0;
@@ -17202,6 +17206,10 @@ select.job-owner {
   padding: 2px 0 8px;
 }
 .inv-foot-due {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   margin-top: 4px;
   background: #222527;
   color: #fff;
