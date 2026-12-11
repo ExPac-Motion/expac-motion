@@ -47,7 +47,7 @@ function waitForPages(doc: Document): Promise<HTMLElement[]> {
       if (Date.now() - started > LOAD_TIMEOUT_MS) {
         return pages.length > 0
           ? resolve(pages)
-          : reject(new Error("Quotation preview did not load in time"));
+          : reject(new Error("The document did not load in time"));
       }
       setTimeout(tick, 250);
     };
@@ -60,8 +60,21 @@ function waitForPages(doc: Document): Promise<HTMLElement[]> {
  * Build a PDF of the given quote. Runs entirely in the browser; the iframe
  * reuses the current login so no extra auth is needed.
  */
-export async function buildQuotePdf(
+export function buildQuotePdf(
   quoteId: string,
+  reference: string,
+): Promise<QuoteAttachment> {
+  return buildPageSetPdf(`/quotes/${encodeURIComponent(quoteId)}/print`, "Quotation", reference);
+}
+
+/**
+ * PDF of any page that prints on the quotation sheet (QuoteSheet: a
+ * `.qs-pageset` of `.qs-page`s), one A4 page per sheet page, e.g. the
+ * quotation itself or a tax invoice (/accounting/documents/:id/print).
+ */
+export async function buildPageSetPdf(
+  path: string,
+  title: string,
   reference: string,
 ): Promise<QuoteAttachment> {
   const [{ default: html2canvas }, jspdfMod] = await Promise.all([
@@ -74,7 +87,7 @@ export async function buildQuotePdf(
   iframe.setAttribute("aria-hidden", "true");
   iframe.style.cssText =
     "position:fixed;left:-10000px;top:0;width:900px;height:1400px;border:0;visibility:visible;";
-  iframe.src = `/quotes/${encodeURIComponent(quoteId)}/print`;
+  iframe.src = path;
   document.body.appendChild(iframe);
 
   try {
@@ -82,13 +95,13 @@ export async function buildQuotePdf(
       iframe.addEventListener("load", () => res(), { once: true });
       iframe.addEventListener(
         "error",
-        () => rej(new Error("Could not open the quotation preview")),
+        () => rej(new Error(`Could not open the ${title}`)),
         { once: true },
       );
     });
 
     const doc = iframe.contentDocument;
-    if (!doc) throw new Error("Could not read the quotation preview");
+    if (!doc) throw new Error(`Could not read the ${title}`);
 
     const pages = await waitForPages(doc);
 
@@ -124,7 +137,7 @@ export async function buildQuotePdf(
 
     const uri = pdf.output("datauristring");
     const content = uri.slice(uri.indexOf(",") + 1);
-    return { filename: `${docName("Quotation", reference)}.pdf`, content };
+    return { filename: `${docName(title, reference)}.pdf`, content };
   } finally {
     iframe.remove();
   }

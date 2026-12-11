@@ -44,7 +44,7 @@ import {
   portCode,
 } from "../lib/format";
 import { COMPANY } from "../lib/company";
-import type { LineCurrency, PackingItem } from "../lib/types";
+import type { LineCurrency, PackingItem, Quote } from "../lib/types";
 
 function n2(v: number | string | null | undefined): string {
   return (Number(v) || 0).toLocaleString("en-ZA", {
@@ -96,6 +96,28 @@ export interface QuoteSheetData {
    *  into this currency instead of ZAR, using `fx`, see convertZar(). */
   sellCurrency: LineCurrency | null;
   fx: FxRates;
+  /** Set to print another document (tax invoice, credit note, deposit
+   *  request) on this exact quotation layout. Unset = the quotation. */
+  doc?: SheetDocOverrides;
+}
+
+/** What a tax invoice / credit note / deposit request changes on the sheet;
+ *  everything else (header, TO, route, shipment info, packing list, charges
+ *  by section, banking, blurb) is the quotation layout as is. */
+export interface SheetDocOverrides {
+  /** "TAX INVOICE", "DRAFT TAX INVOICE", ... in place of "QUOTATION". */
+  title: string;
+  /** Rows under the route in place of Shipment Number ... Due Date (Page is
+   *  always added last). */
+  meta: [string, string][];
+  /** The totals block, in place of the quotation's (last row = the big one). */
+  totals: { label: string; value: string }[];
+  /** Formats every amount on the sheet (the document's own currency). */
+  money: (n: number) => string;
+  /** Line under the banking details, e.g. the payment reference. */
+  bankNote?: string;
+  /** Faint text across each page, e.g. DRAFT. */
+  watermark?: string;
 }
 
 type Section = {
@@ -135,13 +157,16 @@ export function QuoteSheet({ data }: { data: QuoteSheetData }) {
     groups,
     sellCurrency,
     fx,
+    doc,
   } = data;
 
   // Customer-facing Sell/Total figures, converted from their computed ZAR
   // amount into the quote's Sell Currency when one is set (VAT/margin math
   // itself stays ZAR throughout, this only changes what's displayed).
   const disp = (zar: number) =>
-    sellCurrency && sellCurrency !== "ZAR"
+    doc
+      ? doc.money(zar)
+      : sellCurrency && sellCurrency !== "ZAR"
       ? moneyCur(convertZar(zar, sellCurrency, fx), sellCurrency)
       : money(zar);
 
@@ -170,7 +195,7 @@ export function QuoteSheet({ data }: { data: QuoteSheetData }) {
         />
         <div className="qs-companyhead-text">
           <div className="name">
-            QUOTATION
+            {doc?.title ?? "QUOTATION"}
             <br />
             {company.headerName}
           </div>
@@ -209,14 +234,25 @@ export function QuoteSheet({ data }: { data: QuoteSheetData }) {
             </div>
           </div>
           <div className="qs-meta">
-            <b>Shipment Number:</b>
-            <span>{reference}</span>
-            <b>Shipping Mode:</b>
-            <span>{mode}</span>
-            <b>Date:</b>
-            <span>{formatDate(createdAt)}</span>
-            <b>Due (or) Validity Date:</b>
-            <span>{formatDate(validUntil)}</span>
+            {doc ? (
+              doc.meta.map(([k, v]) => (
+                <Fragment key={k}>
+                  <b>{k}:</b>
+                  <span>{v}</span>
+                </Fragment>
+              ))
+            ) : (
+              <>
+                <b>Shipment Number:</b>
+                <span>{reference}</span>
+                <b>Shipping Mode:</b>
+                <span>{mode}</span>
+                <b>Date:</b>
+                <span>{formatDate(createdAt)}</span>
+                <b>Due (or) Validity Date:</b>
+                <span>{formatDate(validUntil)}</span>
+              </>
+            )}
             <b>Page:</b>
             <span>
               {page} of {total}
@@ -244,6 +280,11 @@ export function QuoteSheet({ data }: { data: QuoteSheetData }) {
         {company.bank.map((b) => (
           <div key={b}>{b}</div>
         ))}
+        {doc?.bankNote && (
+          <div style={{ marginTop: 4 }}>
+            <b>{doc.bankNote}</b>
+          </div>
+        )}
       </div>
       <div>
         <h4>{company.strapline}</h4>
@@ -251,6 +292,23 @@ export function QuoteSheet({ data }: { data: QuoteSheetData }) {
           {company.blurb}
         </p>
       </div>
+      {doc ? (
+        <div className="qs-totals">
+          {doc.totals.map((t, i) =>
+            i === doc.totals.length - 1 ? (
+              <div className="row grand" key={t.label}>
+                <span>{t.label}:</span>
+                <span>{t.value}</span>
+              </div>
+            ) : (
+              <div className="row" key={t.label}>
+                <b>{t.label}:</b>
+                <span>{t.value}</span>
+              </div>
+            ),
+          )}
+        </div>
+      ) : (
       <div className="qs-totals">
         <div className="row">
           <b>Total Discount:</b>
@@ -273,6 +331,7 @@ export function QuoteSheet({ data }: { data: QuoteSheetData }) {
           <span>{disp(grand)}</span>
         </div>
       </div>
+      )}
     </div>
   );
 
@@ -590,7 +649,8 @@ export function QuoteSheet({ data }: { data: QuoteSheetData }) {
     <>
       <div className="qs-pageset">
         {(pages.length ? pages : [[]]).map((blocks, pi) => (
-          <div className="qs-page" key={pi}>
+          <div className="qs-page" key={pi} style={doc?.watermark ? { position: "relative" } : undefined}>
+            {doc?.watermark && <div className="inv-watermark">{doc.watermark}</div>}
             <Header page={pi + 1} total={total} />
             <div className="qs-page-body">{renderPageBody(blocks, pi)}</div>
             <Footer />
@@ -674,6 +734,84 @@ export function sailingRows(q: {
   return [];
 }
 
+type CompanySettingsLike = {
+  legal_name: string;
+  reg_no: string;
+  vat_no: string;
+  tel: string;
+  email: string;
+  postal_address: string;
+  strapline: string;
+  blurb: string;
+  bank_details: string;
+};
+
+/** The letterhead / footer block from Company settings (COMPANY until loaded). */
+export function companyBlockFrom(settings: CompanySettingsLike | null | undefined): CompanyBlock {
+  return settings
+    ? {
+        logoPrint: COMPANY.logoPrint,
+        headerName: settings.legal_name,
+        headerLine1: `Reg No: ${settings.reg_no}  ·  Vat No: ${settings.vat_no}  ·  Tel: ${settings.tel}`,
+        headerEmail: `Email: ${settings.email}`,
+        headerLine2: settings.postal_address,
+        strapline: settings.strapline,
+        blurb: settings.blurb,
+        bank: settings.bank_details.split("\n").filter(Boolean),
+      }
+    : COMPANY;
+}
+
+type PartyLike = {
+  contact?: string | null;
+  vat_no?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  address?: string | null;
+} | null;
+
+/** The rows under the customer's name (TO block). */
+export function partyRows(party: PartyLike): [string, string][] {
+  return [
+    ["Contact Person", party?.contact || "—"],
+    ["Customer VAT No", party?.vat_no || "TBC"],
+    ["Tel Number", party?.phone || "—"],
+    ["Email Address", party?.email || "—"],
+    ["Address", party?.address || "To Be Confirmed"],
+  ];
+}
+
+/** Shipment Information rows for a quote (consignee name resolved by caller). */
+export function quoteShipmentRows(q: Quote, consigneeName: string): [string, string][] {
+  return [
+    ["Shipper / Exporter", q.supplier?.company ?? "—"],
+    ["Consignee / Delivery Point", consigneeName],
+    ["Reference", q.customer_reference || "—"],
+    ["Mode", q.mode],
+    ["Commodity", q.commodity || "—"],
+    ["Incoterms", q.incoterms || "—"],
+    ["Delivery Terms", q.delivery_terms || "—"],
+    ["Valid Until", formatDate(q.valid_until)],
+    ["Origin / Port of Load", q.origin || "—"],
+    ["Destination / Port of Discharge", q.destination || "—"],
+    ["Commercial Value", currencyAmount(q.commercial_value, q.value_currency)],
+    ["Insurance Amount", currencyAmount(q.insurance_amount, q.value_currency)],
+    ...sailingRows(q),
+  ];
+}
+
+/** Consignee / Delivery Point name for a quote, as the quotation prints it. */
+export function quoteConsigneeName(q: Quote, consignees: { id: string; company: string }[] | undefined): string {
+  return (
+    consignees?.find((c) => c.id === q.client_consignee_id)?.company ??
+    q.consignee?.company ??
+    q.consignee_lead?.company ??
+    q.client?.company ??
+    q.lead?.company ??
+    "—"
+  );
+}
+
 /* ------------------------------------------------------------------ */
 /* Route component, fetches the quote and feeds <QuoteSheet>.         */
 /* ------------------------------------------------------------------ */
@@ -721,52 +859,13 @@ export default function QuotePrintPage() {
 
   const clientRec = clients?.find((c) => c.id === q.client_id);
   const party = clientRec ?? q.lead ?? null;
-  const company: CompanyBlock = settings
-    ? {
-        logoPrint: COMPANY.logoPrint,
-        headerName: settings.legal_name,
-        headerLine1: `Reg No: ${settings.reg_no}  ·  Vat No: ${settings.vat_no}  ·  Tel: ${settings.tel}`,
-        headerEmail: `Email: ${settings.email}`,
-        headerLine2: settings.postal_address,
-        strapline: settings.strapline,
-        blurb: settings.blurb,
-        bank: settings.bank_details.split("\n").filter(Boolean),
-      }
-    : COMPANY;
+  const company = companyBlockFrom(settings);
 
   const data: QuoteSheetData = {
     company,
     customerName: q.client?.company ?? q.lead?.company ?? "CUSTOMER",
-    clientRows: [
-      ["Contact Person", party?.contact || "—"],
-      ["Customer VAT No", party?.vat_no || "TBC"],
-      ["Tel Number", party?.phone || "—"],
-      ["Email Address", party?.email || "—"],
-      ["Address", party?.address || "To Be Confirmed"],
-    ],
-    shipment: [
-      ["Shipper / Exporter", q.supplier?.company ?? "—"],
-      [
-        "Consignee / Delivery Point",
-        consignees?.find((c) => c.id === q.client_consignee_id)?.company ??
-          q.consignee?.company ??
-          q.consignee_lead?.company ??
-          q.client?.company ??
-          q.lead?.company ??
-          "—",
-      ],
-      ["Reference", q.customer_reference || "—"],
-      ["Mode", q.mode],
-      ["Commodity", q.commodity || "—"],
-      ["Incoterms", q.incoterms || "—"],
-      ["Delivery Terms", q.delivery_terms || "—"],
-      ["Valid Until", formatDate(q.valid_until)],
-      ["Origin / Port of Load", q.origin || "—"],
-      ["Destination / Port of Discharge", q.destination || "—"],
-      ["Commercial Value", currencyAmount(q.commercial_value, q.value_currency)],
-      ["Insurance Amount", currencyAmount(q.insurance_amount, q.value_currency)],
-      ...sailingRows(q),
-    ],
+    clientRows: partyRows(party),
+    shipment: quoteShipmentRows(q, quoteConsigneeName(q, consignees)),
     sellCurrency: q.sell_currency ?? null,
     fx,
     reference: q.reference,

@@ -1,135 +1,229 @@
-// Tax invoice / credit note / deposit request on ExPac's letterhead (0259),
-// laid out like the quotation (qs-* classes). The stored PDF is made from
-// this page at finalise (buildPrintSheetPdf waits for data-ready).
+// Tax invoice / credit note / deposit request, printed on the quotation's
+// own sheet (QuoteSheet): same letterhead, TO block, route, Shipment
+// Information, packing list, charges by section, banking and blurb. Only the
+// title, the number / dates beside the route and the totals block change.
+// The stored PDF is made from this page at finalise, one A4 page per
+// .qs-page (buildPageSetPdf), exactly like the quotation's PDF.
 // SARS tax invoice content: the words "Tax Invoice", ExPac's name, address
-// and VAT number, the customer's name, address and VAT number, number and
-// date, description, value, VAT and total.
+// and VAT number (letterhead), the customer's name, address and VAT number
+// (TO block), number and date, description, value, VAT and total.
+import { useEffect, useMemo } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import BackButton from "../../components/BackButton";
-import { COMPANY } from "../../lib/company";
-import { formatDate } from "../../lib/format";
+import { docName, formatDate } from "../../lib/format";
 import { supabase } from "../../lib/supabase";
-import { useCompanySettings } from "../../lib/hooks";
-import { useAccountingSettings } from "../../lib/accounting";
-import { lineAmounts, money, useArDocument, type ArLine } from "../../lib/arDocuments";
+import { useCompanySettings, useQuote } from "../../lib/hooks";
+import { useCustomerConsignees } from "../../lib/customers";
+import { useAccountingSettings, useChargeCodes } from "../../lib/accounting";
+import { money, useArDocument, type ArLine } from "../../lib/arDocuments";
+import {
+  fxOf,
+  lineNet,
+  lineVat,
+  OCEAN_LCL_DDP_CODE,
+  packingTotals,
+  volumetricFactor,
+  type CategoryGroup,
+} from "../../lib/calc";
+import { CHARGE_CATEGORIES, type ChargeCategory, type Job, type QuoteLine } from "../../lib/types";
+import {
+  companyBlockFrom,
+  partyRows,
+  quoteConsigneeName,
+  quoteShipmentRows,
+  QuoteSheet,
+  sailingRows,
+  type QuoteSheetData,
+} from "../QuotePrintPage";
 import { useInvoiceCustomer } from "./InvoicingTab";
 
 const TITLE = { TAX_INVOICE: "TAX INVOICE", CREDIT_NOTE: "CREDIT NOTE", DEPOSIT_REQUEST: "DEPOSIT REQUEST - PRO FORMA" } as const;
-const n2 = (v: number) => Number(v || 0).toLocaleString("en-ZA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-interface JobBits {
-  reference: string;
-  mode: string | null;
-  origin: string | null;
-  destination: string | null;
-  vessel_name: string | null;
-  carrier_name: string | null;
-  awb_mbl: string | null;
-  container_no: string | null;
-}
+const LABEL = { TAX_INVOICE: "Tax Invoice", CREDIT_NOTE: "Credit Note", DEPOSIT_REQUEST: "Deposit Request" } as const;
+const OTHER = "Other Charges" as ChargeCategory;
 
 export default function InvoicePrintPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const q = useArDocument(id);
   const doc = q.data?.doc;
+  const lines = useMemo(() => q.data?.lines ?? [], [q.data?.lines]);
   const customerQ = useInvoiceCustomer(doc?.customer_id);
   const settingsQ = useCompanySettings();
   const accQ = useAccountingSettings();
+  const codesQ = useChargeCodes();
   const jobQ = useQuery({
     queryKey: ["invoice_job", doc?.job_id],
     enabled: !!doc?.job_id,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("jobs")
-        .select("reference, mode, origin, destination, vessel_name, carrier_name, awb_mbl, container_no")
-        .eq("id", doc?.job_id)
-        .single();
+      const { data, error } = await supabase.from("jobs").select("*").eq("id", doc?.job_id).single();
       if (error) throw new Error(error.message);
-      return data as JobBits;
+      return data as Job;
     },
   });
+  const job = jobQ.data;
+  const quoteQ = useQuote(job?.quote_id ?? undefined);
+  const quote = quoteQ.data;
+  const consQ = useCustomerConsignees(quote?.client_id ?? undefined);
+  // Each invoice line's source quote line: its section and unit.
+  const sourceIds = lines.map((l) => l.source_charge_line_id).filter((x): x is string => !!x);
+  const srcQ = useQuery({
+    queryKey: ["invoice_source_lines", sourceIds.join(",")],
+    enabled: sourceIds.length > 0,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("quote_lines").select("id, category, unit").in("id", sourceIds);
+      if (error) throw new Error(error.message);
+      return (data ?? []) as { id: string; category: string | null; unit: string | null }[];
+    },
+  });
+
+  // The browser's Print → Save as PDF proposes "Tax Invoice - INV-160984".
+  useEffect(() => {
+    const previous = document.title;
+    if (doc) document.title = docName(LABEL[doc.doc_type], doc.doc_number ?? "DRAFT");
+    return () => {
+      document.title = previous;
+    };
+  }, [doc]);
+
+  const groups = useMemo<CategoryGroup[]>(() => {
+    const src = new Map((srcQ.data ?? []).map((r) => [r.id, r]));
+    const codes = new Map((codesQ.data ?? []).map((c) => [c.code, c]));
+    const sectionOf = (l: ArLine) =>
+      ((l.source_charge_line_id && src.get(l.source_charge_line_id)?.category) ||
+        (l.charge_code && codes.get(l.charge_code)?.category) ||
+        OTHER) as ChargeCategory;
+    const unitOf = (l: ArLine) =>
+      (l.source_charge_line_id && src.get(l.source_charge_line_id)?.unit) ||
+      (l.charge_code && codes.get(l.charge_code)?.unit) ||
+      "—";
+    // As a quote line, so the sheet prints it exactly as the quotation does.
+    // OF-06 is priced per 0.50 CBM block on the quote (qty stays in CBM), so
+    // its price shows per block: qty x price still equals the invoice line.
+    const asQuoteLine = (l: ArLine, i: number): QuoteLine =>
+      ({
+        position: i,
+        category: sectionOf(l),
+        code: l.charge_code ?? "",
+        description: l.description,
+        cur: "ZAR",
+        unit: unitOf(l),
+        qty: Number(l.quantity),
+        buy: 0,
+        margin: 0,
+        vat_pct: Number(l.vat_rate) || 0,
+        sell: l.charge_code === OCEAN_LCL_DDP_CODE ? Number(l.unit_price) * 0.5 : Number(l.unit_price),
+      }) as QuoteLine;
+    const all = lines.map((l, i) => ({ line: asQuoteLine(l, i), index: i }));
+    const order: ChargeCategory[] = [...CHARGE_CATEGORIES];
+    all.forEach((x) => {
+      if (!order.includes(x.line.category)) order.push(x.line.category);
+    });
+    return order
+      .map((category) => {
+        const ls = all.filter((x) => x.line.category === category);
+        const subtotal = ls.reduce((s, x) => s + lineNet(x.line), 0);
+        const vat = ls.reduce((s, x) => s + lineVat(x.line), 0);
+        return { category, lines: ls, subtotal, vat, subtotalIncl: subtotal + vat };
+      })
+      .filter((g) => g.lines.length > 0);
+  }, [lines, srcQ.data, codesQ.data]);
 
   if (q.isLoading) return <div className="center-note">Loading…</div>;
   if (q.error || !doc) return <div className="center-note">Document not found</div>;
 
-  const s = settingsQ.data;
-  const company = s
-    ? {
-        headerName: s.legal_name,
-        headerLine1: `Reg No: ${s.reg_no}  ·  Vat No: ${s.vat_no}  ·  Tel: ${s.tel}`,
-        headerEmail: `Email: ${s.email}`,
-        headerLine2: s.postal_address,
-      }
-    : COMPANY;
-  const c = customerQ.data;
-  const job = jobQ.data;
-  const lines = q.data?.lines ?? [];
-  const services = lines.filter((l) => !l.is_disbursement);
-  const disb = lines.filter((l) => l.is_disbursement);
-  const cur = doc.currency;
-  const isDraft = doc.status === "DRAFT";
-  const bank = accQ.data?.bank_details?.trim() ? accQ.data.bank_details.split(/\r?\n/) : COMPANY.bank;
   const ready =
-    !settingsQ.isLoading && !accQ.isLoading && (!doc.customer_id || !customerQ.isLoading) && (!doc.job_id || !jobQ.isLoading);
+    !settingsQ.isLoading &&
+    !accQ.isLoading &&
+    !codesQ.isLoading &&
+    (!sourceIds.length || !srcQ.isLoading) &&
+    (!doc.customer_id || !customerQ.isLoading) &&
+    (!doc.job_id || !jobQ.isLoading) &&
+    (!job?.quote_id || !quoteQ.isLoading) &&
+    (!quote?.client_id || !consQ.isLoading);
+  // The sheet paginates once, from what it has: wait for everything.
+  if (!ready) return <div className="center-note">Loading…</div>;
 
-  const group = (title: string, rows: ArLine[]) => {
-    if (!rows.length) return null;
-    let net = 0;
-    let total = 0;
-    return (
-      <>
-        <tr className="group">
-          <td colSpan={7}>{title}</td>
-        </tr>
-        {rows.map((l, i) => {
-          const a = lineAmounts(l);
-          net += a.net;
-          total += a.total;
-          return (
-            <tr key={`${title}-${i}`}>
-              <td>
-                {l.charge_code ? `${l.charge_code} - ` : ""}
-                {l.description}
-              </td>
-              <td className="n">{n2(Number(l.quantity))}</td>
-              <td className="n">{n2(Number(l.unit_price))}</td>
-              <td className="n">
-                {l.vat_code} {Number(l.vat_rate) ? `${n2(Number(l.vat_rate))}%` : ""}
-              </td>
-              <td className="n">{n2(a.net)}</td>
-              <td className="n">{n2(a.vat)}</td>
-              <td className="n">{n2(a.total)}</td>
-            </tr>
-          );
-        })}
-        <tr className="sub">
-          <td className="n" colSpan={4}>
-            Subtotal
-          </td>
-          <td className="n">{n2(net)}</td>
-          <td />
-          <td className="n">{n2(total)}</td>
-        </tr>
-      </>
-    );
-  };
+  const c = customerQ.data;
+  const cur = doc.currency;
+  const fmt = (n: number) => money(cur, n);
+  const isDraft = doc.status === "DRAFT";
+  const company = companyBlockFrom(settingsQ.data);
+  if (accQ.data?.bank_details?.trim()) company.bank = accQ.data.bank_details.split(/\r?\n/).filter(Boolean);
+  const reference = job?.reference ?? quote?.reference ?? "—";
+  const mode = job?.mode ?? quote?.mode ?? "—";
 
-  const info: [string, string][] = [
-    ["Number", doc.doc_number ?? "DRAFT (not yet numbered)"],
-    ["Date", formatDate(doc.issue_date)],
-    ["Due date", doc.due_date ? formatDate(doc.due_date) : "-"],
-    ["Customer reference", doc.customer_reference || "-"],
-    ["Shipment", job?.reference ?? "-"],
-    ["Mode", job?.mode ?? "-"],
-    ["Origin", job?.origin ?? "-"],
-    ["Destination", job?.destination ?? "-"],
-    ["Vessel / flight", [job?.carrier_name, job?.vessel_name].filter(Boolean).join(" ") || "-"],
-    ["B/L / AWB", job?.awb_mbl || "-"],
-    ["Container", job?.container_no || "-"],
-    ["Currency", cur],
+  // Shipment Information: the quotation's rows, the shipment's live sailing
+  // details, and this document's reference / note / reason.
+  const base: [string, string][] = quote
+    ? quoteShipmentRows(quote, quoteConsigneeName(quote, consQ.data)).filter(
+        ([k]) => !["Valid Until", "Vessel Name", "Voyage No", "Airline Name", "Flight Number", "ETD", "ETA"].includes(k),
+      )
+    : [
+        ["Mode", mode],
+        ["Origin / Port of Load", job?.origin || "—"],
+        ["Destination / Port of Discharge", job?.destination || "—"],
+      ];
+  const shipment: [string, string][] = [
+    ...base.map(([k, v]): [string, string] => (k === "Reference" ? [k, doc.customer_reference || v] : [k, v])),
+    ["B/L / AWB", job?.awb_mbl || "—"],
+    ...(job?.container_no ? ([["Container", job.container_no]] as [string, string][]) : []),
+    ...sailingRows({ ...(quote ?? {}), ...(job ?? {}), mode: job?.mode ?? quote?.mode ?? "" }),
+    ...(doc.reason ? ([["Reason", doc.reason]] as [string, string][]) : []),
+    ...(doc.notes ? ([["Note", doc.notes]] as [string, string][]) : []),
   ];
+
+  const deposit = Number(doc.deposit_applied) || 0;
+  const totals: { label: string; value: string }[] = [
+    { label: "Total Discount", value: fmt(0) },
+    { label: "Total Exclusive", value: fmt(Number(doc.subtotal)) },
+    { label: "Total VAT", value: fmt(Number(doc.vat_total)) },
+    { label: "Sub Total", value: fmt(Number(doc.total)) },
+    ...(cur !== "ZAR"
+      ? [{ label: "ZAR equivalent", value: `${money("ZAR", Number(doc.total_zar))} @ ${Number(doc.exchange_rate).toFixed(4)}` }]
+      : []),
+    ...(deposit > 0 ? [{ label: "Less: Deposit Received", value: `-${fmt(deposit)}` }] : []),
+    doc.doc_type === "CREDIT_NOTE"
+      ? { label: "Credit Total", value: fmt(Number(doc.total)) }
+      : deposit > 0
+        ? { label: "Balance Due", value: fmt(Number(doc.balance_due)) }
+        : { label: "Grand Total", value: fmt(Number(doc.total)) },
+  ];
+
+  const numberLabel = `${LABEL[doc.doc_type]} No`;
+  const data: QuoteSheetData = {
+    company,
+    customerName: (c?.bill_to_name || c?.company || "CUSTOMER").toUpperCase(),
+    clientRows: partyRows(c as Parameters<typeof partyRows>[0]),
+    shipment,
+    reference,
+    mode,
+    createdAt: doc.issue_date,
+    validUntil: doc.due_date,
+    origin: quote?.origin ?? job?.origin ?? null,
+    destination: quote?.destination ?? job?.destination ?? null,
+    packingRows: quote?.packing_list_items ?? [],
+    vFactor: volumetricFactor(mode),
+    pack: packingTotals(quote?.packing_list_items ?? [], volumetricFactor(mode)),
+    groups,
+    sellCurrency: null,
+    fx: quote ? fxOf(quote) : { usd: 0, cny: 0, eur: 0 },
+    doc: {
+      title: isDraft ? `DRAFT ${TITLE[doc.doc_type]}` : TITLE[doc.doc_type],
+      meta: [
+        [numberLabel, doc.doc_number ?? "DRAFT"],
+        ["Shipment Number", reference],
+        ["Shipping Mode", mode],
+        ["Date", formatDate(doc.issue_date)],
+        [doc.doc_type === "CREDIT_NOTE" ? "Currency" : "Due Date", doc.doc_type === "CREDIT_NOTE" ? cur : doc.due_date ? formatDate(doc.due_date) : "—"],
+      ],
+      totals,
+      money: fmt,
+      bankNote:
+        doc.doc_number && doc.doc_type !== "CREDIT_NOTE" ? `Use ${doc.doc_number} as your payment reference.` : undefined,
+      watermark: isDraft ? "DRAFT" : undefined,
+    },
+  };
 
   return (
     <div className="qs-wrap">
@@ -139,145 +233,7 @@ export default function InvoicePrintPage() {
           Print / Save as PDF
         </button>
       </div>
-      <div className="qs-sheet inv-sheet" data-ready={ready ? "1" : undefined}>
-        {isDraft && <div className="inv-watermark">DRAFT</div>}
-        <div className="qs-companyhead">
-          <img
-            className="logo"
-            src={COMPANY.logoPrint}
-            alt="ExPac"
-            onError={(e) => {
-              (e.currentTarget as HTMLImageElement).style.visibility = "hidden";
-            }}
-          />
-          <div className="qs-companyhead-text">
-            <div className="name">
-              {isDraft ? `DRAFT ${TITLE[doc.doc_type]}` : TITLE[doc.doc_type]}
-              <br />
-              {company.headerName}
-            </div>
-            <div className="lines">{company.headerLine1}</div>
-            <div className="lines">
-              {company.headerEmail}&nbsp; &middot; &nbsp;{company.headerLine2}
-            </div>
-          </div>
-        </div>
-
-        <div className="qs-bar">{doc.doc_type === "CREDIT_NOTE" ? "Credit Note" : "Invoice"} Information</div>
-        <div className="qs-info" style={{ gridTemplateColumns: "1fr 1fr", marginBottom: 4 }}>
-          <div>
-            <div className="k">Customer</div>
-            <div className="v" style={{ whiteSpace: "pre-line" }}>
-              {[c?.bill_to_name || c?.company, c?.address].filter(Boolean).join("\n")}
-              {c?.vat_no ? `\nVAT No: ${c.vat_no}` : ""}
-            </div>
-          </div>
-          <div>
-            <div className="k">Supplier</div>
-            <div className="v" style={{ whiteSpace: "pre-line" }}>
-              {`${company.headerName}\n${company.headerLine2}\nVAT No: ${s?.vat_no ?? "4670306135"}`}
-            </div>
-          </div>
-        </div>
-        <div className="qs-info" style={{ gridTemplateColumns: "repeat(4, 1fr)" }}>
-          {info.map(([k, v]) => (
-            <div key={k}>
-              <div className="k">{k}</div>
-              <div className="v">{v}</div>
-            </div>
-          ))}
-        </div>
-
-        {doc.reason && (
-          <>
-            <div className="qs-bar">Reason</div>
-            <p style={{ fontSize: 11, margin: "4px 0" }}>{doc.reason}</p>
-          </>
-        )}
-
-        <div className="qs-bar">Charges ({cur})</div>
-        <table className="qs-charges inv-print-table">
-          <colgroup>
-            <col style={{ width: "34%" }} />
-            <col style={{ width: "8%" }} />
-            <col style={{ width: "12%" }} />
-            <col style={{ width: "10%" }} />
-            <col style={{ width: "12%" }} />
-            <col style={{ width: "11%" }} />
-            <col style={{ width: "13%" }} />
-          </colgroup>
-          <thead>
-            <tr>
-              <th>Service Description</th>
-              <th className="n">Qty</th>
-              <th className="n">Excl. Price</th>
-              <th className="n">VAT</th>
-              <th className="n">Excl. Total</th>
-              <th className="n">VAT Amount</th>
-              <th className="n">Incl. Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {group("Services", services)}
-            {group("Disbursements (paid on your behalf)", disb)}
-          </tbody>
-        </table>
-
-        {doc.notes && <p style={{ fontSize: 11, margin: "8px 0 0" }}>{doc.notes}</p>}
-
-        <div className="qs-foot">
-          <div className="bank">
-            <h4>Banking Details</h4>
-            {bank.map((b) => (
-              <div key={b}>{b}</div>
-            ))}
-            {doc.doc_number && doc.doc_type !== "CREDIT_NOTE" && (
-              <div style={{ marginTop: 4 }}>
-                <b>Use {doc.doc_number} as your payment reference.</b>
-              </div>
-            )}
-          </div>
-          <div>
-            <h4>Terms</h4>
-            <p style={{ margin: 0, fontSize: "10.5px", whiteSpace: "pre-line" }}>
-              {doc.due_date ? `Payment due by ${formatDate(doc.due_date)}.` : ""}
-              {accQ.data?.invoice_footer ? `\n${accQ.data.invoice_footer}` : ""}
-            </p>
-          </div>
-          <div className="qs-totals">
-            <div className="row">
-              <b>Total Exclusive:</b>
-              <span>{money(cur, Number(doc.subtotal))}</span>
-            </div>
-            <div className="row">
-              <b>Total VAT:</b>
-              <span>{money(cur, Number(doc.vat_total))}</span>
-            </div>
-            <div className="row">
-              <b>Total:</b>
-              <span>{money(cur, Number(doc.total))}</span>
-            </div>
-            {Number(doc.deposit_applied) > 0 && (
-              <div className="row">
-                <b>Less: deposit received:</b>
-                <span>-{money(cur, Number(doc.deposit_applied))}</span>
-              </div>
-            )}
-            <div className="row grand">
-              <span>{doc.doc_type === "CREDIT_NOTE" ? "Credit Total:" : "Balance Due:"}</span>
-              <span>{money(cur, Number(doc.doc_type === "CREDIT_NOTE" ? doc.total : doc.balance_due))}</span>
-            </div>
-            {cur !== "ZAR" && (
-              <div className="row">
-                <b>ZAR equivalent:</b>
-                <span>
-                  {money("ZAR", Number(doc.total_zar))} @ {Number(doc.exchange_rate).toFixed(4)}
-                </span>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
+      <QuoteSheet data={data} />
     </div>
   );
 }
