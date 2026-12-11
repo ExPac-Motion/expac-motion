@@ -15452,55 +15452,6 @@ button.pt-kpi {
 }
 
 /* ---------- Accounting: statements, payments, creditors (0261) ---------- */
-.st-summary {
-  display: grid;
-  grid-template-columns: minmax(200px, 260px) 1fr;
-  gap: 18px;
-  align-items: center;
-  margin-bottom: 8px;
-}
-.st-balance {
-  display: grid;
-  gap: 2px;
-}
-.st-balance span:first-child {
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.st-balance b {
-  font-size: 1.6rem;
-}
-.st-ageing {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 12px;
-  font-size: 0.85rem;
-}
-.st-ageing li {
-  display: grid;
-  gap: 2px;
-  border-left: 3px solid var(--green);
-  padding-left: 8px;
-}
-.st-ageing li span {
-  color: var(--muted);
-}
-.st-ageing li.late {
-  border-left-color: var(--orange);
-}
-.st-late {
-  color: var(--orange-ink);
-  font-weight: 600;
-}
-.st-view h4 {
-  margin: 16px 0 6px;
-}
 .inv-status.pay-paid {
   background: var(--green-tint);
   color: #3f6b12;
@@ -17241,4 +17192,142 @@ select.job-owner {
   border-top: 1px solid #e5e5e5;
   font-size: 10px;
   color: var(--muted);
+}
+
+/* ============ Statement (StatementView: Accounting › Statements, print,
+   customer portal) ============
+   One strip of equal tiles (balance + ageing), then each table with fixed
+   column widths, amounts right-aligned in tabular figures. */
+.st-strip {
+  display: grid;
+  grid-template-columns: 1.4fr repeat(5, 1fr);
+  gap: 10px;
+  margin: 6px 0 18px;
+}
+.st-tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line, #e3e1da);
+  border-radius: 10px;
+  background: #fafaf7;
+}
+.st-tile span {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.st-tile b {
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.st-tile small {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+.st-tile-bal {
+  background: #222527;
+  border-color: #222527;
+  color: #fff;
+}
+.st-tile-bal span,
+.st-tile-bal small {
+  color: #c9d3bd;
+}
+.st-tile-bal b {
+  font-size: 1.45rem;
+}
+.st-tile.due {
+  border-color: var(--green);
+  background: var(--green-tint);
+}
+.st-tile.late {
+  border-color: var(--orange);
+  background: #fff3ec;
+}
+.st-tile.late b {
+  color: var(--orange-ink);
+}
+@media (max-width: 900px) {
+  .st-strip {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .st-tile-bal {
+    grid-column: 1 / -1;
+  }
+}
+.st-section {
+  margin-top: 4px;
+}
+.st-section + .st-section {
+  margin-top: 18px;
+}
+.st-view h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-size: 0.95rem;
+}
+.st-count {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--green-tint);
+  color: var(--green-dark);
+}
+.st-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+}
+.st-table th {
+  text-align: left;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--teal, #127a7a);
+  padding: 8px 10px;
+  border-bottom: 1.5px solid var(--line, #e3e1da);
+}
+.st-table td {
+  padding: 10px;
+  border-bottom: 1px solid #efede7;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.st-table .n {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.st-table .c {
+  text-align: center;
+}
+.st-table td.b {
+  font-weight: 600;
+}
+.st-table tfoot td {
+  border-bottom: none;
+  border-top: 1.5px solid var(--ink, #222);
+  font-weight: 700;
+  padding-top: 10px;
+}
+.st-table tfoot td:first-child {
+  text-align: right;
+}
+.st-late {
+  color: var(--orange-ink);
+  font-size: 0.78rem;
+  font-weight: 600;
+  margin-top: 2px;
 }
