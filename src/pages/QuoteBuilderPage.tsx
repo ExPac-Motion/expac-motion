@@ -97,6 +97,8 @@ import {
   INCOTERMS_SEA,
   LINE_CURRENCIES,
   QUOTE_MODES,
+  PACKAGE_TYPES,
+  packageTypeOf,
   RATE_TIERS,
   rateTier,
   STATUS_LABEL,
@@ -105,6 +107,7 @@ import {
   type ChargeCategory,
   type Commodity,
   type LineCurrency,
+  type PackageType,
   type PackingItem,
   type Quote,
   type QuoteDraft,
@@ -143,6 +146,7 @@ function draftFromQuote(q: Quote): QuoteDraft {
     insurance_amount: q.insurance_amount != null ? String(q.insurance_amount) : "",
     vessel_name: q.vessel_name ?? "",
     voyage_no: q.voyage_no ?? "",
+    package_type: q.package_type ?? "CTNS",
     routing: q.routing ?? "",
     transit_time: q.transit_time ?? "",
     mbl_no: q.mbl_no ?? "",
@@ -1743,9 +1747,24 @@ export default function QuoteBuilderPage() {
               weight = greater of total actual and total volume weight.
             </p>
           </div>
-          <button className="btn small outline" onClick={addPacking}>
-            + Add package
-          </button>
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <label style={{ display: "flex", gap: 6, alignItems: "center", margin: 0 }}>
+              <span>Package type</span>
+              <select
+                value={draft.package_type ?? "CTNS"}
+                onChange={(e) => setDraft((d) => (d ? { ...d, package_type: e.target.value as PackageType } : d))}
+              >
+                {PACKAGE_TYPES.map((p) => (
+                  <option key={p.value} value={p.value}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button className="btn small outline" onClick={addPacking}>
+              + Add package
+            </button>
+          </div>
         </div>
 
         <div className="table-wrap">
@@ -1771,8 +1790,8 @@ export default function QuoteBuilderPage() {
                 <th>H<br />(cm)</th>
                 <th>Act<br />(Kg)</th>
                 <th>Qty<br />(Pcs)</th>
-                <th>Qty<br />(Ctns)</th>
-                <th>CBM<br />(Ctn)</th>
+                <th>Qty<br />({packageTypeOf(draft.package_type).short})</th>
+                <th>CBM<br />({packageTypeOf(draft.package_type).one})</th>
                 <th>Volume<br />(Kg)</th>
                 <th>Ttl<br />(Cbm)</th>
                 <th>Ttl Act<br />(Kg)</th>

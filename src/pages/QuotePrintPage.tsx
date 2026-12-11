@@ -44,7 +44,7 @@ import {
   portCode,
 } from "../lib/format";
 import { COMPANY } from "../lib/company";
-import type { LineCurrency, PackingItem, Quote } from "../lib/types";
+import { packageTypeOf, type LineCurrency, type PackingItem, type Quote } from "../lib/types";
 
 function n2(v: number | string | null | undefined): string {
   return (Number(v) || 0).toLocaleString("en-ZA", {
@@ -96,6 +96,8 @@ export interface QuoteSheetData {
    *  into this currency instead of ZAR, using `fx`, see convertZar(). */
   sellCurrency: LineCurrency | null;
   fx: FxRates;
+  /** What the packing list's quantity counts (0320); CTNS when unset. */
+  packageType?: string | null;
   /** Set to print another document (tax invoice, credit note, deposit
    *  request) on this exact quotation layout. Unset = the quotation. */
   doc?: SheetDocOverrides;
@@ -158,7 +160,9 @@ export function QuoteSheet({ data }: { data: QuoteSheetData }) {
     sellCurrency,
     fx,
     doc,
+    packageType,
   } = data;
+  const pkgType = packageTypeOf(packageType);
 
   // Customer-facing Sell/Total figures, converted from their computed ZAR
   // amount into the quote's Sell Currency when one is set (VAT/margin math
@@ -370,8 +374,8 @@ export function QuoteSheet({ data }: { data: QuoteSheetData }) {
           <th>H<br />(cm)</th>
           <th>Act<br />(Kg)</th>
           <th>Qty<br />(Pcs)</th>
-          <th>Qty<br />(Ctns)</th>
-          <th>CBM<br />(Ctn)</th>
+          <th>Qty<br />({pkgType.short})</th>
+          <th>CBM<br />({pkgType.one})</th>
           <th>Volume<br />(Kg)</th>
           <th>Ttl<br />(Cbm)</th>
           <th>Ttl Act<br />(Kg)</th>
@@ -868,6 +872,7 @@ export default function QuotePrintPage() {
     shipment: quoteShipmentRows(q, quoteConsigneeName(q, consignees)),
     sellCurrency: q.sell_currency ?? null,
     fx,
+    packageType: q.package_type ?? null,
     reference: q.reference,
     mode: q.mode,
     createdAt: q.created_at,

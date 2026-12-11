@@ -520,6 +520,14 @@ export async function saveQuote(draft: QuoteDraft): Promise<string> {
   if (voyageErr && voyageErr.code !== "PGRST204" && voyageErr.code !== "42703") {
     throw voyageErr;
   }
+  // Package type (0320): separate, tolerant update like Voyage No.
+  const { error: pkgErr } = await supabase
+    .from("quotes")
+    .update({ package_type: draft.package_type || "CTNS" })
+    .eq("id", id);
+  if (pkgErr && pkgErr.code !== "PGRST204" && pkgErr.code !== "42703") {
+    throw pkgErr;
+  }
   // Seal No (0238): separate, tolerant update like Voyage No.
   const { error: sealErr } = await supabase
     .from("quotes")
