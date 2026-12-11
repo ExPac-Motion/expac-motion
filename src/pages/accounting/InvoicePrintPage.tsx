@@ -170,15 +170,23 @@ export default function InvoicePrintPage() {
   const pack = packingTotals(quote?.packing_list_items ?? [], vFactor);
   const num2 = (n: number) => n.toLocaleString("en-ZA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const hasPack = (quote?.packing_list_items ?? []).length > 0;
+  // Sailing / flight details: the shipment's live values over the quote's.
+  const sail = { ...(quote ?? {}), ...(job ?? {}), mode: job?.mode ?? quote?.mode ?? "" } as Parameters<
+    typeof sailingRows
+  >[0];
   const shipment: [string, string][] = [
     ...base.map(([k, v]): [string, string] => (k === "Reference" ? [k, doc.customer_reference || v] : [k, v])),
     ["Total Packages", hasPack ? num2(pack.qty) : "—"],
     ["Gross Weight", hasPack ? `${num2(pack.totalActual)} KGS` : "—"],
     ["Volume", hasPack ? `${num2(pack.totalCbm)} CBM` : "—"],
-    // Vessel / voyage (or airline / flight); no ETD / ETA on an invoice.
-    ...sailingRows({ ...(quote ?? {}), ...(job ?? {}), mode: job?.mode ?? quote?.mode ?? "" }).filter(
-      ([k]) => k !== "ETD" && k !== "ETA",
-    ),
+    // Sea: vessel / voyage. Air: airline / flight date (the ETD). No ETD /
+    // ETA rows on an invoice.
+    ...(String(mode).startsWith("Air")
+      ? ([
+          ["Airline Name", sail.carrier_name || "—"],
+          ["Flight Date", sail.etd ? formatDate(sail.etd) : "—"],
+        ] as [string, string][])
+      : sailingRows(sail).filter(([k]) => k !== "ETD" && k !== "ETA")),
     ...(doc.reason ? ([["Reason", doc.reason]] as [string, string][]) : []),
     ...(doc.notes ? ([["Note", doc.notes]] as [string, string][]) : []),
   ];
