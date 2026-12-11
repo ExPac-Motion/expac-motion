@@ -568,6 +568,10 @@ function NumberingSection() {
         Numbers are given only when a document is finalised, one after the other with no gaps. The next number can be set
         forward (e.g. to continue from your last Sage invoice number) but never back.
       </p>
+      <p className="hint">
+        A tax invoice on a shipment takes the shipment number instead: SEA160984 becomes INV-160984 (a second invoice on
+        the same shipment is INV-160984-2). The running number below is used only for invoices with no shipment.
+      </p>
       <table className="charge-table acc-table">
         <thead>
           <tr>
