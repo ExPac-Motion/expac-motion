@@ -239,17 +239,21 @@ export default function AccountingDashboard() {
               {d.top.length === 0 ? (
                 <p className="hint">Nothing outstanding.</p>
               ) : (
-                <table className="charge-table inv-list">
-                  <tbody>
-                    {d.top.map((c) => (
-                      <tr key={`${c.name}|${c.cur}`}>
-                        <td>{c.name}</td>
-                        <td>{money(c.cur, c.open)}</td>
-                        <td>{c.overdue > 0 ? <span className="st-late">{money(c.cur, c.overdue)} overdue</span> : <span className="hint">current</span>}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <ul className="ad-list">
+                  {d.top.map((c) => (
+                    <li key={`${c.name}|${c.cur}`}>
+                      <div className="ad-list-main">
+                        <b title={c.name}>{c.name}</b>
+                        {c.overdue > 0 ? (
+                          <span className="st-late">{money(c.cur, c.overdue)} overdue</span>
+                        ) : (
+                          <span>Current</span>
+                        )}
+                      </div>
+                      <div className="ad-list-amt">{money(c.cur, c.open)}</div>
+                    </li>
+                  ))}
+                </ul>
               )}
             </div>
             <div className="panel">
@@ -260,39 +264,39 @@ export default function AccountingDashboard() {
               {d.recentDocs.length === 0 ? (
                 <p className="hint">No documents yet.</p>
               ) : (
-                <table className="charge-table inv-list">
-                  <tbody>
-                    {d.recentDocs.map((x) => (
-                      <tr key={x.id} className="ad-click" onClick={() => navigate(`/accounting/invoices/${x.id}`)}>
-                        <td>
-                          <b>{x.doc_number}</b>
-                        </td>
-                        <td>{AR_TYPE_LABEL[x.doc_type]}</td>
-                        <td>{x.customer?.company}</td>
-                        <td>{money(x.currency, Number(x.total))}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <ul className="ad-list">
+                  {d.recentDocs.map((x) => (
+                    <li key={x.id} className="ad-click" onClick={() => navigate(`/accounting/invoices/${x.id}`)}>
+                      <div className="ad-list-main">
+                        <b>{x.doc_number ?? "Draft"}</b>
+                        <span title={x.customer?.company ?? ""}>
+                          {AR_TYPE_LABEL[x.doc_type]}
+                          {x.customer?.company ? ` · ${x.customer.company}` : ""}
+                        </span>
+                      </div>
+                      <div className="ad-list-amt">{money(x.currency, Number(x.total))}</div>
+                    </li>
+                  ))}
+                </ul>
               )}
-              <div className="ad-head" style={{ marginTop: 12 }}>
+              <div className="ad-head" style={{ marginTop: 18 }}>
                 <h3>Latest payments</h3>
                 <Link to="/accounting/payments">Payments →</Link>
               </div>
               {d.recentPay.length === 0 ? (
                 <p className="hint">No payments yet.</p>
               ) : (
-                <table className="charge-table inv-list">
-                  <tbody>
-                    {d.recentPay.map((r) => (
-                      <tr key={r.id}>
-                        <td>{formatDate(r.received_date)}</td>
-                        <td>{r.customer?.company}</td>
-                        <td>{money(r.currency, Number(r.amount))}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <ul className="ad-list">
+                  {d.recentPay.map((r) => (
+                    <li key={r.id}>
+                      <div className="ad-list-main">
+                        <b title={r.customer?.company ?? ""}>{r.customer?.company ?? "Payment"}</b>
+                        <span>Received {formatDate(r.received_date)}</span>
+                      </div>
+                      <div className="ad-list-amt">{money(r.currency, Number(r.amount))}</div>
+                    </li>
+                  ))}
+                </ul>
               )}
             </div>
           </div>
