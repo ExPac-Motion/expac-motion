@@ -2377,7 +2377,10 @@ export async function uploadShipmentDocument(
   docType?: string | null,
   visibleToClient?: boolean,
 ): Promise<ShipmentDocument> {
-  const path = `${jobId}/${Date.now()}-${file.name}`;
+  // Storage keys take plain ASCII only: a name like "DEBIT_CREDIT(沃德运通).pdf"
+  // was refused ("Invalid key"). The document keeps its real name below.
+  const safe = file.name.replace(/[^\w.() -]+/g, "_");
+  const path = `${jobId}/${Date.now()}-${safe}`;
   const up = await supabase.storage.from(DOCS_BUCKET).upload(path, file);
   if (up.error) throw up.error;
   return unwrap<ShipmentDocument>(
