@@ -22,6 +22,11 @@ export default function PortalMotionAccount() {
   // came back empty.
   const jobsQ = useMyJobs();
   const refById = useMemo(() => new Map((jobsQ.data ?? []).map((j) => [j.id, j.reference])), [jobsQ.data]);
+  // The shipment's shipper / exporter, as on the shipment page.
+  const shipperById = useMemo(
+    () => new Map((jobsQ.data ?? []).map((j) => [j.id, j.supplier_company])),
+    [jobsQ.data],
+  );
   const openQ = useQuery({
     queryKey: ["portal_open_items"],
     retry: false,
@@ -78,6 +83,7 @@ export default function PortalMotionAccount() {
             <tr>
               <th>Number</th>
               <th>Type</th>
+              <th>Shipper</th>
               <th>Shipment</th>
               <th>Date</th>
               <th>Due</th>
@@ -95,6 +101,7 @@ export default function PortalMotionAccount() {
                     <b>{d.doc_number}</b>
                   </td>
                   <td>{AR_TYPE_LABEL[d.doc_type]}</td>
+                  <td>{(d.job_id && shipperById.get(d.job_id)) || "-"}</td>
                   <td>
                     {d.job_id && refById.get(d.job_id) ? (
                       <Link to={`/portal/shipments/${d.job_id}`}>{refById.get(d.job_id)}</Link>

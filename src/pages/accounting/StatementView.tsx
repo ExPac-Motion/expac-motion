@@ -29,39 +29,57 @@ export default function StatementView({
   const balance = lines.length ? lines[lines.length - 1].balance : 0;
   const open = statement.open_items ?? [];
   const age = ageing(open);
+  const ref = (id: string | null | undefined, label: string) =>
+    id && onOpenDoc ? (
+      <button type="button" className="ref-link" onClick={() => onOpenDoc(id)}>
+        {label}
+      </button>
+    ) : (
+      label
+    );
   return (
     <div className="st-view">
-      <div className="st-summary">
-        <div className="st-balance">
-          <span>Balance ({currencySymbol(currency)})</span>
+      {/* Balance and ageing, one strip of equal tiles */}
+      <div className="st-strip">
+        <div className="st-tile st-tile-bal">
+          <span>Balance due ({currencySymbol(currency)})</span>
           <b>{money(currency, balance)}</b>
           {Number(statement.unallocated) > 0 && (
-            <span className="hint">incl. {money(currency, Number(statement.unallocated))} received not yet allocated</span>
+            <small>incl. {money(currency, Number(statement.unallocated))} received, not yet allocated</small>
           )}
         </div>
-        <ul className="st-ageing">
-          {AGE_BUCKETS.map((b, i) => (
-            <li key={b} className={age[i] > 0 && i > 0 ? "late" : undefined}>
-              <span>{b}</span>
-              <b>{age[i] ? money(currency, age[i]) : "–"}</b>
-            </li>
-          ))}
-        </ul>
+        {AGE_BUCKETS.map((b, i) => (
+          <div key={b} className={`st-tile${age[i] > 0 ? (i === 0 ? " due" : " late") : ""}`}>
+            <span>{b}</span>
+            <b>{age[i] ? money(currency, age[i]) : "–"}</b>
+          </div>
+        ))}
       </div>
 
       {!compact && open.length > 0 && (
-        <>
-          <h4>Open invoices</h4>
-          <table className="charge-table inv-list">
+        <section className="st-section">
+          <h4>
+            Open invoices <span className="st-count">{open.length}</span>
+          </h4>
+          <table className="st-table">
+            <colgroup>
+              <col style={{ width: "16%" }} />
+              <col style={{ width: "12%" }} />
+              <col style={{ width: "16%" }} />
+              <col style={{ width: "14%" }} />
+              <col style={{ width: "14%" }} />
+              <col style={{ width: "14%" }} />
+              <col style={{ width: "14%" }} />
+            </colgroup>
             <thead>
               <tr>
                 <th>Invoice</th>
                 <th>Date</th>
                 <th>Due</th>
-                <th>Total</th>
-                <th>Paid / credited</th>
-                <th>Outstanding</th>
-                <th>Status</th>
+                <th className="n">Total</th>
+                <th className="n">Paid / credited</th>
+                <th className="n">Outstanding</th>
+                <th className="c">Status</th>
               </tr>
             </thead>
             <tbody>
@@ -69,73 +87,74 @@ export default function StatementView({
                 const late = daysPastDue(o.due_date);
                 return (
                   <tr key={o.id}>
-                    <td>
-                      {onOpenDoc ? (
-                        <button type="button" className="ref-link" onClick={() => onOpenDoc(o.id)}>
-                          {o.doc_number}
-                        </button>
-                      ) : (
-                        o.doc_number
-                      )}
-                    </td>
+                    <td className="b">{ref(o.id, o.doc_number)}</td>
                     <td>{formatDate(o.issue_date)}</td>
                     <td>
                       {o.due_date ? formatDate(o.due_date) : "-"}
-                      {late > 0 && <span className="st-late"> {late}d overdue</span>}
+                      {late > 0 && <div className="st-late">{late} day{late === 1 ? "" : "s"} overdue</div>}
                     </td>
-                    <td>{money(currency, Number(o.total))}</td>
-                    <td>{money(currency, Number(o.paid) + Number(o.credited) + Number(o.deposit_applied))}</td>
-                    <td>
-                      <b>{money(currency, Number(o.outstanding))}</b>
+                    <td className="n">{money(currency, Number(o.total))}</td>
+                    <td className="n">{money(currency, Number(o.paid) + Number(o.credited) + Number(o.deposit_applied))}</td>
+                    <td className="n b">{money(currency, Number(o.outstanding))}</td>
+                    <td className="c">
+                      <span className={`inv-status pay-${o.payment_status.toLowerCase()}`}>{PAYMENT_STATUS_LABEL[o.payment_status]}</span>
                     </td>
-                    <td>{PAYMENT_STATUS_LABEL[o.payment_status]}</td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
-        </>
+        </section>
       )}
 
-      <h4>Transactions</h4>
-      {lines.length === 0 ? (
-        <p className="hint">No transactions in {currency}.</p>
-      ) : (
-        <table className="charge-table inv-list st-lines">
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Type</th>
-              <th>Reference</th>
-              <th>Description</th>
-              <th>Debit</th>
-              <th>Credit</th>
-              <th>Balance</th>
-            </tr>
-          </thead>
-          <tbody>
-            {lines.map((l, i) => (
-              <tr key={i}>
-                <td>{formatDate(l.tx_date)}</td>
-                <td>{KIND_LABEL[l.kind]}</td>
-                <td>
-                  {l.doc_id && onOpenDoc ? (
-                    <button type="button" className="ref-link" onClick={() => onOpenDoc(l.doc_id as string)}>
-                      {l.reference}
-                    </button>
-                  ) : (
-                    l.reference
-                  )}
-                </td>
-                <td>{l.description}</td>
-                <td>{Number(l.debit) ? money(currency, Number(l.debit)) : ""}</td>
-                <td>{Number(l.credit) ? money(currency, Number(l.credit)) : ""}</td>
-                <td>{money(currency, l.balance)}</td>
+      <section className="st-section">
+        <h4>Transactions</h4>
+        {lines.length === 0 ? (
+          <p className="hint">No transactions in {currency}.</p>
+        ) : (
+          <table className="st-table">
+            <colgroup>
+              <col style={{ width: "12%" }} />
+              <col style={{ width: "12%" }} />
+              <col style={{ width: "16%" }} />
+              <col />
+              <col style={{ width: "13%" }} />
+              <col style={{ width: "13%" }} />
+              <col style={{ width: "14%" }} />
+            </colgroup>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Type</th>
+                <th>Reference</th>
+                <th>Description</th>
+                <th className="n">Debit</th>
+                <th className="n">Credit</th>
+                <th className="n">Balance</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+            </thead>
+            <tbody>
+              {lines.map((l, i) => (
+                <tr key={i}>
+                  <td>{formatDate(l.tx_date)}</td>
+                  <td>{KIND_LABEL[l.kind]}</td>
+                  <td className="b">{ref(l.doc_id, l.reference ?? "")}</td>
+                  <td>{l.description}</td>
+                  <td className="n">{Number(l.debit) ? money(currency, Number(l.debit)) : ""}</td>
+                  <td className="n">{Number(l.credit) ? money(currency, Number(l.credit)) : ""}</td>
+                  <td className="n">{money(currency, l.balance)}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colSpan={6}>Closing balance</td>
+                <td className="n">{money(currency, balance)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        )}
+      </section>
     </div>
   );
 }
