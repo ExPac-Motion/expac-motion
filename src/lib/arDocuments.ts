@@ -6,9 +6,9 @@
 import { currencySymbol } from "./format";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabase";
-import { fxOf, lineTotal } from "./calc";
+import { fxOf, isLegacyClearanceFee, lineTotal, SERVICE_FEE_CODES } from "./calc";
 import type { ChargeCode, VatCode } from "./accounting";
-import type { Quote, QuoteLine } from "./types";
+import { CHARGE_CATEGORIES, type Quote, type QuoteLine } from "./types";
 
 export type ArDocType = "DEPOSIT_REQUEST" | "TAX_INVOICE" | "CREDIT_NOTE";
 export type ArStatus = "DRAFT" | "FINAL" | "PART_CREDITED" | "CREDITED" | "APPLIED";
@@ -135,31 +135,64 @@ export function linesFromQuote(
   const qfx = (cur: string) =>
     cur === "USD" ? fx.usd : cur === "CNY" ? fx.cny : cur === "EUR" ? fx.eur : cur === "GBP" ? fx.gbp ?? 0 : 1;
   const out: ArLine[] = [];
-  const lines = (quote.quote_lines ?? []).filter(
-    (l: QuoteLine) => (!pick || (l.id && pick.has(l.id))) && lineTotal(l) !== 0,
-  );
+  // In the quotation's order: by section (CHARGE_CATEGORIES), then the
+  // line's position within it.
+  const sectionIdx = (l: QuoteLine) => {
+    const i = CHARGE_CATEGORIES.indexOf(l.category ?? CHARGE_CATEGORIES[0]);
+    return i < 0 ? CHARGE_CATEGORIES.length : i;
+  };
+  const lines = (quote.quote_lines ?? [])
+    .filter((l: QuoteLine) => (!pick || (l.id && pick.has(l.id))) && lineTotal(l) !== 0)
+    .map((l, i) => ({ l, i }))
+    .sort((a, b) => sectionIdx(a.l) - sectionIdx(b.l) || (Number(a.l.position) - Number(b.l.position)) || a.i - b.i)
+    .map((x) => x.l);
   lines.forEach((l) => {
     const zar = lineTotal(l);
     const cur = l.cur || "ZAR";
-    const inOwn = cur === "ZAR" ? zar : qfx(cur) ? zar / qfx(cur) : zar;
-    // ZAR value at the invoice's rate (USD re-priced, others at quote rate).
-    const zarNow = cur === "USD" ? inOwn * invoiceRate : zar;
-    const amount = invoiceCur === "ZAR" ? zarNow : invoiceCur === cur ? inOwn : zarNow / (invoiceRate || 1);
-    const qty = Number(l.qty) || 1;
+    // Sell-only lines (FW-01 / IN-01 / DIS-01, a sell-only CU-05) hold their
+    // amount in rands on the quote whatever the line's currency, so they are
+    // billed at the quoted rand amount, never re-priced (a R350 minimum stays
+    // R350).
+    const randOnly = SERVICE_FEE_CODES.includes(l.code) || isLegacyClearanceFee(l);
+    const inOwn = cur === "ZAR" || randOnly ? zar : qfx(cur) ? zar / qfx(cur) : zar;
+    // The quote's ZAR amount, as quoted: invoicing never re-prices a line, so
+    // a ZAR invoice totals exactly what the quote did. A USD invoice shows
+    // the USD lines in USD and converts the rest at the invoice's rate.
+    const amount = invoiceCur === "ZAR" ? zar : invoiceCur === cur && !randOnly ? inOwn : zar / (invoiceRate || 1);
+    // qty and price as stored (4 decimals), chosen so qty x price rounds to
+    // the quoted amount to the cent (1.256778 CBM -> 1.2568, price adjusted).
+    const qty = Number((Number(l.qty) || 1).toFixed(4)) || 1;
+    const target = Math.round(amount * 100) / 100;
+    let unit = Number((amount / qty).toFixed(4));
+    for (let step = 0; step < 50 && Math.round(qty * unit * 100) / 100 !== target; step++) {
+      unit = Number((unit + (qty * unit < target ? 0.0001 : -0.0001)).toFixed(4));
+    }
     const code = codes.find((c) => c.code === l.code);
-    const vatCode = code?.default_vat_code ?? (Number(l.vat_pct) >= 15 && Number(l.vat_pct) < 100 ? "STD" : "ZERO");
+    // VAT as on the quote line: its VAT % decides. The charge code's default
+    // is used only to tell zero-rate codes apart (ZERO / EXEMPT) and for a
+    // VAT-only line (Customs VAT, 100%).
+    const pct = Number(l.vat_pct) || 0;
+    const codeVat = vats.find((v) => v.code === code?.default_vat_code);
+    const vatCode =
+      pct >= 100
+        ? code?.default_vat_code ?? "ADJ"
+        : pct > 0
+          ? (vats.find((v) => Number(v.rate) === pct)?.code ?? "STD")
+          : codeVat && Number(codeVat.rate) === 0
+            ? codeVat.code
+            : "ZERO";
     const vat = vats.find((v) => v.code === vatCode);
     out.push({
       line_no: out.length + 1,
       charge_code: l.code || null,
       description: l.description || code?.name || "",
       quantity: qty,
-      unit_price: Number((amount / qty).toFixed(4)),
+      unit_price: unit,
       vat_code: vatCode,
       vat_rate: Number(vat?.rate ?? 0),
       is_disbursement: code?.is_disbursement ?? false,
       source_charge_line_id: l.id ?? null,
-      source_currency: cur,
+      source_currency: randOnly ? "ZAR" : cur,
       source_amount: round2(inOwn),
     });
   });
