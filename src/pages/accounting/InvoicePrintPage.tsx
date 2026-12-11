@@ -1,7 +1,8 @@
 // Tax invoice / credit note / deposit request, printed on the quotation's
 // own sheet (QuoteSheet): same letterhead, TO block, route, Shipment
-// Information, packing list, charges by section, banking and blurb. Only the
-// title, the number / dates beside the route and the totals block change.
+// Information, charges by section, banking and blurb. The title, the number /
+// dates beside the route and the totals block change; the packing list is
+// left off, with Total Packages / Gross Weight / Volume in Shipment Information.
 // The stored PDF is made from this page at finalise, one A4 page per
 // .qs-page (buildPageSetPdf), exactly like the quotation's PDF.
 // SARS tax invoice content: the words "Tax Invoice", ExPac's name, address
@@ -164,10 +165,16 @@ export default function InvoicePrintPage() {
         ["Origin / Port of Load", job?.origin || "—"],
         ["Destination / Port of Discharge", job?.destination || "—"],
       ];
+  // Cargo summary in place of the packing list (from the quote's packing list).
+  const vFactor = volumetricFactor(mode);
+  const pack = packingTotals(quote?.packing_list_items ?? [], vFactor);
+  const num2 = (n: number) => n.toLocaleString("en-ZA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const hasPack = (quote?.packing_list_items ?? []).length > 0;
   const shipment: [string, string][] = [
     ...base.map(([k, v]): [string, string] => (k === "Reference" ? [k, doc.customer_reference || v] : [k, v])),
-    ["B/L / AWB", job?.awb_mbl || "—"],
-    ...(job?.container_no ? ([["Container", job.container_no]] as [string, string][]) : []),
+    ["Total Packages", hasPack ? String(Math.round(pack.qty)) : "—"],
+    ["Gross Weight", hasPack ? `${num2(pack.totalActual)} KGS` : "—"],
+    ["Volume", hasPack ? `${num2(pack.totalCbm)} CBM` : "—"],
     ...sailingRows({ ...(quote ?? {}), ...(job ?? {}), mode: job?.mode ?? quote?.mode ?? "" }),
     ...(doc.reason ? ([["Reason", doc.reason]] as [string, string][]) : []),
     ...(doc.notes ? ([["Note", doc.notes]] as [string, string][]) : []),
@@ -202,9 +209,10 @@ export default function InvoicePrintPage() {
     validUntil: doc.due_date,
     origin: quote?.origin ?? job?.origin ?? null,
     destination: quote?.destination ?? job?.destination ?? null,
-    packingRows: quote?.packing_list_items ?? [],
-    vFactor: volumetricFactor(mode),
-    pack: packingTotals(quote?.packing_list_items ?? [], volumetricFactor(mode)),
+    // No packing list section on an invoice: the summary is in Shipment Information.
+    packingRows: [],
+    vFactor,
+    pack,
     groups,
     sellCurrency: null,
     fx: quote ? fxOf(quote) : { usd: 0, cny: 0, eur: 0 },
