@@ -273,24 +273,31 @@ export default function InvoicePrintPage() {
       footer: (page, pages) => (
         <div className="inv-foot">
           <div className="inv-foot-cols">
+            {/* Row 1: banking | terms. Row 2 (one divider across both):
+                payment reference | Excellence in Motion + website. The
+                summary spans both rows. */}
             <div className="inv-foot-bank">
               <h4>Banking Details</h4>
               {bankPairs(company.bank).map(([k, v], i) => (
                 <div key={i}>{k ? `${k}: ${v}` : v}</div>
               ))}
-              {doc.doc_type !== "CREDIT_NOTE" && (
-                <div className="inv-foot-ref">
-                  <span>Payment Reference:</span>
-                  <b>{doc.doc_number ?? "DRAFT"}</b>
-                </div>
-              )}
             </div>
             <div className="inv-foot-terms">
               <h4>Payment &amp; Trading Terms</h4>
               <p>All services rendered are subject to ExPac Forwarding&rsquo;s applicable agreed Standard Trading Conditions.</p>
               <p>Any changes to our banking details must be independently verified before payment.</p>
-              <p className="tag">Excellence in Motion.</p>
-              <p>www.expac.co.za</p>
+            </div>
+            <div className="inv-foot-ref">
+              {doc.doc_type !== "CREDIT_NOTE" && (
+                <>
+                  <span>Payment Reference:</span>
+                  <b>{doc.doc_number ?? "DRAFT"}</b>
+                </>
+              )}
+            </div>
+            <div className="inv-foot-brand">
+              <span className="tag">Excellence in Motion.</span>
+              <span>www.expac.co.za</span>
             </div>
             <div className="inv-foot-sum">
               <h4>{doc.doc_type === "CREDIT_NOTE" ? "Credit Note Summary" : "Invoice Summary"}</h4>
