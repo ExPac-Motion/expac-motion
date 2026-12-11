@@ -16179,6 +16179,11 @@ button.sa-link:hover .v b {
   border: 2px dashed var(--line);
   border-radius: 12px;
   text-align: center;
+  transition: background 0.12s, border-color 0.12s;
+}
+.si-drop.is-dragging {
+  border-color: #8dc63f;
+  background: rgba(141, 198, 63, 0.1);
 }
 .si-warn {
   margin: 0 0 10px;

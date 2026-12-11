@@ -232,11 +232,22 @@ export default function PartnerPayables({ job, quote }: { job: Job; quote: Quote
                         </button>
                       </>
                     ) : (
-                      mine.map((i) => (
-                        <div key={i.id}>
-                          {i.invoice_no} <span className={`pi-status is-${i.status}`}>{INVOICE_STATUS_LABEL[i.status]}</span>
-                        </div>
-                      ))
+                      <>
+                        {mine.map((i) => (
+                          <div key={i.id}>
+                            {i.invoice_no} <span className={`pi-status is-${i.status}`}>{INVOICE_STATUS_LABEL[i.status]}</span>
+                          </div>
+                        ))}
+                        <button
+                          type="button"
+                          className="btn small outline"
+                          style={{ marginTop: 4 }}
+                          title="This supplier sent another invoice for this shipment"
+                          onClick={() => setUploading({ k, id })}
+                        >
+                          + Add invoice
+                        </button>
+                      </>
                     )}
                   </td>
                   <td>{fmtCurs(inv)}</td>
