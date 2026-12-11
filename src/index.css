@@ -17219,18 +17219,18 @@ select.job-owner {
   print-color-adjust: exact;
 }
 .inv-foot-due .lbl {
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.03em;
 }
 .inv-foot-due .amt {
-  font-size: 16px;
+  font-size: 20px;
   font-weight: 700;
-  margin: 5px 0 4px;
+  margin: 6px 0 5px;
 }
 .inv-foot-due .due {
-  font-size: 9.5px;
+  font-size: 11px;
   color: #8dc63f;
 }
 .inv-foot-bar {
