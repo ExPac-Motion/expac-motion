@@ -4,29 +4,24 @@
 // ageing. Shows nothing until Motion has issued the customer a document.
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { EmptyState, ErrorNote, Loading } from "../../components/common";
 import { useToast } from "../../components/Toast";
 import { formatDate } from "../../lib/format";
 import { supabase } from "../../lib/supabase";
-import { AR_TYPE_LABEL, documentPdfUrl, money, type ArDocument } from "../../lib/arDocuments";
+import { AR_TYPE_LABEL, documentPdfUrl, money, usePortalArDocuments, type ArDocument } from "../../lib/arDocuments";
+import { useMyJobs } from "../../lib/hooks";
 import { PAYMENT_STATUS_LABEL, useCustomerStatement, type OpenItem } from "../../lib/arLedger";
 import StatementView from "../accounting/StatementView";
 
 export default function PortalMotionAccount() {
   const { error } = useToast();
-  const docsQ = useQuery({
-    queryKey: ["portal_ar_documents"],
-    retry: false,
-    queryFn: async () => {
-      const { data, error: e } = await supabase
-        .from("ar_documents")
-        .select("*, job:jobs(reference)")
-        .neq("status", "DRAFT")
-        .order("issue_date", { ascending: false });
-      if (e) throw new Error(e.message);
-      return (data ?? []) as ArDocument[];
-    },
-  });
+  const docsQ = usePortalArDocuments();
+  // Shipment numbers from the customer's own shipments (client_jobs): a
+  // portal login can't read the jobs table, so an embedded jobs(reference)
+  // came back empty.
+  const jobsQ = useMyJobs();
+  const refById = useMemo(() => new Map((jobsQ.data ?? []).map((j) => [j.id, j.reference])), [jobsQ.data]);
   const openQ = useQuery({
     queryKey: ["portal_open_items"],
     retry: false,
@@ -35,7 +30,7 @@ export default function PortalMotionAccount() {
       return (data ?? []) as OpenItem[];
     },
   });
-  const docs = (docsQ.data ?? []).filter((d) => d.doc_type !== "DEPOSIT_REQUEST" || d.status === "FINAL");
+  const docs = useMemo(() => docsQ.data ?? [], [docsQ.data]);
   const currencies = useMemo(() => [...new Set(docs.map((d) => d.currency))].sort(), [docs]);
   const [tab, setTab] = useState<"documents" | "statement">("documents");
   const [cur, setCur] = useState<string>("");
@@ -100,7 +95,13 @@ export default function PortalMotionAccount() {
                     <b>{d.doc_number}</b>
                   </td>
                   <td>{AR_TYPE_LABEL[d.doc_type]}</td>
-                  <td>{d.job?.reference ?? "-"}</td>
+                  <td>
+                    {d.job_id && refById.get(d.job_id) ? (
+                      <Link to={`/portal/shipments/${d.job_id}`}>{refById.get(d.job_id)}</Link>
+                    ) : (
+                      "-"
+                    )}
+                  </td>
                   <td>{formatDate(d.issue_date)}</td>
                   <td>{d.due_date ? formatDate(d.due_date) : "-"}</td>
                   <td>{money(d.currency, Number(d.total))}</td>
