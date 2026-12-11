@@ -76,6 +76,10 @@ export default function UploadSupplierInvoice({
   const [f, setF] = useState({ invoice_no: "", invoice_date: today(), due_date: "", currency: "USD", amount_excl: "", vat: "", total: "" });
   const [status, setStatus] = useState<"approved" | "submitted">("approved");
   const [saving, setSaving] = useState(false);
+  // Several invoices dropped / chosen at once (e.g. a transporter's three
+  // invoices for one shipment): read and saved one after another.
+  const [queue, setQueue] = useState<File[]>([]);
+  const [batch, setBatch] = useState({ done: 0, total: 1 });
   const [kind, partnerId] = (supplier.split(":") as [PartnerKind, string]) ?? [];
 
   /** Fills the form from a reading (and suggests the supplier from its name). */
@@ -123,6 +127,72 @@ export default function UploadSupplierInvoice({
     }
   }
 
+  // Drag and drop: while the upload box shows, a file dropped anywhere on
+  // the screen (from Explorer, Outlook, the desktop…) is taken, not opened
+  // by the browser; Ctrl+V of a copied file or screenshot works too.
+  const [dragging, setDragging] = useState(false);
+  const waiting = !read && !reading;
+  useEffect(() => {
+    if (!waiting) return;
+    const hasFiles = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes("Files");
+    let depth = 0;
+    const enter = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      depth++;
+      setDragging(true);
+    };
+    const over = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+    };
+    const leave = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      depth = Math.max(0, depth - 1);
+      if (depth === 0) setDragging(false);
+    };
+    const drop = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      depth = 0;
+      setDragging(false);
+      takeFile(e.dataTransfer?.files);
+    };
+    const paste = (e: ClipboardEvent) => {
+      if (e.clipboardData?.files.length) {
+        e.preventDefault();
+        takeFile(e.clipboardData.files);
+      }
+    };
+    window.addEventListener("dragenter", enter);
+    window.addEventListener("dragover", over);
+    window.addEventListener("dragleave", leave);
+    window.addEventListener("drop", drop);
+    window.addEventListener("paste", paste);
+    return () => {
+      window.removeEventListener("dragenter", enter);
+      window.removeEventListener("dragover", over);
+      window.removeEventListener("dragleave", leave);
+      window.removeEventListener("drop", drop);
+      window.removeEventListener("paste", paste);
+    };
+  });
+
+  /** The PDFs / images of the dropped, pasted or chosen files: the first
+   *  is read now, the rest wait their turn. */
+  function takeFile(list: FileList | null | undefined) {
+    const all = [...(list ?? [])];
+    const ok = all.filter((x) => /^(application\/pdf|image\/(jpeg|png|webp))$/.test(x.type) || /\.(pdf|jpe?g|png|webp)$/i.test(x.name));
+    if (!ok.length) {
+      if (all.length) error("Drop a PDF or a photo (JPG, PNG, WEBP) of the invoice");
+      return;
+    }
+    if (ok.length < all.length) error(`Skipped ${all.length - ok.length} file(s) that aren't a PDF or photo`);
+    setQueue(ok.slice(1));
+    setBatch({ done: 0, total: ok.length });
+    void onFile(ok[0]);
+  }
+
   const jobsQ = useQuery({
     queryKey: ["supplier_jobs", supplier],
     enabled: !!kind && !!partnerId,
@@ -164,6 +234,15 @@ export default function UploadSupplierInvoice({
         qc.invalidateQueries({ queryKey: [k] });
       toast(`Invoice ${f.invoice_no} saved on ${job?.reference ?? "the shipment"}`);
       onSaved?.(`Invoice ${f.invoice_no} on ${job?.reference ?? "the shipment"}`);
+      if (queue.length) {
+        // Next invoice: same supplier and shipment, fresh reading.
+        const [next, ...rest] = queue;
+        setQueue(rest);
+        setBatch((b) => ({ ...b, done: b.done + 1 }));
+        setRead(null);
+        void onFile(next);
+        return;
+      }
       onClose();
     } catch (e) {
       error(e instanceof Error ? e.message : "Could not save");
@@ -176,7 +255,7 @@ export default function UploadSupplierInvoice({
   return (
     <Modal
       wide
-      title="Upload supplier invoice"
+      title={batch.total > 1 ? `Upload supplier invoice (${batch.done + 1} of ${batch.total})` : "Upload supplier invoice"}
       onClose={onClose}
       footer={
         read ? (
@@ -189,22 +268,32 @@ export default function UploadSupplierInvoice({
               Cancel
             </button>
             <button type="button" className="btn" disabled={saving || !jobId || !supplier} onClick={save}>
-              {saving ? "Saving…" : "Save invoice"}
+              {saving ? "Saving…" : queue.length ? `Save and next (${queue.length} left)` : "Save invoice"}
             </button>
           </>
         ) : undefined
       }
     >
       {!read ? (
-        <div className="si-drop">
+        <div className={`si-drop${dragging ? " is-dragging" : ""}`}>
           {reading ? (
             <Loading label={`Motion AI is reading ${file?.name ?? "the invoice"}…`} />
           ) : (
             <>
-              <p>Upload the supplier's invoice (PDF or photo). Motion AI reads it and finds the shipment.</p>
+              <p>
+                {dragging ? (
+                  <b>Drop the invoice here</b>
+                ) : (
+                  <>
+                    Drag the supplier's invoice (PDF or photo) here from anywhere (an email, a folder, your desktop), or
+                    choose the file. Motion AI reads it and finds the shipment. Several invoices? Drop them all at once:
+                    you check and save them one after another.
+                  </>
+                )}
+              </p>
               <label className="btn">
                 Choose file
-                <input type="file" hidden accept={SUPPLIER_INVOICE_ACCEPT} onChange={(e) => void onFile(e.target.files?.[0] ?? null)} />
+                <input type="file" hidden multiple accept={SUPPLIER_INVOICE_ACCEPT} onChange={(e) => takeFile(e.target.files)} />
               </label>
             </>
           )}
