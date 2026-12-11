@@ -175,7 +175,10 @@ export default function InvoicePrintPage() {
     ["Total Packages", hasPack ? String(Math.round(pack.qty)) : "—"],
     ["Gross Weight", hasPack ? `${num2(pack.totalActual)} KGS` : "—"],
     ["Volume", hasPack ? `${num2(pack.totalCbm)} CBM` : "—"],
-    ...sailingRows({ ...(quote ?? {}), ...(job ?? {}), mode: job?.mode ?? quote?.mode ?? "" }),
+    // Vessel / voyage (or airline / flight); no ETD / ETA on an invoice.
+    ...sailingRows({ ...(quote ?? {}), ...(job ?? {}), mode: job?.mode ?? quote?.mode ?? "" }).filter(
+      ([k]) => k !== "ETD" && k !== "ETA",
+    ),
     ...(doc.reason ? ([["Reason", doc.reason]] as [string, string][]) : []),
     ...(doc.notes ? ([["Note", doc.notes]] as [string, string][]) : []),
   ];
