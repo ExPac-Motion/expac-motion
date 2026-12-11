@@ -158,6 +158,25 @@ export function useAllocateReceipt() {
   });
 }
 
+/** Apply (part of) a held deposit to a finalised tax invoice (0322). */
+export function useAllocateDeposit() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { depositId: string; documentId: string; amount: number }) => {
+      const { error } = await supabase.rpc("allocate_deposit", {
+        p_deposit: v.depositId,
+        p_document: v.documentId,
+        p_amount: v.amount,
+      });
+      if (error) fail(error);
+    },
+    onSuccess: () => {
+      for (const k of ["ar_open_items", "customer_statement", "customer_deposits", "ar_documents", "ar_document"])
+        qc.invalidateQueries({ queryKey: [k] });
+    },
+  });
+}
+
 export function useCustomerStatement(customerId: string | undefined, currency: string) {
   return useQuery({
     queryKey: ["customer_statement", customerId, currency],
