@@ -296,7 +296,7 @@ export default function InvoicePrintPage() {
               )}
             </div>
             <div className="inv-foot-brand">
-              <span className="tag">Excellence in Motion.</span>
+              <span className="inv-foot-pill">Excellence in Motion.</span>
               <span>www.expac.co.za</span>
             </div>
             <div className="inv-foot-sum">
