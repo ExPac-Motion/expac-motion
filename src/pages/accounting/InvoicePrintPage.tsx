@@ -172,7 +172,7 @@ export default function InvoicePrintPage() {
   const hasPack = (quote?.packing_list_items ?? []).length > 0;
   const shipment: [string, string][] = [
     ...base.map(([k, v]): [string, string] => (k === "Reference" ? [k, doc.customer_reference || v] : [k, v])),
-    ["Total Packages", hasPack ? String(Math.round(pack.qty)) : "—"],
+    ["Total Packages", hasPack ? num2(pack.qty) : "—"],
     ["Gross Weight", hasPack ? `${num2(pack.totalActual)} KGS` : "—"],
     ["Volume", hasPack ? `${num2(pack.totalCbm)} CBM` : "—"],
     // Vessel / voyage (or airline / flight); no ETD / ETA on an invoice.
