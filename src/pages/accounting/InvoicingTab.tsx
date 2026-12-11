@@ -25,6 +25,7 @@ import InvoiceEditor from "./InvoiceEditor";
 import EditDraft from "./EditDraft";
 import { DepositRequestModal, RecordDepositModal } from "./DepositModals";
 import PartnerPayables from "./PartnerPayables";
+import { useAllocateDeposit, useOpenItems } from "../../lib/arLedger";
 import type { Job, Quote } from "../../lib/types";
 
 export interface InvoiceCustomer {
@@ -57,6 +58,9 @@ export default function InvoicingTab({ job, quote }: { job: Job; quote: Quote | 
   const depsQ = useJobDeposits(job.id);
   const delDep = useDeleteDeposit();
   const customerQ = useInvoiceCustomer(job.client_id);
+  // Finalised invoices on this shipment still owing, for "Apply to INV-…".
+  const openQ = useOpenItems(job.client_id ?? undefined);
+  const allocDep = useAllocateDeposit();
   const { error } = useToast();
   const [modal, setModal] = useState<"invoice" | "deposit_request" | "record_deposit" | null>(null);
   const [editing, setEditing] = useState<ArDocument | null>(null);
@@ -186,7 +190,36 @@ export default function InvoicingTab({ job, quote }: { job: Job; quote: Quote | 
                   <td>{money(d.currency, Number(d.applied_amount))}</td>
                   <td>{d.bank_reference || "-"}</td>
                   <td>{DEPOSIT_STATUS_LABEL[d.status]}</td>
-                  <td style={{ textAlign: "right" }}>
+                  <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                    {(() => {
+                      const left = Math.round((Number(d.amount) - Number(d.applied_amount)) * 100) / 100;
+                      if (left <= 0 || d.status === "REFUNDED") return null;
+                      return (openQ.data ?? [])
+                        .filter((o) => o.job_id === job.id && o.currency === d.currency && Number(o.outstanding) > 0)
+                        .map((o) => {
+                          const amt = Math.min(left, Number(o.outstanding));
+                          return (
+                            <button
+                              key={o.id}
+                              type="button"
+                              className="btn small"
+                              style={{ marginRight: 6 }}
+                              disabled={allocDep.isPending}
+                              title={`Use this deposit to pay ${o.doc_number} (counts as paid on the invoice; the invoice itself is not changed)`}
+                              onClick={async () => {
+                                if (!window.confirm(`Apply ${money(d.currency, amt)} of this deposit to ${o.doc_number}?`)) return;
+                                try {
+                                  await allocDep.mutateAsync({ depositId: d.id, documentId: o.id, amount: amt });
+                                } catch (e) {
+                                  error(e instanceof Error ? e.message : "Could not apply the deposit");
+                                }
+                              }}
+                            >
+                              Apply {money(d.currency, amt)} to {o.doc_number}
+                            </button>
+                          );
+                        });
+                    })()}
                     {Number(d.applied_amount) === 0 && (
                       <button
                         type="button"
