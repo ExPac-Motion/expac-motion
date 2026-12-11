@@ -176,19 +176,19 @@ export default function InvoicePrintPage() {
   >[0];
   const shipment: [string, string][] = [
     ...base.map(([k, v]): [string, string] => (k === "Reference" ? [k, doc.customer_reference || v] : [k, v])),
-    // The packing list counts cartons (its QTY (CTNS) column); there is no
-    // package-type field yet.
-    ["Total Packages", hasPack ? `${num2(pack.qty)} CTNS` : "—"],
-    ["Gross Weight", hasPack ? `${num2(pack.totalActual)} KGS` : "—"],
-    ["Volume", hasPack ? `${num2(pack.totalCbm)} CBM` : "—"],
-    // Sea: vessel / voyage. Air: airline / flight date (the ETD). No ETD /
-    // ETA rows on an invoice.
+    // After Insurance Amount. Sea: vessel / voyage. Air: airline / flight
+    // date (the ETD). No ETD / ETA rows on an invoice.
     ...(String(mode).startsWith("Air")
       ? ([
           ["Airline Name", sail.carrier_name || "—"],
           ["Flight Date", sail.etd ? formatDate(sail.etd) : "—"],
         ] as [string, string][])
       : sailingRows(sail).filter(([k]) => k !== "ETD" && k !== "ETA")),
+    // The packing list counts cartons (its QTY (CTNS) column); there is no
+    // package-type field yet.
+    ["Total Packages", hasPack ? `${num2(pack.qty)} CTNS` : "—"],
+    ["Gross Weight", hasPack ? `${num2(pack.totalActual)} KGS` : "—"],
+    ["Volume", hasPack ? `${num2(pack.totalCbm)} CBM` : "—"],
     ...(doc.reason ? ([["Reason", doc.reason]] as [string, string][]) : []),
     ...(doc.notes ? ([["Note", doc.notes]] as [string, string][]) : []),
   ];
