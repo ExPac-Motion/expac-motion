@@ -25,7 +25,7 @@ import {
 } from "../../lib/hooks";
 import { chargeTotals, fxOf, groupByCategory, packingRow, packingTotals, volumetricFactor } from "../../lib/calc";
 import { OPTIONAL_STEP, stepLabel, timelineDb, todayIso, useJobTimeline, type TimelineStep } from "../../lib/timeline";
-import { isDelivered, isShipmentComplete, type Job, type OpsTask, type OpsTaskPatch, type ShipmentDocument } from "../../lib/types";
+import { isDelivered, isShipmentComplete, packageTypeOf, type Job, type OpsTask, type OpsTaskPatch, type ShipmentDocument } from "../../lib/types";
 import Modal from "../../components/Modal";
 import ShipmentWms from "../wms/ShipmentWms";
 import NotesPanel from "../../components/NotesPanel";
@@ -557,7 +557,7 @@ function CargoTab({ job, quote, loading }: { job: Job; quote: QuoteData | null; 
                 <table className="table--compact">
                   <thead>
                     <tr>
-                      {["L (cm)", "W (cm)", "H (cm)", "Act (Kg)", "Qty (Pcs)", "Qty (Ctns)", "CBM (Ctn)", "Volume (Kg)", "Ttl (Cbm)", "Ttl Act (Kg)", "Ttl Vol (Kg)"].map((h) => (
+                      {["L (cm)", "W (cm)", "H (cm)", "Act (Kg)", "Qty (Pcs)", `Qty (${packageTypeOf(quote?.package_type).short})`, `CBM (${packageTypeOf(quote?.package_type).one})`, "Volume (Kg)", "Ttl (Cbm)", "Ttl Act (Kg)", "Ttl Vol (Kg)"].map((h) => (
                         <th key={h} style={{ textAlign: "right" }}>
                           {h}
                         </th>

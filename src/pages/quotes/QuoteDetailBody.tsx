@@ -17,6 +17,7 @@ import {
   volumetricFactor,
 } from "../../lib/calc";
 import { currencySymbol, currencyAmount, formatDate, money } from "../../lib/format";
+import { packageTypeOf } from "../../lib/types";
 import type { useQuote } from "../../lib/hooks";
 
 export type QuoteFull = NonNullable<ReturnType<typeof useQuote>["data"]>;
@@ -140,8 +141,8 @@ export default function QuoteDetailBody({ q }: { q: QuoteFull }) {
                 <th style={{ textAlign: "right" }}>H<br />(cm)</th>
                 <th style={{ textAlign: "right" }}>Act<br />(Kg)</th>
                 <th style={{ textAlign: "right" }}>Qty<br />(Pcs)</th>
-                <th style={{ textAlign: "right" }}>Qty<br />(Ctns)</th>
-                <th style={{ textAlign: "right" }}>CBM<br />(Ctn)</th>
+                <th style={{ textAlign: "right" }}>Qty<br />({packageTypeOf(q.package_type).short})</th>
+                <th style={{ textAlign: "right" }}>CBM<br />({packageTypeOf(q.package_type).one})</th>
                 <th style={{ textAlign: "right" }}>Volume<br />(Kg)</th>
                 <th style={{ textAlign: "right" }}>Ttl<br />(Cbm)</th>
                 <th style={{ textAlign: "right" }}>Ttl Act<br />(Kg)</th>

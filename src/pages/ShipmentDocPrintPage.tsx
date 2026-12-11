@@ -16,7 +16,7 @@ import {
 import { COMPANY } from "../lib/company";
 import { useCustomerConsignees } from "../lib/customers";
 import { partyBlock, shipmentInfoRows, shipmentPartyRows } from "../lib/docTemplates";
-import type { Contact } from "../lib/types";
+import { packageTypeOf, type Contact } from "../lib/types";
 import { packingRow, packingTotals, volumetricFactor } from "../lib/calc";
 import { PreAlertDetails, PreAlertInstructions, type PreAlertData } from "./shipments/PreAlertSections";
 import BackButton from "../components/BackButton";
@@ -260,8 +260,8 @@ export default function ShipmentDocPrintPage() {
                   <th>H<br />(cm)</th>
                   <th>Act<br />(Kg)</th>
                   <th>Qty<br />(Pcs)</th>
-                  <th>Qty<br />(Ctns)</th>
-                  <th>CBM<br />(Ctn)</th>
+                  <th>Qty<br />({packageTypeOf(quoteQ.data?.package_type).short})</th>
+                  <th>CBM<br />({packageTypeOf(quoteQ.data?.package_type).one})</th>
                   <th>Volume<br />(Kg)</th>
                   <th>Ttl<br />(Cbm)</th>
                   <th>Ttl Act<br />(Kg)</th>

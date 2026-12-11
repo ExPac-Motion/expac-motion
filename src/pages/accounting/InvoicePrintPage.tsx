@@ -27,7 +27,7 @@ import {
   volumetricFactor,
   type CategoryGroup,
 } from "../../lib/calc";
-import { CHARGE_CATEGORIES, type ChargeCategory, type Job, type QuoteLine } from "../../lib/types";
+import { CHARGE_CATEGORIES, packageTypeOf, type ChargeCategory, type Job, type QuoteLine } from "../../lib/types";
 import {
   companyBlockFrom,
   partyRows,
@@ -174,19 +174,23 @@ export default function InvoicePrintPage() {
   const sail = { ...(quote ?? {}), ...(job ?? {}), mode: job?.mode ?? quote?.mode ?? "" } as Parameters<
     typeof sailingRows
   >[0];
+  // Air: the quote's / shipment's Flight Date, else the ETD.
+  const flightDate =
+    (job as { flight_date?: string | null } | undefined)?.flight_date ?? quote?.flight_date ?? sail.etd ?? null;
   const shipment: [string, string][] = [
-    ...base.map(([k, v]): [string, string] => (k === "Reference" ? [k, doc.customer_reference || v] : [k, v])),
+    ...base.map(([k, v]): [string, string] =>
+      k === "Reference" ? [k, doc.customer_reference || v] : k === "Insurance Amount" ? ["Insurance Premium", v] : [k, v],
+    ),
     // After Insurance Amount. Sea: vessel / voyage. Air: airline / flight
-    // date (the ETD). No ETD / ETA rows on an invoice.
+    // date. No ETD / ETA rows on an invoice.
     ...(String(mode).startsWith("Air")
       ? ([
           ["Airline Name", sail.carrier_name || "—"],
-          ["Flight Date", sail.etd ? formatDate(sail.etd) : "—"],
+          ["Flight Date", flightDate ? formatDate(flightDate) : "—"],
         ] as [string, string][])
       : sailingRows(sail).filter(([k]) => k !== "ETD" && k !== "ETA")),
-    // The packing list counts cartons (its QTY (CTNS) column); there is no
-    // package-type field yet.
-    ["Total Packages", hasPack ? `${num2(pack.qty)} CTNS` : "—"],
+    // Unit = the quote's packing list package type (CTNS / PLTS / PKGS).
+    ["Total Packages", hasPack ? `${num2(pack.qty)} ${packageTypeOf(quote?.package_type).value}` : "—"],
     ["Gross Weight", hasPack ? `${num2(pack.totalActual)} KGS` : "—"],
     ["Volume", hasPack ? `${num2(pack.totalCbm)} CBM` : "—"],
     ...(doc.reason ? ([["Reason", doc.reason]] as [string, string][]) : []),
@@ -210,7 +214,7 @@ export default function InvoicePrintPage() {
         : { label: "Grand Total", value: fmt(Number(doc.total)) },
   ];
 
-  const numberLabel = `${LABEL[doc.doc_type]} No`;
+  const numberLabel = `${LABEL[doc.doc_type]} Number`;
   const data: QuoteSheetData = {
     company,
     customerName: (c?.bill_to_name || c?.company || "CUSTOMER").toUpperCase(),

@@ -1026,6 +1026,17 @@ export const CHARGE_CATEGORIES: ChargeCategory[] = [
   "Customs Clearance, VAT and Duty Charges",
 ];
 
+/** What a packing list's quantity counts (0320), one per quote. */
+export type PackageType = "CTNS" | "PLTS" | "PKGS";
+export const PACKAGE_TYPES: { value: PackageType; label: string; short: string; one: string }[] = [
+  { value: "CTNS", label: "Cartons (CTNS)", short: "Ctns", one: "Ctn" },
+  { value: "PLTS", label: "Pallets (PLTS)", short: "Plts", one: "Plt" },
+  { value: "PKGS", label: "Packages (PKGS)", short: "Pkgs", one: "Pkg" },
+];
+/** The package type's entry, CTNS when unset or unknown. */
+export const packageTypeOf = (v: string | null | undefined) =>
+  PACKAGE_TYPES.find((p) => p.value === v) ?? PACKAGE_TYPES[0];
+
 export type LineCurrency = "USD" | "CNY" | "ZAR" | "EUR" | "GBP";
 export const LINE_CURRENCIES: LineCurrency[] = ["USD", "CNY", "ZAR", "EUR", "GBP"];
 
@@ -1548,6 +1559,8 @@ export interface Quote {
   vessel_name: string | null;
   /** Sea Freight voyage number (migration 0107), printed on shipment docs. */
   voyage_no?: string | null;
+  /** What the packing list's quantity counts (0320); CTNS when unset. */
+  package_type?: PackageType | null;
   /** Rate tier + tier sheet the quote was priced from (migration 0119). */
   rate_tier?: RateTierId | null;
   tariff_sheet_id?: string | null;
@@ -2200,6 +2213,8 @@ export interface QuoteDraft {
   insurance_amount: string;
   vessel_name: string;
   voyage_no: string;
+  /** Packing list package type (0320); CTNS when unset. */
+  package_type?: PackageType;
   rate_tier: RateTierId;
   tariff_sheet_id: string;
   routing: string;
