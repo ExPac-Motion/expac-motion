@@ -63,13 +63,9 @@ export default function StatementView({
           </h4>
           <table className="st-table">
             <colgroup>
-              <col style={{ width: "16%" }} />
-              <col style={{ width: "12%" }} />
-              <col style={{ width: "16%" }} />
-              <col style={{ width: "14%" }} />
-              <col style={{ width: "14%" }} />
-              <col style={{ width: "14%" }} />
-              <col style={{ width: "14%" }} />
+              {Array.from({ length: 7 }).map((_, i) => (
+                <col key={i} style={{ width: `${100 / 7}%` }} />
+              ))}
             </colgroup>
             <thead>
               <tr>
@@ -114,13 +110,9 @@ export default function StatementView({
         ) : (
           <table className="st-table">
             <colgroup>
-              <col style={{ width: "12%" }} />
-              <col style={{ width: "12%" }} />
-              <col style={{ width: "16%" }} />
-              <col />
-              <col style={{ width: "13%" }} />
-              <col style={{ width: "13%" }} />
-              <col style={{ width: "14%" }} />
+              {Array.from({ length: 7 }).map((_, i) => (
+                <col key={i} style={{ width: `${100 / 7}%` }} />
+              ))}
             </colgroup>
             <thead>
               <tr>
@@ -148,7 +140,8 @@ export default function StatementView({
             </tbody>
             <tfoot>
               <tr>
-                <td colSpan={6}>Closing balance</td>
+                <td colSpan={5} />
+                <td>Closing balance</td>
                 <td className="n">{money(currency, balance)}</td>
               </tr>
             </tfoot>
