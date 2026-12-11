@@ -230,8 +230,6 @@ export default function InvoicePrintPage() {
       ],
       totals,
       money: fmt,
-      bankNote:
-        doc.doc_number && doc.doc_type !== "CREDIT_NOTE" ? `Use ${doc.doc_number} as your payment reference.` : undefined,
       watermark: isDraft ? "DRAFT" : undefined,
     },
   };
