@@ -17114,7 +17114,29 @@ select.job-owner {
 .inv-foot-cols {
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;
-  gap: 20px;
+  grid-template-rows: auto auto;
+  column-gap: 20px;
+}
+/* row 1: banking | terms; row 2: payment reference | brand; summary spans */
+.inv-foot-bank {
+  grid-column: 1;
+  grid-row: 1;
+}
+.inv-foot-terms {
+  grid-column: 2;
+  grid-row: 1;
+}
+.inv-foot-ref {
+  grid-column: 1;
+  grid-row: 2;
+}
+.inv-foot-brand {
+  grid-column: 2;
+  grid-row: 2;
+}
+.inv-foot-sum {
+  grid-column: 3;
+  grid-row: 1 / span 2;
 }
 .inv-foot-cols > div {
   min-width: 0;
@@ -17132,13 +17154,28 @@ select.job-owner {
   font-size: 10.5px;
   line-height: 1.5;
 }
-.inv-foot-bank .inv-foot-ref {
+.inv-foot-ref,
+.inv-foot-brand {
   margin-top: 8px;
   padding-top: 8px;
   border-top: 1px solid #e5e5e5;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  align-items: flex-start;
+  gap: 4px;
+  font-size: 10.5px;
+}
+.inv-foot-brand .tag {
+  background: #eef5e2;
+  color: var(--green-dark);
+  font-weight: 700;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 2px 8px;
+  border-radius: 999px;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
 }
 .inv-foot-ref span {
   font-weight: 700;
@@ -17153,10 +17190,6 @@ select.job-owner {
   font-size: 10.5px;
   line-height: 1.4;
   overflow-wrap: break-word;
-}
-.inv-foot-terms p.tag {
-  font-weight: 700;
-  margin-bottom: 4px;
 }
 .inv-foot-sum .row {
   display: flex;

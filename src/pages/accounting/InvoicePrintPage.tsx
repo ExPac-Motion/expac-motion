@@ -45,7 +45,7 @@ const OTHER = "Other Charges" as ChargeCategory;
 
 /** Banking lines ("Bank Name: First National Bank" …) as short label / value
  *  pairs for the invoice footer. Branch name is left off; the account number
- *  shows only its last 4 digits. Lines that match nothing print as they are. */
+ *  shows in full. Lines that match nothing print as they are. */
 function bankPairs(lines: string[]): [string, string][] {
   const out: [string, string][] = [];
   for (const raw of lines) {
@@ -60,10 +60,8 @@ function bankPairs(lines: string[]): [string, string][] {
     if (k.startsWith("bank")) out.push(["Bank", v]);
     else if (k.startsWith("account name")) out.push(["Account", v]);
     else if (k.startsWith("account type")) out.push(["Type", v]);
-    else if (k.startsWith("account n")) {
-      const digits = v.replace(/\D/g, "");
-      out.push(["Account No", digits.length > 4 ? `${"•".repeat(digits.length - 4)}${digits.slice(-4)}` : v]);
-    } else if (k.startsWith("branch code")) out.push(["Branch Code", v]);
+    else if (k.startsWith("account n")) out.push(["Account No", v]);
+    else if (k.startsWith("branch code")) out.push(["Branch Code", v]);
     else if (k.startsWith("swift")) out.push(["SWIFT", v]);
     else out.push([raw.slice(0, i).trim(), v]);
   }
@@ -275,24 +273,31 @@ export default function InvoicePrintPage() {
       footer: (page, pages) => (
         <div className="inv-foot">
           <div className="inv-foot-cols">
+            {/* Row 1: banking | terms. Row 2 (one divider across both):
+                payment reference | Excellence in Motion + website. The
+                summary spans both rows. */}
             <div className="inv-foot-bank">
               <h4>Banking Details</h4>
               {bankPairs(company.bank).map(([k, v], i) => (
                 <div key={i}>{k ? `${k}: ${v}` : v}</div>
               ))}
-              {doc.doc_type !== "CREDIT_NOTE" && (
-                <div className="inv-foot-ref">
-                  <span>Payment Reference:</span>
-                  <b>{doc.doc_number ?? "DRAFT"}</b>
-                </div>
-              )}
             </div>
             <div className="inv-foot-terms">
               <h4>Payment &amp; Trading Terms</h4>
               <p>All services rendered are subject to ExPac Forwarding&rsquo;s applicable agreed Standard Trading Conditions.</p>
               <p>Any changes to our banking details must be independently verified before payment.</p>
-              <p className="tag">Excellence in Motion.</p>
-              <p>www.expac.co.za</p>
+            </div>
+            <div className="inv-foot-ref">
+              {doc.doc_type !== "CREDIT_NOTE" && (
+                <>
+                  <span>Payment Reference:</span>
+                  <b>{doc.doc_number ?? "DRAFT"}</b>
+                </>
+              )}
+            </div>
+            <div className="inv-foot-brand">
+              <span className="tag">Excellence in Motion.</span>
+              <span>www.expac.co.za</span>
             </div>
             <div className="inv-foot-sum">
               <h4>{doc.doc_type === "CREDIT_NOTE" ? "Credit Note Summary" : "Invoice Summary"}</h4>
