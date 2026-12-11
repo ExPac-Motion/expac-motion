@@ -14,6 +14,7 @@ import {
   useRef,
   useState,
   type ReactElement,
+  type ReactNode,
 } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useClients, useCompanySettings, useQuote } from "../lib/hooks";
@@ -120,6 +121,10 @@ export interface SheetDocOverrides {
   bankNote?: string;
   /** Faint text across each page, e.g. DRAFT. */
   watermark?: string;
+  /** A footer of the document's own in place of the quotation's (banking /
+   *  blurb / totals). Given the page number and page count; when set, Page
+   *  is left out of the header (the footer shows it). */
+  footer?: (page: number, total: number) => ReactNode;
 }
 
 type Section = {
@@ -257,10 +262,14 @@ export function QuoteSheet({ data }: { data: QuoteSheetData }) {
                 <span>{formatDate(validUntil)}</span>
               </>
             )}
-            <b>Page:</b>
-            <span>
-              {page} of {total}
-            </span>
+            {!doc?.footer && (
+              <>
+                <b>Page:</b>
+                <span>
+                  {page} of {total}
+                </span>
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -277,7 +286,10 @@ export function QuoteSheet({ data }: { data: QuoteSheetData }) {
     </div>
   );
 
-  const Footer = () => (
+  const Footer = ({ page, total }: { page: number; total: number }) =>
+    doc?.footer ? (
+      <>{doc.footer(page, total)}</>
+    ) : (
     <div className="qs-foot">
       <div className="bank">
         <h4>Banking Details</h4>
@@ -657,7 +669,7 @@ export function QuoteSheet({ data }: { data: QuoteSheetData }) {
             {doc?.watermark && <div className="inv-watermark">{doc.watermark}</div>}
             <Header page={pi + 1} total={total} />
             <div className="qs-page-body">{renderPageBody(blocks, pi)}</div>
-            <Footer />
+            <Footer page={pi + 1} total={total} />
           </div>
         ))}
       </div>
@@ -668,7 +680,7 @@ export function QuoteSheet({ data }: { data: QuoteSheetData }) {
           <Header page={1} total={9} />
         </div>
         <div data-mk="foot">
-          <Footer />
+          <Footer page={1} total={9} />
         </div>
         {sections.map((s) => (
           <div key={s.kind}>
