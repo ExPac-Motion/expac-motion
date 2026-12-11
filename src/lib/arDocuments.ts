@@ -297,6 +297,25 @@ export async function storeDocumentPdf(doc: Pick<ArDocument, "id" | "doc_number"
   return path;
 }
 
+/** Customer portal: the signed-in customer's finalised documents (RLS keeps
+ *  it to their own; open deposit requests only). Shared by the Invoices page
+ *  count and the account panel. */
+export function usePortalArDocuments() {
+  return useQuery({
+    queryKey: ["portal_ar_documents"],
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("ar_documents")
+        .select("*")
+        .neq("status", "DRAFT")
+        .order("issue_date", { ascending: false });
+      if (error) fail(error);
+      return ((data ?? []) as ArDocument[]).filter((d) => d.doc_type !== "DEPOSIT_REQUEST" || d.status === "FINAL");
+    },
+  });
+}
+
 export async function documentPdfUrl(path: string): Promise<string> {
   const { data, error } = await supabase.storage.from("ar-documents").createSignedUrl(path, 600);
   if (error) fail(error);

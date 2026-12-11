@@ -8,6 +8,7 @@ import { useMyDocumentsAll, useMyJobs } from "../../lib/hooks";
 import { getMyDocumentUrl } from "../../lib/db";
 import { formatDate, formatDateTime } from "../../lib/format";
 import { invoiceStatus, useCustomerInvoices, useMySageAccount, type InvoiceStatus } from "../../lib/sage";
+import { usePortalArDocuments } from "../../lib/arDocuments";
 
 function bytesLabel(n: number | null): string {
   if (!n) return "";
@@ -26,6 +27,9 @@ export default function PortalInvoicesPage() {
   const jobsQ = useMyJobs();
   const invQ = useCustomerInvoices();
   const accountQ = useMySageAccount();
+  // Tax invoices / credit notes issued from Motion (shown in PortalMotionAccount).
+  const motionQ = usePortalArDocuments();
+  const motionCount = motionQ.data?.length ?? 0;
   const { error: toastError } = useToast();
   const [toolsSlot, setToolsSlot] = useState<HTMLDivElement | null>(null);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("All");
@@ -96,7 +100,14 @@ export default function PortalInvoicesPage() {
     <>
       <PageHeader eyebrow="Your account" title="Invoices" />
       <PageTools
-        count={invQ.isLoading ? undefined : linked ? `${shown.length} invoice${shown.length === 1 ? "" : "s"}` : `${documents.length} invoice${documents.length === 1 ? "" : "s"}`}
+        count={
+          invQ.isLoading || motionQ.isLoading
+            ? undefined
+            : (() => {
+                const n = motionCount + (linked ? shown.length : documents.length);
+                return `${n} invoice${n === 1 ? "" : "s"}`;
+              })()
+        }
         filters={
           linked ? (
             <select value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)} aria-label="Show">
@@ -140,7 +151,9 @@ export default function PortalInvoicesPage() {
         </div>
       ) : null}
 
-      {(documents.length > 0 || !linked) && (
+      {/* Shared invoice files; its "none yet" note only when there is nothing
+          else on the page (no Motion documents, no Sage account). */}
+      {(documents.length > 0 || (!linked && motionCount === 0 && !motionQ.isLoading)) && (
         <div className="panel">
           {linked && (
             <div className="panel-head">
