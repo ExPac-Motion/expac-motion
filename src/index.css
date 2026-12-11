@@ -17305,13 +17305,15 @@ select.job-owner {
   vertical-align: top;
   overflow-wrap: anywhere;
 }
+/* Both tables: seven equal columns, every heading and value left-aligned,
+   so the columns of Open invoices and Transactions line up. */
 .st-table .n {
-  text-align: right;
+  text-align: left;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .st-table .c {
-  text-align: center;
+  text-align: left;
 }
 .st-table td.b {
   font-weight: 600;
@@ -17321,9 +17323,6 @@ select.job-owner {
   border-top: 1.5px solid var(--ink, #222);
   font-weight: 700;
   padding-top: 10px;
-}
-.st-table tfoot td:first-child {
-  text-align: right;
 }
 .st-late {
   color: var(--orange-ink);

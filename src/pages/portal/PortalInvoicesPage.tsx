@@ -123,7 +123,8 @@ export default function PortalInvoicesPage() {
         onToolsSlot={setToolsSlot}
       />
 
-      <PortalMotionAccount />
+      {/* Motion invoices get the page's Table settings slot when they show. */}
+      <PortalMotionAccount toolsPortal={toolsSlot} />
 
       {invQ.isLoading || accountQ.isLoading ? (
         <div className="panel">
@@ -138,7 +139,7 @@ export default function PortalInvoicesPage() {
             <InvoiceTable
               invoices={shown}
               tableKey="portal-sage-invoices"
-              toolsPortal={toolsSlot}
+              toolsPortal={motionCount > 0 ? null : toolsSlot}
               shipments={shipments}
               shipmentLink={(id) => ({ to: `/portal/shipments/${id}` })}
             />
@@ -170,7 +171,7 @@ export default function PortalInvoicesPage() {
             <DataTable
               tableKey="portal-invoices"
               className="table--compact"
-              toolsPortal={linked ? undefined : toolsSlot}
+              toolsPortal={linked || motionCount > 0 ? undefined : toolsSlot}
               columns={docColumns}
               rows={documents}
               rowKey={(d) => d.id}

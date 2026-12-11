@@ -6,15 +6,18 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { EmptyState, ErrorNote, Loading } from "../../components/common";
+import DataTable, { type DataColumn } from "../../components/DataTable";
 import { useToast } from "../../components/Toast";
 import { formatDate } from "../../lib/format";
 import { supabase } from "../../lib/supabase";
 import { AR_TYPE_LABEL, documentPdfUrl, money, usePortalArDocuments, type ArDocument } from "../../lib/arDocuments";
 import { useMyJobs } from "../../lib/hooks";
-import { PAYMENT_STATUS_LABEL, useCustomerStatement, type OpenItem } from "../../lib/arLedger";
+import { daysPastDue, PAYMENT_STATUS_LABEL, useCustomerStatement, type OpenItem } from "../../lib/arLedger";
 import StatementView from "../accounting/StatementView";
 
-export default function PortalMotionAccount() {
+/** The invoices grid's Table settings render into the page header
+ *  (toolsPortal), like the portal Shipments grid. */
+export default function PortalMotionAccount({ toolsPortal }: { toolsPortal?: HTMLElement | null }) {
   const { error } = useToast();
   const docsQ = usePortalArDocuments();
   // Shipment numbers from the customer's own shipments (client_jobs): a
@@ -47,6 +50,99 @@ export default function PortalMotionAccount() {
   if (docsQ.isLoading) return null;
   if (docsQ.error || docs.length === 0) return null;
 
+  const shipperOf = (d: ArDocument) => (d.job_id && shipperById.get(d.job_id)) || "";
+  const refOf = (d: ArDocument) => (d.job_id && refById.get(d.job_id)) || "";
+  const paidOf = (o: OpenItem | undefined) =>
+    o ? Number(o.paid) + Number(o.credited) + Number(o.deposit_applied) : 0;
+  const columns: DataColumn<ArDocument>[] = [
+    { key: "number", header: "Number", width: 130, sortValue: (d) => d.doc_number ?? "", render: (d) => <b>{d.doc_number}</b> },
+    { key: "type", header: "Type", width: 120, sortValue: (d) => AR_TYPE_LABEL[d.doc_type], render: (d) => AR_TYPE_LABEL[d.doc_type] },
+    { key: "shipper", header: "Shipper", width: 240, sortValue: shipperOf, render: (d) => shipperOf(d) || "-" },
+    {
+      key: "shipment",
+      header: "Shipment",
+      width: 120,
+      sortValue: refOf,
+      render: (d) => (refOf(d) ? <Link to={`/portal/shipments/${d.job_id}`}>{refOf(d)}</Link> : "-"),
+    },
+    {
+      key: "custref",
+      header: "Your reference",
+      width: 160,
+      defaultHidden: true,
+      sortValue: (d) => d.customer_reference ?? "",
+      render: (d) => d.customer_reference || "-",
+    },
+    { key: "date", header: "Date", width: 105, sortValue: (d) => d.issue_date, render: (d) => formatDate(d.issue_date) },
+    { key: "due", header: "Due", width: 105, sortValue: (d) => d.due_date ?? "", render: (d) => (d.due_date ? formatDate(d.due_date) : "-") },
+    { key: "currency", header: "Currency", width: 85, defaultHidden: true, sortValue: (d) => d.currency, render: (d) => d.currency },
+    {
+      key: "total",
+      header: "Total",
+      width: 130,
+      sortValue: (d) => Number(d.total),
+      render: (d) => money(d.currency, Number(d.total)),
+    },
+    {
+      key: "paid",
+      header: "Paid / credited",
+      width: 130,
+      defaultHidden: true,
+      sortValue: (d) => paidOf(openById.get(d.id)),
+      render: (d) => (openById.get(d.id) ? money(d.currency, paidOf(openById.get(d.id))) : "-"),
+    },
+    {
+      key: "outstanding",
+      header: "Outstanding",
+      width: 130,
+      sortValue: (d) => Number(openById.get(d.id)?.outstanding ?? 0),
+      render: (d) => {
+        const o = openById.get(d.id);
+        return o ? <b>{money(d.currency, Number(o.outstanding))}</b> : "-";
+      },
+    },
+    {
+      key: "status",
+      header: "Status",
+      width: 110,
+      sortValue: (d) => openById.get(d.id)?.payment_status ?? "",
+      render: (d) => {
+        const o = openById.get(d.id);
+        return o ? (
+          <span className={`inv-status pay-${o.payment_status.toLowerCase()}`}>{PAYMENT_STATUS_LABEL[o.payment_status]}</span>
+        ) : (
+          "-"
+        );
+      },
+    },
+    {
+      key: "overdue",
+      header: "Days overdue",
+      width: 110,
+      defaultHidden: true,
+      sortValue: (d) => {
+        const o = openById.get(d.id);
+        return o && Number(o.outstanding) > 0 ? daysPastDue(o.due_date) : 0;
+      },
+      render: (d) => {
+        const o = openById.get(d.id);
+        const n = o && Number(o.outstanding) > 0 ? daysPastDue(o.due_date) : 0;
+        return n > 0 ? <span className="st-late">{n}</span> : "-";
+      },
+    },
+    {
+      key: "pdf",
+      header: "PDF",
+      label: "PDF",
+      width: 80,
+      render: (d) => (
+        <button type="button" className="btn small outline" onClick={() => void pdf(d)}>
+          PDF
+        </button>
+      ),
+    },
+  ];
+
   async function pdf(d: ArDocument) {
     if (!d.pdf_path) return error("The PDF isn't ready yet; ask ExPac to send it.");
     try {
@@ -78,59 +174,14 @@ export default function PortalMotionAccount() {
         )}
       </div>
       {tab === "documents" ? (
-        <table className="charge-table inv-list">
-          <thead>
-            <tr>
-              <th>Number</th>
-              <th>Type</th>
-              <th>Shipper</th>
-              <th>Shipment</th>
-              <th>Date</th>
-              <th>Due</th>
-              <th>Total</th>
-              <th>Outstanding</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {docs.map((d) => {
-              const o = openById.get(d.id);
-              return (
-                <tr key={d.id}>
-                  <td>
-                    <b>{d.doc_number}</b>
-                  </td>
-                  <td>{AR_TYPE_LABEL[d.doc_type]}</td>
-                  <td>{(d.job_id && shipperById.get(d.job_id)) || "-"}</td>
-                  <td>
-                    {d.job_id && refById.get(d.job_id) ? (
-                      <Link to={`/portal/shipments/${d.job_id}`}>{refById.get(d.job_id)}</Link>
-                    ) : (
-                      "-"
-                    )}
-                  </td>
-                  <td>{formatDate(d.issue_date)}</td>
-                  <td>{d.due_date ? formatDate(d.due_date) : "-"}</td>
-                  <td>{money(d.currency, Number(d.total))}</td>
-                  <td>
-                    {o ? (
-                      <>
-                        {money(d.currency, Number(o.outstanding))} <span className="hint">{PAYMENT_STATUS_LABEL[o.payment_status]}</span>
-                      </>
-                    ) : (
-                      "-"
-                    )}
-                  </td>
-                  <td style={{ textAlign: "right" }}>
-                    <button type="button" className="btn small outline" onClick={() => void pdf(d)}>
-                      PDF
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <DataTable
+          tableKey="portal-motion-invoices"
+          className="table--compact"
+          toolsPortal={toolsPortal}
+          columns={columns}
+          rows={docs}
+          rowKey={(d) => d.id}
+        />
       ) : st.isLoading ? (
         <Loading />
       ) : st.error ? (
