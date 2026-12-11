@@ -1,6 +1,6 @@
 import { currencySymbol } from "../../lib/format";
 // Create / edit a draft tax invoice (0259): lines prefilled from the job's
-// quote charges, in ZAR or USD at the live rate + buffer (as on quotes).
+// quote charges, exactly as quoted (ZAR), or in USD at the live rate + buffer.
 // Save draft keeps it editable; Finalise numbers and locks it in the
 // database, then the PDF is made once and stored.
 import { useEffect, useMemo, useState } from "react";
@@ -304,7 +304,7 @@ export default function InvoiceEditor({
         {quote && (
           <>
             <button type="button" className="btn small outline" onClick={() => reprice()}>
-              Reload all charges at this rate
+              Reload all charges from the quote
             </button>
             <button
               type="button"
