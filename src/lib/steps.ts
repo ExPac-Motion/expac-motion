@@ -30,7 +30,7 @@ export function stepLabel(step: string, mode: string | null | undefined): string
     case "Unloaded":
       return "Discharged";
     case "Customs":
-      return "Customs clearance";
+      return "Pending Customs Release";
     case "Released":
       return "Released by customs";
     case "On-Delivery":
@@ -56,7 +56,7 @@ export function stepLabelAny(step: string): string {
     case "Unloaded":
       return "Discharged";
     case "Customs":
-      return "Customs clearance";
+      return "Pending Customs Release";
     case "Released":
       return "Released by customs";
     case "On-Delivery":
