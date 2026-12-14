@@ -99,6 +99,13 @@ export function docZar(d: RepDoc) {
   let disb = 0;
   let vat = 0;
   for (const l of d.lines ?? []) {
+    // VAT adjustment (customs VAT on imported goods) shows as VAT on the
+    // invoice but is not output VAT for the VAT return: it runs through the
+    // separate VAT disbursement account, so it counts as a disbursement here.
+    if (l.vat_code === "ADJ") {
+      disb += Number(l.line_net) + Number(l.line_vat);
+      continue;
+    }
     if (l.is_disbursement) disb += Number(l.line_net);
     else net += Number(l.line_net);
     vat += Number(l.line_vat);

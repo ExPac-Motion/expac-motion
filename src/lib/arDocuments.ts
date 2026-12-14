@@ -94,9 +94,13 @@ export const AR_TYPE_LABEL: Record<ArDocType, string> = {
 
 export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
-/** The same sums the database makes (per line, then totals). */
+/** The same sums the database makes (per line, then totals). A line at 100%
+ *  or more (VAT adjustment, customs VAT) is VAT only: no net, the whole
+ *  amount is VAT (0323). */
 export function lineAmounts(l: Pick<ArLine, "quantity" | "unit_price" | "vat_rate">) {
-  const net = round2((Number(l.quantity) || 0) * (Number(l.unit_price) || 0));
+  const amt = round2((Number(l.quantity) || 0) * (Number(l.unit_price) || 0));
+  if ((Number(l.vat_rate) || 0) >= 100) return { net: 0, vat: amt, total: amt };
+  const net = amt;
   const vat = round2((net * (Number(l.vat_rate) || 0)) / 100);
   return { net, vat, total: round2(net + vat) };
 }
@@ -189,7 +193,8 @@ export function linesFromQuote(
       quantity: qty,
       unit_price: unit,
       vat_code: vatCode,
-      vat_rate: Number(vat?.rate ?? 0),
+      // A 100% (VAT-only) quote line stays 100% even before 0323 sets ADJ's rate.
+      vat_rate: pct >= 100 ? Math.max(100, Number(vat?.rate ?? 0)) : Number(vat?.rate ?? 0),
       is_disbursement: code?.is_disbursement ?? false,
       source_charge_line_id: l.id ?? null,
       source_currency: randOnly ? "ZAR" : cur,
