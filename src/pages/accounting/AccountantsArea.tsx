@@ -471,11 +471,15 @@ function BudgetSection({ data, from, to }: { data: ReportData; from: string; to:
 
 function ShipmentsSection({ data, from, to }: { data: ReportData; from: string; to: string }) {
   const rows = useMemo(() => {
-    const m = new Map<string, { ref: string; customer: string; income: number; cost: number }>();
+    const m = new Map<string, { jobId: string; ref: string; customer: string; income: number; cost: number }>();
     for (const d of data.docs) {
       if (!d.job_id || d.issue_date.slice(0, 7) < from || d.issue_date.slice(0, 7) > to) continue;
-      const r = m.get(d.job_id) ?? { ref: d.job?.reference ?? "", customer: d.customer?.company ?? "", income: 0, cost: 0 };
-      r.income += docZar(d).net;
+      const r = m.get(d.job_id) ?? { jobId: d.job_id, ref: d.job?.reference ?? "", customer: d.customer?.company ?? "", income: 0, cost: 0 };
+      // Disbursements (customs duty, customs VAT) count on both sides: the
+      // agent's invoice for them is a supplier cost, so the amount recharged
+      // to the customer is counted as invoiced too.
+      const v = docZar(d);
+      r.income += v.net + v.disb;
       m.set(d.job_id, r);
     }
     for (const s of data.supplier) {
@@ -494,7 +498,7 @@ function ShipmentsSection({ data, from, to }: { data: ReportData; from: string; 
           className="btn outline small"
           onClick={() =>
             downloadCsv(`profit-per-shipment-${from}-${to}.csv`, [
-              ["Shipment", "Customer", "Invoiced (excl. VAT)", "Supplier costs", "Gross profit", "GP %"],
+              ["Shipment", "Customer", "Invoiced (excl. VAT, incl. disbursements)", "Supplier costs", "Gross profit", "GP %"],
               ...rows.map((r) => [r.ref, r.customer, r.income, r.cost, r.gp, r.income ? (r.gp / r.income) * 100 : 0]),
             ])
           }
@@ -502,7 +506,10 @@ function ShipmentsSection({ data, from, to }: { data: ReportData; from: string; 
           Export CSV
         </button>
       </div>
-      <p className="hint">Shipments invoiced in the period: invoiced excl. VAT (less credit notes, no disbursements) against their supplier invoices.</p>
+      <p className="hint">
+        Shipments invoiced in the period: invoiced excl. VAT (less credit notes, disbursements such as customs duty and customs VAT
+        included) against all their supplier invoices.
+      </p>
       <table className="charge-table aa-table">
         <thead>
           <tr>
@@ -518,7 +525,9 @@ function ShipmentsSection({ data, from, to }: { data: ReportData; from: string; 
           {rows.map((r) => (
             <tr key={r.ref}>
               <td>
-                <span className="ref-link">{r.ref}</span>
+                <Link className="ref-link" to={`/jobs/${r.jobId}`}>
+                  {r.ref}
+                </Link>
               </td>
               <td>{r.customer}</td>
               <td>{z(r.income)}</td>
