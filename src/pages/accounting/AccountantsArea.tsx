@@ -119,7 +119,11 @@ function buildVat(data: ReportData, from: string, to: string): VatSummary {
     if (d.doc_type === "CREDIT_NOTE") out.creditOutput += -v.vat;
     else out.output += v.vat;
     const rate = d.currency === "ZAR" ? 1 : Number(d.exchange_rate) || 0;
-    for (const l of d.lines) if (l.vat_code === "ADJ") out.adj += Number(l.line_net) * rate * (d.doc_type === "CREDIT_NOTE" ? -1 : 1);
+    // Whole amount: older invoices held customs VAT as net (0%), from 0323 it is
+    // VAT (100%). Either way it stays out of output VAT (see docZar).
+    for (const l of d.lines)
+      if (l.vat_code === "ADJ")
+        out.adj += (Number(l.line_net) + Number(l.line_vat)) * rate * (d.doc_type === "CREDIT_NOTE" ? -1 : 1);
     out.docs.push({
       date: d.issue_date,
       ref: d.doc_number ?? "",
