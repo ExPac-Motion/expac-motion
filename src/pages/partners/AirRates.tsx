@@ -21,7 +21,7 @@ export const AIR_FREIGHT_CODE = "AF-01";
 export const DEFAULT_DENSITY_BREAKS = ["+45KG", "+100KG", "+300KG", "+500KG", "+1000KG"];
 export const isAirMode = (mode: string) => mode.startsWith("Air");
 
-const fmt = (n: number) => n.toLocaleString("en-ZA", { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+const fmt = (n: number) => n.toLocaleString("en-ZA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** "7,46" / "7.46" / " 7.46 " -> 7.46; blank / "-" -> null. */
 function num(s: string): number | null {

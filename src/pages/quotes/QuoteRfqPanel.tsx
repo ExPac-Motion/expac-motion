@@ -32,7 +32,7 @@ const TONE: Record<string, string> = {
 
 const fmtRate = (r: Pick<RfqRate, "cur" | "rate" | "min_charge">) =>
   [
-    r.rate != null ? `${currencySymbol(r.cur)} ${Number(r.rate).toLocaleString("en-ZA", { maximumFractionDigits: 4 })}` : null,
+    r.rate != null ? `${currencySymbol(r.cur)} ${Number(r.rate).toLocaleString("en-ZA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : null,
     r.min_charge != null ? `min ${Number(r.min_charge).toLocaleString("en-ZA", { maximumFractionDigits: 2 })}` : null,
   ]
     .filter(Boolean)

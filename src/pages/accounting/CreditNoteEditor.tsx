@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Modal from "../../components/Modal";
 import DateInput from "../../components/DateInput";
+import Decimal2Input from "../../components/Decimal2Input";
 import { useToast } from "../../components/Toast";
 import {
   docTotals,
@@ -199,24 +200,16 @@ export default function CreditNoteEditor({
               <td>{r.charge_code ?? "-"}</td>
               <td>{r.description}</td>
               <td>
-                <input
-                  type="number"
-                  step="0.01"
+                <Decimal2Input
                   min={0}
                   max={r.maxQty}
                   value={r.quantity}
                   disabled={!r.on}
-                  onChange={(e) => set(i, { quantity: Math.min(r.maxQty, Number(e.target.value)) })}
+                  onValue={(v) => set(i, { quantity: Math.min(r.maxQty, v) })}
                 />
               </td>
               <td>
-                <input
-                  type="number"
-                  step="0.0001"
-                  value={r.unit_price}
-                  disabled={!r.on}
-                  onChange={(e) => set(i, { unit_price: Number(e.target.value) })}
-                />
+                <Decimal2Input value={r.unit_price} disabled={!r.on} onValue={(v) => set(i, { unit_price: v })} />
               </td>
               <td>{r.vat_code}</td>
               <td>{r.on ? lineAmounts(r).total.toFixed(2) : "-"}</td>

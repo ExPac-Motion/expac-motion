@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Modal from "../../components/Modal";
 import DateInput from "../../components/DateInput";
+import Decimal2Input from "../../components/Decimal2Input";
 import { useToast } from "../../components/Toast";
 import { fetchZarRates } from "../../lib/fx";
 import { lineTotal } from "../../lib/calc";
@@ -438,20 +439,10 @@ export default function InvoiceEditor({
                     <input value={l.description} onChange={(e) => set(i, { description: e.target.value })} />
                   </td>
                   <td>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={l.quantity}
-                      onChange={(e) => set(i, { quantity: Number(e.target.value) })}
-                    />
+                    <Decimal2Input value={l.quantity} onValue={(v) => set(i, { quantity: v })} />
                   </td>
                   <td>
-                    <input
-                      type="number"
-                      step="0.0001"
-                      value={l.unit_price}
-                      onChange={(e) => set(i, { unit_price: Number(e.target.value) })}
-                    />
+                    <Decimal2Input value={l.unit_price} onValue={(v) => set(i, { unit_price: v })} />
                   </td>
                   <td>
                     <select

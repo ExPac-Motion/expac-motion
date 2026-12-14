@@ -232,7 +232,7 @@ export default function QuoteDetailBody({ q }: { q: QuoteFull }) {
                       <td>{l.description || "—"}</td>
                       <td>{l.cur}</td>
                       <td>{l.unit || "—"}</td>
-                      <td style={{ textAlign: "right" }}>{Number(l.qty) || 0}</td>
+                      <td style={{ textAlign: "right" }}>{(Number(l.qty) || 0).toFixed(2)}</td>
                       <td style={{ textAlign: "right" }}>
                         {currencySymbol(l.cur)} {(Number(l.buy) || 0).toFixed(2)}
                       </td>

@@ -170,7 +170,7 @@ function QuotationModal({ b, onClose }: { b: PartnerBooking; onClose: () => void
                   <div className="hint">{l.category}</div>
                 </td>
                 <td>
-                  {l.qty} {l.unit ?? ""}
+                  {l.qty == null ? "" : Number(l.qty).toFixed(2)} {l.unit ?? ""}
                 </td>
                 <td className="num">
                   {currencySymbol(l.cur)} {Number(l.sell).toLocaleString("en-ZA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
