@@ -6,7 +6,17 @@
 import { currencySymbol } from "./format";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabase";
-import { fxOf, isLegacyClearanceFee, lineTotal, SERVICE_FEE_CODES } from "./calc";
+import {
+  buyRate,
+  CUSTOMS_DUTY_CODE,
+  CUSTOMS_VAT_CODE,
+  fxOf,
+  impliedMargin,
+  isLegacyClearanceFee,
+  lineTotal,
+  OCEAN_LCL_DDP_CODE,
+  SERVICE_FEE_CODES,
+} from "./calc";
 import type { ChargeCode, VatCode } from "./accounting";
 import { CHARGE_CATEGORIES, type Quote, type QuoteLine } from "./types";
 
@@ -314,6 +324,129 @@ export function useDeleteDraft() {
 }
 
 /** Number and lock a draft. Returns the document number. */
+/**
+ * After a tax invoice is finalised, its quote shows the same charges as
+ * invoiced (qty, price, VAT, description), in rands at the invoice's rate.
+ *
+ * - A line from the quote updates that quote line. The buy cost stays and the
+ *   margin is worked out again so buy x (1 + margin) x the quote's rate gives
+ *   the invoiced price (so GP shows the real invoiced profit). Sell-only codes
+ *   (FW-01 / IN-01 / DIS-01, a sell-only CU-05) and Customs VAT take the
+ *   invoiced amount as their sell; Customs Duty is at cost (buy = sell).
+ * - A changed qty is pinned (qty_override) so the packing list doesn't move it.
+ * - A line added on the invoice is added to the quote in its section.
+ * - Quote charges the invoice leaves out stay as they are (a shipment can be
+ *   invoiced in parts).
+ * Quote lines are changed in place: save_quote would give them new ids and
+ * break the invoice lines' link to them.
+ */
+export async function syncQuoteFromInvoice(docId: string): Promise<{ updated: number; added: number } | null> {
+  const docQ = await supabase
+    .from("ar_documents")
+    .select("id, doc_type, currency, exchange_rate, quote_id, job:jobs(quote_id)")
+    .eq("id", docId)
+    .single();
+  if (docQ.error) fail(docQ.error);
+  const doc = docQ.data as unknown as {
+    doc_type: ArDocType;
+    currency: string;
+    exchange_rate: number;
+    quote_id: string | null;
+    job: { quote_id: string | null } | null;
+  };
+  if (doc.doc_type !== "TAX_INVOICE") return null;
+  const quoteId = doc.quote_id ?? doc.job?.quote_id ?? null;
+  if (!quoteId) return null;
+
+  const [qQ, qlQ, lQ, cQ] = await Promise.all([
+    supabase.from("quotes").select("fx_usd_zar, fx_cny_zar, fx_eur_zar, fx_gbp_zar").eq("id", quoteId).single(),
+    supabase.from("quote_lines").select("*").eq("quote_id", quoteId),
+    supabase.from("ar_document_lines").select("*").eq("document_id", docId).order("line_no"),
+    supabase.from("charge_codes").select("code, category, unit"),
+  ]);
+  for (const r of [qQ, qlQ, lQ, cQ]) if (r.error) fail(r.error);
+  const fx = fxOf(qQ.data as Quote);
+  const quoteLines = (qlQ.data ?? []) as QuoteLine[];
+  const lines = (lQ.data ?? []) as ArLine[];
+  const codes = new Map(((cQ.data ?? []) as { code: string; category: string | null; unit: string | null }[]).map((c) => [c.code, c]));
+  const byId = new Map(quoteLines.filter((q) => q.id).map((q) => [q.id as string, q]));
+  const toZar = doc.currency === "ZAR" ? 1 : Number(doc.exchange_rate) || 1;
+  let position = quoteLines.reduce((m, q) => Math.max(m, Number(q.position) || 0), -1);
+  let updated = 0;
+  let added = 0;
+
+  for (const l of lines) {
+    const code = l.charge_code ?? "";
+    const qty = Number(l.quantity) || 0;
+    // The whole invoiced amount in rands (a VAT-only line's amount is its VAT).
+    const amountZar = round2(qty * (Number(l.unit_price) || 0) * toZar);
+    // OF-06 is priced per 0.50 CBM block on the quote; qty stays in CBM.
+    const mult = code === OCEAN_LCL_DDP_CODE ? qty / 0.5 : qty;
+    const sell = mult ? amountZar / mult : 0;
+    const vatPct = Number(l.vat_rate) >= 100 ? 100 : Number(l.vat_rate) || 0;
+    const src = l.source_charge_line_id ? byId.get(l.source_charge_line_id) : undefined;
+    const sellOnly = SERVICE_FEE_CODES.includes(code) || code === CUSTOMS_VAT_CODE;
+
+    if (src) {
+      const patch: Partial<QuoteLine> = { description: l.description, vat_pct: vatPct };
+      if (code && code !== src.code) {
+        patch.code = code;
+        const c = codes.get(code);
+        if (c?.category) patch.category = c.category as QuoteLine["category"];
+      }
+      if (Math.abs(qty - (Number(src.qty) || 0)) > 0.00005) {
+        patch.qty = qty;
+        patch.qty_override = true;
+      }
+      const buy = Number(src.buy) || 0;
+      if (sellOnly || isLegacyClearanceFee(src)) {
+        patch.sell = sell;
+      } else if (code === CUSTOMS_DUTY_CODE) {
+        patch.buy = sell;
+        patch.margin = 0;
+        patch.sell = sell;
+      } else if (buy > 0 && buyRate(src.cur, fx) > 0) {
+        // Keep the buy cost; the margin moves to give the invoiced price.
+        patch.margin = impliedMargin(buy, sell, src.cur, fx);
+        patch.sell = sell;
+      } else {
+        // No buy cost to keep: priced in rands at cost (no margin).
+        patch.cur = "ZAR";
+        patch.buy = sell;
+        patch.margin = 0;
+        patch.sell = sell;
+      }
+      const { error } = await supabase.from("quote_lines").update(patch).eq("id", src.id as string);
+      if (error) fail(error);
+      updated++;
+    } else {
+      const c = codes.get(code);
+      position += 1;
+      const { error } = await supabase.from("quote_lines").insert({
+        quote_id: quoteId,
+        position,
+        category: (c?.category as QuoteLine["category"]) ?? CHARGE_CATEGORIES[0],
+        code,
+        description: l.description,
+        cur: "ZAR",
+        unit: c?.unit ?? "",
+        qty,
+        qty_override: true,
+        fee_rate: null,
+        // Sell-only codes and Customs VAT have no buy; anything else added on
+        // the invoice is priced at cost (no margin).
+        buy: sellOnly ? 0 : sell,
+        margin: 0,
+        vat_pct: vatPct,
+        sell,
+      });
+      if (error) fail(error);
+      added++;
+    }
+  }
+  return { updated, added };
+}
+
 export async function finaliseDocument(id: string): Promise<string> {
   const { data, error } = await supabase.rpc("finalise_ar_document", { p_id: id });
   if (error) fail(error);

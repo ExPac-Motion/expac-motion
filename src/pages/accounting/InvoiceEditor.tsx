@@ -195,7 +195,7 @@ export default function InvoiceEditor({
     try {
       const id = await saveDraft();
       if (!id) return;
-      const num = await finaliseAndStore(id);
+      const num = await finaliseAndStore(id, error);
       toast(`${num} finalised`);
       onClose();
       navigate(`/accounting/invoices/${id}`);
