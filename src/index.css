@@ -15333,6 +15333,17 @@ button.pt-kpi {
 .inv-table col.inv-col-x {
   width: 36px;
 }
+/* Invoice view (read-only, beside the History panel): plain text cells,
+   so narrower columns leave Description more room. */
+.inv-table.inv-view {
+  min-width: 760px;
+}
+.inv-table.inv-view col.inv-col-s {
+  width: 76px;
+}
+.inv-table.inv-view col.inv-col-m {
+  width: 100px;
+}
 .inv-table td:nth-child(2) {
   min-width: 0;
 }
