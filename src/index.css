@@ -15317,6 +15317,30 @@ button.pt-kpi {
   width: 100%;
   min-width: 60px;
 }
+/* VAT code picker next to Net: the box shows only the VAT %, laid over a
+   select whose own text is hidden; the open list names each code. */
+.inv-table td.inv-vat {
+  position: relative;
+}
+.inv-table td.inv-vat {
+  width: 96px;
+}
+.inv-table td.inv-vat select {
+  width: 96px;
+  min-width: 96px;
+  color: transparent;
+}
+.inv-table td.inv-vat select option {
+  color: var(--ink);
+}
+.inv-table td.inv-vat .inv-vat-pct {
+  position: absolute;
+  left: 20px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: var(--ink);
+}
 .inv-table tr.inv-disb td {
   background: #fbfaf6;
 }

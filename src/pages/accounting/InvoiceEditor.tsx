@@ -393,8 +393,8 @@ export default function InvoiceEditor({
               <th>Description</th>
               <th>Qty</th>
               <th>Unit price ({currencySymbol(currency)})</th>
-              <th>VAT</th>
               <th>Net</th>
+              <th>VAT</th>
               <th>VAT amt</th>
               <th>Total</th>
               <th />
@@ -444,24 +444,34 @@ export default function InvoiceEditor({
                   <td>
                     <Decimal2Input value={l.unit_price} onValue={(v) => set(i, { unit_price: v })} />
                   </td>
-                  <td>
+                  <td>{a.net.toFixed(2)}</td>
+                  <td className="inv-vat">
+                    {/* The box shows only the VAT %; the open list names each code,
+                        since Zero rated, Exempt and VAT adjustment are all 0%. */}
+                    <span className="inv-vat-pct" aria-hidden>
+                      {Number(l.vat_rate) || 0}%
+                    </span>
                     <select
                       value={l.vat_code}
-                      title={l.vat_overridden ? "Changed from the charge code's default" : undefined}
+                      title={
+                        (vatCodes.find((v) => v.code === l.vat_code)?.label ?? l.vat_code) +
+                        (l.vat_overridden ? " (changed from the charge code's default)" : "")
+                      }
                       onChange={(e) => {
                         const v = vatCodes.find((x) => x.code === e.target.value);
                         const def = codes.find((c) => c.code === l.charge_code)?.default_vat_code;
                         set(i, { vat_code: e.target.value, vat_rate: Number(v?.rate ?? 0), vat_overridden: e.target.value !== def });
                       }}
                     >
-                      {vatCodes.map((v) => (
-                        <option key={v.code} value={v.code}>
-                          {v.code}
-                        </option>
-                      ))}
+                      {vatCodes
+                        .filter((v) => v.active || v.code === l.vat_code)
+                        .map((v) => (
+                          <option key={v.code} value={v.code}>
+                            {Number(v.rate)}% {v.label.replace(/\s*\(\d+(\.\d+)?%\)\s*$/, "")}
+                          </option>
+                        ))}
                     </select>
                   </td>
-                  <td>{a.net.toFixed(2)}</td>
                   <td>{a.vat.toFixed(2)}</td>
                   <td>
                     <b>{a.total.toFixed(2)}</b>
@@ -475,8 +485,9 @@ export default function InvoiceEditor({
               );
             })}
             <tr className="inv-group-sub">
-              <td colSpan={5}>Section subtotal</td>
+              <td colSpan={4}>Section subtotal</td>
               <td>{g.net.toFixed(2)}</td>
+              <td />
               <td>{g.vat.toFixed(2)}</td>
               <td>
                 <b>{g.total.toFixed(2)}</b>
