@@ -24,7 +24,7 @@ export interface RepDoc {
   job_id: string | null;
   customer: { company: string } | null;
   job: { reference: string } | null;
-  lines: { line_net: number; line_vat: number; is_disbursement: boolean; vat_code: string }[];
+  lines: { line_net: number; line_vat: number; is_disbursement: boolean; vat_code: string; charge_code: string | null }[];
 }
 
 export interface RepSupplierInv {
@@ -39,6 +39,9 @@ export interface RepSupplierInv {
   paid_fx_rate: number | null;
   job_id: string;
   partner_kind: string;
+  /** Parts of amount_excl that are customs duty / customs VAT paid to SARS for the customer (0324). */
+  customs_duty: number;
+  customs_vat: number;
   partner_id: string;
   job: { reference: string } | null;
 }
@@ -68,13 +71,13 @@ export function useReportData() {
         supabase
           .from("ar_documents")
           .select(
-            "id, doc_number, doc_type, issue_date, currency, exchange_rate, job_id, customer:clients(company), job:jobs(reference), lines:ar_document_lines(line_net, line_vat, is_disbursement, vat_code)",
+            "id, doc_number, doc_type, issue_date, currency, exchange_rate, job_id, customer:clients(company), job:jobs(reference), lines:ar_document_lines(line_net, line_vat, is_disbursement, vat_code, charge_code)",
           )
           .neq("status", "DRAFT")
           .in("doc_type", ["TAX_INVOICE", "CREDIT_NOTE"]),
         supabase
           .from("partner_invoices")
-          .select("id, invoice_no, invoice_date, currency, amount_excl, vat, total, status, paid_fx_rate, job_id, partner_kind, partner_id, job:jobs(reference)"),
+          .select("id, invoice_no, invoice_date, currency, amount_excl, vat, total, status, paid_fx_rate, job_id, partner_kind, partner_id, customs_duty, customs_vat, job:jobs(reference)"),
         supabase.from("acc_budget_entries").select("id, kind, category, amount, amount_paid, occurred_on").eq("scope", "business"),
       ]);
       if (d.error) throw new Error(d.error.message);
@@ -116,7 +119,13 @@ export function docZar(d: RepDoc) {
 /** ZAR values of one supplier invoice. */
 export function supplierZar(i: RepSupplierInv, rates: Record<string, number>) {
   const rate = i.currency === "ZAR" ? 1 : Number(i.paid_fx_rate) || rates[i.currency] || 0;
-  return { net: Number(i.amount_excl) * rate, vat: Number(i.vat) * rate, total: Number(i.total) * rate };
+  return {
+    net: Number(i.amount_excl) * rate,
+    vat: Number(i.vat) * rate,
+    total: Number(i.total) * rate,
+    duty: (Number(i.customs_duty) || 0) * rate,
+    customsVat: (Number(i.customs_vat) || 0) * rate,
+  };
 }
 
 /** "2026-03" .. "2027-02": months from `from` to `to` inclusive. */

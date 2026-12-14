@@ -17459,3 +17459,34 @@ select.job-owner {
   font-weight: 600;
   margin-top: 2px;
 }
+/* VAT report: VAT code calculations and the duty / customs VAT check */
+.aa-table tr.aa-code td {
+  color: var(--muted);
+  font-size: 0.86rem;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+.aa-table .aa-calc {
+  font-variant-numeric: tabular-nums;
+}
+.aa-ok {
+  color: var(--green-dark);
+  font-weight: 700;
+}
+.aa-off,
+.aa-table tr.aa-code td.aa-off {
+  color: var(--orange-ink);
+  font-weight: 700;
+}
+.aa-dutybtn {
+  border: 1px dashed var(--line);
+  background: none;
+  border-radius: 6px;
+  padding: 2px 8px;
+  color: var(--teal-ink);
+  cursor: pointer;
+  font: inherit;
+}
+.aa-dutybtn:hover {
+  border-color: var(--teal);
+}
