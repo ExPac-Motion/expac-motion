@@ -11,6 +11,7 @@ import {
   AR_STATUS_LABEL,
   AR_TYPE_LABEL,
   documentPdfUrl,
+  groupInvoiceLines,
   lineAmounts,
   money,
   useArDocument,
@@ -19,6 +20,7 @@ import {
   type ArDocument,
 } from "../../lib/arDocuments";
 import { finaliseAndStore, makeAndStorePdf } from "./finalise";
+import { useChargeCodes, useVatCodes } from "../../lib/accounting";
 import EditDraft from "./EditDraft";
 import CreditNoteEditor from "./CreditNoteEditor";
 import EmailDocument from "./EmailDocument";
@@ -79,6 +81,9 @@ export function InvoiceDetailPage() {
   });
   const customerQ = useInvoiceCustomer(doc?.customer_id);
   const quoteQ = useQuote(doc?.quote_id ?? undefined);
+  // Lines are shown in the quote's sections (charge code section as fallback).
+  const codesQ = useChargeCodes();
+  const vatQ = useVatCodes();
   const jobQ = useQuery({
     queryKey: ["invoice_job_full", doc?.job_id],
     enabled: !!doc?.job_id,
@@ -229,41 +234,68 @@ export function InvoiceDetailPage() {
               {doc.customer_reference || "-"}
             </div>
           </div>
-          <table className="charge-table inv-table">
+          <table className="charge-table inv-table inv-view">
+            {/* Same grid as the invoice editor: Code / Qty / VAT one width, the
+                amounts another, Description the rest. */}
+            <colgroup>
+              <col className="inv-col-s" />
+              <col />
+              <col className="inv-col-s" />
+              <col className="inv-col-m" />
+              <col className="inv-col-m" />
+              <col className="inv-col-s" />
+              <col className="inv-col-m" />
+              <col className="inv-col-m" />
+            </colgroup>
             <thead>
               <tr>
                 <th>Code</th>
                 <th>Description</th>
                 <th>Qty</th>
                 <th>Unit price</th>
-                <th>VAT</th>
                 <th>Net</th>
+                <th>VAT</th>
                 <th>VAT amt</th>
                 <th>Total</th>
               </tr>
             </thead>
-            <tbody>
-              {lines.map((l) => {
-                const a = lineAmounts(l);
-                return (
-                  <tr key={l.id} className={l.is_disbursement ? "inv-disb" : undefined}>
-                    <td>{l.charge_code ?? "-"}</td>
-                    <td>
-                      {l.description}
-                      {l.vat_overridden && <span className="hint"> · VAT changed</span>}
-                    </td>
-                    <td>{Number(l.quantity)}</td>
-                    <td>{Number(l.unit_price).toFixed(2)}</td>
-                    <td>{l.vat_code}</td>
-                    <td>{a.net.toFixed(2)}</td>
-                    <td>{a.vat.toFixed(2)}</td>
-                    <td>
-                      <b>{a.total.toFixed(2)}</b>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
+            {groupInvoiceLines(lines, quoteQ.data?.quote_lines ?? [], codesQ.data ?? []).map((g) => (
+              <tbody key={g.section} className="inv-group">
+                <tr className="inv-group-head">
+                  <td colSpan={8}>{g.section.toUpperCase()}</td>
+                </tr>
+                {g.lines.map(({ line: l }) => {
+                  const a = lineAmounts(l);
+                  const vatName = vatQ.data?.find((v) => v.code === l.vat_code)?.label ?? l.vat_code;
+                  return (
+                    <tr key={l.id} className={l.is_disbursement ? "inv-disb" : undefined}>
+                      <td>{l.charge_code ?? "-"}</td>
+                      <td>
+                        {l.description}
+                        {l.vat_overridden && <span className="hint"> · VAT changed</span>}
+                      </td>
+                      <td>{Number(l.quantity).toFixed(2)}</td>
+                      <td>{Number(l.unit_price).toFixed(2)}</td>
+                      <td>{a.net.toFixed(2)}</td>
+                      <td title={vatName}>{Number(l.vat_rate) || 0}%</td>
+                      <td>{a.vat.toFixed(2)}</td>
+                      <td>
+                        <b>{a.total.toFixed(2)}</b>
+                      </td>
+                    </tr>
+                  );
+                })}
+                <tr className="inv-group-sub">
+                  <td colSpan={4}>Section subtotal</td>
+                  <td>{g.net.toFixed(2)}</td>
+                  <td />
+                  <td>{g.vat.toFixed(2)}</td>
+                  <td>
+                    <b>{g.total.toFixed(2)}</b>
+                  </td>
+                </tr>
+              </tbody>
+            ))}
           </table>
           <div className="inv-totals">
             <div>

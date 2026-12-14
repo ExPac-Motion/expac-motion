@@ -14,6 +14,7 @@ import { lineTotal } from "../../lib/calc";
 import { DEFAULT_RATE_BUFFER, useAccountingSettings, useChargeCodes, useVatCodes } from "../../lib/accounting";
 import {
   docTotals,
+  groupInvoiceLines,
   lineAmounts,
   linesFromQuote,
   money,
@@ -27,7 +28,7 @@ import {
   type DraftHeader,
 } from "../../lib/arDocuments";
 import { finaliseAndStore } from "./finalise";
-import { CHARGE_CATEGORIES, type Job, type Quote } from "../../lib/types";
+import type { Job, Quote } from "../../lib/types";
 
 const today = () => new Date().toISOString().slice(0, 10);
 const addDays = (iso: string, days: number) => {
@@ -208,33 +209,8 @@ export default function InvoiceEditor({
 
   const quoteLines = quote?.quote_lines ?? [];
 
-  // Lines shown in the quotation's sections, as the quote displays them: the
-  // source quote line's section, else the charge code's, else Other Charges
-  // (the same rule the printed invoice uses). Original indexes are kept so
-  // edits still land on the right line.
-  const groups = useMemo(() => {
-    const src = new Map(quoteLines.map((q) => [q.id as string, q.category as string | null]));
-    const codeCat = new Map(codes.map((c) => [c.code, c.category]));
-    const sectionOf = (l: ArLine) =>
-      (l.source_charge_line_id && src.get(l.source_charge_line_id)) ||
-      (l.charge_code && codeCat.get(l.charge_code)) ||
-      "Other Charges";
-    const all = lines.map((line, index) => ({ line, index, section: sectionOf(line) }));
-    const order: string[] = [...CHARGE_CATEGORIES];
-    all.forEach((x) => {
-      if (!order.includes(x.section)) order.push(x.section);
-    });
-    return order
-      .map((section) => {
-        const ls = all.filter((x) => x.section === section);
-        const t = docTotals(
-          ls.map((x) => x.line),
-          1,
-        );
-        return { section, lines: ls, net: t.net, vat: t.vat, total: t.total };
-      })
-      .filter((g) => g.lines.length > 0);
-  }, [lines, quoteLines, codes]);
+  // Lines in the quotation's sections, as the quote displays them.
+  const groups = useMemo(() => groupInvoiceLines(lines, quoteLines, codes), [lines, quoteLines, codes]);
 
   return (
     <Modal

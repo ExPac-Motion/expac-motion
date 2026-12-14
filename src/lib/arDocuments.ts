@@ -128,6 +128,40 @@ export function docTotals(lines: ArLine[], rate: number, deposit = 0) {
   return { net, vat, total, totalZar: round2(total * rate), balance: round2(total - deposit) };
 }
 
+/**
+ * Invoice lines in the quotation's sections, as the quote shows them: the
+ * source quote line's section, else the charge code's, else Other Charges
+ * (the same rule the printed invoice uses). Original indexes are kept so
+ * edits land on the right line. Used by the invoice editor and view.
+ */
+export function groupInvoiceLines<L extends ArLine>(
+  lines: L[],
+  quoteLines: Pick<QuoteLine, "id" | "category">[],
+  codes: Pick<ChargeCode, "code" | "category">[],
+) {
+  const src = new Map(quoteLines.map((q) => [q.id as string, q.category as string | null]));
+  const codeCat = new Map(codes.map((c) => [c.code, c.category]));
+  const sectionOf = (l: L) =>
+    (l.source_charge_line_id && src.get(l.source_charge_line_id)) ||
+    (l.charge_code && codeCat.get(l.charge_code)) ||
+    "Other Charges";
+  const all = lines.map((line, index) => ({ line, index, section: sectionOf(line) }));
+  const order: string[] = [...CHARGE_CATEGORIES];
+  all.forEach((x) => {
+    if (!order.includes(x.section)) order.push(x.section);
+  });
+  return order
+    .map((section) => {
+      const ls = all.filter((x) => x.section === section);
+      const t = docTotals(
+        ls.map((x) => x.line),
+        1,
+      );
+      return { section, lines: ls, net: t.net, vat: t.vat, total: t.total };
+    })
+    .filter((g) => g.lines.length > 0);
+}
+
 export const money = (cur: string, v: number) =>
   `${currencySymbol(cur)} ${Number(v || 0).toLocaleString("en-ZA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
