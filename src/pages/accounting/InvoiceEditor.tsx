@@ -387,6 +387,18 @@ export default function InvoiceEditor({
 
       <div className="table-wrap">
         <table className="charge-table inv-table">
+          {/* Code / Qty / VAT one width, the amounts another, Description the rest. */}
+          <colgroup>
+            <col className="inv-col-s" />
+            <col />
+            <col className="inv-col-s" />
+            <col className="inv-col-m" />
+            <col className="inv-col-m" />
+            <col className="inv-col-s" />
+            <col className="inv-col-m" />
+            <col className="inv-col-m" />
+            <col className="inv-col-x" />
+          </colgroup>
           <thead>
             <tr>
               <th>Code</th>
