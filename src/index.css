@@ -15320,6 +15320,28 @@ button.pt-kpi {
 .inv-table tr.inv-disb td {
   background: #fbfaf6;
 }
+/* Invoice editor lines in the quotation's sections, as the quote shows them. */
+.inv-table tr.inv-group-head td {
+  padding-top: 18px;
+  font-size: 0.92rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--ink);
+  border-bottom: 1px solid var(--line, #e6e6e6);
+}
+.inv-table tbody.inv-group:first-of-type tr.inv-group-head td {
+  padding-top: 6px;
+}
+.inv-table tr.inv-group-sub td {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.inv-table tr.inv-group-sub td:first-child {
+  text-align: right;
+}
+.inv-table tr.inv-group-sub b {
+  color: var(--ink);
+}
 .inv-pick {
   display: grid;
   gap: 2px;
