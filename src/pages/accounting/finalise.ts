@@ -3,7 +3,7 @@
 // the finalise: the document page offers "Make the PDF" again.
 import { supabase } from "../../lib/supabase";
 import { buildPageSetPdf } from "../../lib/quotePdf";
-import { AR_TYPE_LABEL, finaliseDocument, storeDocumentPdf, type ArDocType } from "../../lib/arDocuments";
+import { AR_TYPE_LABEL, finaliseDocument, storeDocumentPdf, syncQuoteFromInvoice, type ArDocType } from "../../lib/arDocuments";
 
 export async function makeAndStorePdf(id: string): Promise<string> {
   const { data, error } = await supabase
@@ -23,8 +23,16 @@ export async function makeAndStorePdf(id: string): Promise<string> {
   return storeDocumentPdf(d, pdf.content);
 }
 
-export async function finaliseAndStore(id: string): Promise<string> {
+/** `onWarn` hears about a quote that couldn't be updated: the invoice is
+ *  finalised either way. */
+export async function finaliseAndStore(id: string, onWarn?: (message: string) => void): Promise<string> {
   const num = await finaliseDocument(id);
+  // A tax invoice's quote takes the invoiced charges (syncQuoteFromInvoice).
+  try {
+    await syncQuoteFromInvoice(id);
+  } catch (e) {
+    onWarn?.(`${num} finalised, but its quote could not be updated: ${e instanceof Error ? e.message : "unknown error"}`);
+  }
   try {
     await makeAndStorePdf(id);
   } catch {

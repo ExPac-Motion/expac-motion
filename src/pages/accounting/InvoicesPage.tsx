@@ -172,7 +172,7 @@ export function InvoiceDetailPage() {
                     if (!window.confirm(`Finalise for ${money(doc.currency, Number(doc.total))}? It can't be changed afterwards.`)) return;
                     setBusy(true);
                     try {
-                      const num = await finaliseAndStore(doc.id);
+                      const num = await finaliseAndStore(doc.id, error);
                       toast(`${num} finalised`);
                       void q.refetch();
                     } catch (e) {
