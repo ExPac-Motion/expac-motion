@@ -73,7 +73,7 @@ export default function UploadSupplierInvoice({
   const [read, setRead] = useState<SupplierInvoiceRead | null>(null);
   const [supplier, setSupplier] = useState(fixedKind && fixedId ? `${fixedKind}:${fixedId}` : "");
   const [jobId, setJobId] = useState(fixedJob ?? "");
-  const [f, setF] = useState({ invoice_no: "", invoice_date: today(), due_date: "", currency: "USD", amount_excl: "", vat: "", total: "" });
+  const [f, setF] = useState({ invoice_no: "", invoice_date: today(), due_date: "", currency: "USD", amount_excl: "", vat: "", total: "", customs_duty: "", customs_vat: "" });
   const [status, setStatus] = useState<"approved" | "submitted">("approved");
   const [saving, setSaving] = useState(false);
   // Several invoices dropped / chosen at once (e.g. a transporter's three
@@ -93,6 +93,8 @@ export default function UploadSupplierInvoice({
         amount_excl: r.amount_excl != null ? String(r.amount_excl) : "",
         vat: r.vat != null ? String(r.vat) : "0",
         total: r.total != null ? String(r.total) : "",
+        customs_duty: "",
+        customs_vat: "",
       });
       // Suggest the supplier from the name on the invoice.
       if (!supplier && r.supplier_name) {
@@ -228,6 +230,8 @@ export default function UploadSupplierInvoice({
         amount_excl: Number(f.amount_excl) || Number(f.total) - (Number(f.vat) || 0),
         vat: Number(f.vat) || 0,
         total: Number(f.total),
+        customs_duty: Number(f.customs_duty) || 0,
+        customs_vat: Number(f.customs_vat) || 0,
         status,
       });
       for (const k of ["job_partner_invoices", "creditor_invoices", "staff_partner_invoices", "supplier_account", "shipment_documents"])
@@ -386,6 +390,18 @@ export default function UploadSupplierInvoice({
               <label>Total</label>
               <input type="number" step="0.01" value={f.total} onChange={(e) => set("total", e.target.value)} />
             </div>
+            {kind === "clearing_agent" && (
+              <>
+                <div className="field">
+                  <label>of which Customs duty</label>
+                  <input type="number" step="0.01" value={f.customs_duty} onChange={(e) => set("customs_duty", e.target.value)} placeholder="0.00" />
+                </div>
+                <div className="field">
+                  <label>of which Customs VAT</label>
+                  <input type="number" step="0.01" value={f.customs_vat} onChange={(e) => set("customs_vat", e.target.value)} placeholder="0.00" />
+                </div>
+              </>
+            )}
           </div>
           {job && (
             <div className={`si-compare${diff != null && Math.abs(diff) > 0.5 ? " off" : ""}`}>

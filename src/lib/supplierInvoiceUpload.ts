@@ -157,6 +157,9 @@ export async function saveSupplierInvoice(v: {
   amount_excl: number;
   vat: number;
   total: number;
+  /** Parts of amount_excl paid to SARS for the customer (0324). */
+  customs_duty?: number;
+  customs_vat?: number;
   status: "submitted" | "approved";
 }): Promise<void> {
   const { data: dup } = await supabase
@@ -179,6 +182,8 @@ export async function saveSupplierInvoice(v: {
     due_date: v.due_date || null,
     currency: v.currency,
     amount_excl: v.amount_excl,
+    customs_duty: v.customs_duty ?? 0,
+    customs_vat: v.customs_vat ?? 0,
     vat: v.vat,
     total: v.total,
     document_id: doc.id,
