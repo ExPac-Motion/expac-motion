@@ -15317,17 +15317,35 @@ button.pt-kpi {
   width: 100%;
   min-width: 60px;
 }
+/* Fixed column grid (colgroup): Code / Qty / VAT share one width, Unit
+   price / Net / VAT amt / Total another, Description takes the rest. */
+.charge-table.inv-table {
+  table-layout: fixed;
+  width: 100%;
+  min-width: 960px;
+}
+.inv-table col.inv-col-s {
+  width: 100px;
+}
+.inv-table col.inv-col-m {
+  width: 120px;
+}
+.inv-table col.inv-col-x {
+  width: 36px;
+}
+.inv-table td:nth-child(2) {
+  min-width: 0;
+}
+.inv-table td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 /* VAT code picker next to Net: the box shows only the VAT %, laid over a
    select whose own text is hidden; the open list names each code. */
 .inv-table td.inv-vat {
   position: relative;
 }
-.inv-table td.inv-vat {
-  width: 96px;
-}
 .inv-table td.inv-vat select {
-  width: 96px;
-  min-width: 96px;
   color: transparent;
 }
 .inv-table td.inv-vat select option {
