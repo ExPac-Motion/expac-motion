@@ -33,6 +33,14 @@ const words = (s: string) =>
       .filter((w) => w.length > 2),
   );
 
+/** Customs duty / customs VAT paid for the customer, from the lines a
+ *  disbursement invoice lists (e.g. "Customs VAT", "Customs Duties"). */
+function dutyFromLines(lines: SupplierInvoiceRead["lines"] | undefined, part: "duty" | "vat"): string {
+  const re = part === "vat" ? /\b(customs|import)\s+vat\b/i : /\b(customs\s+)?dut(y|ies)\b/i;
+  const sum = (lines ?? []).filter((l) => re.test(l.description) && l.amount != null).reduce((t, l) => t + Number(l.amount), 0);
+  return sum ? sum.toFixed(2) : "";
+}
+
 export default function UploadSupplierInvoice({
   kind: fixedKind,
   partnerId: fixedId,
@@ -93,8 +101,8 @@ export default function UploadSupplierInvoice({
         amount_excl: r.amount_excl != null ? String(r.amount_excl) : "",
         vat: r.vat != null ? String(r.vat) : "0",
         total: r.total != null ? String(r.total) : "",
-        customs_duty: "",
-        customs_vat: "",
+        customs_duty: dutyFromLines(r.lines, "duty"),
+        customs_vat: dutyFromLines(r.lines, "vat"),
       });
       // Suggest the supplier from the name on the invoice.
       if (!supplier && r.supplier_name) {

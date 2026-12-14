@@ -114,15 +114,20 @@ interface VatCodePart {
   vat: number;
 }
 
-/** Per shipment: customs duty / customs VAT billed to the customer against
- *  what the supplier (clearing agent) charged for them. Should be zero. */
-interface DutyCheck {
+/** Per shipment: output VAT (customer documents) against input VAT
+ *  (supplier invoices), and customs duty / customs VAT billed against what the
+ *  supplier invoices carry for them (those two should net to zero). */
+interface ShipVat {
   jobId: string;
   ref: string;
+  outVat: number;
+  inVat: number;
   billedDuty: number;
   paidDuty: number;
   billedCvat: number;
   paidCvat: number;
+  /** A supplier invoice on the shipment has its duty / customs VAT entered. */
+  dutyEntered: boolean;
 }
 
 interface VatSummary {
@@ -147,14 +152,14 @@ interface VatSummary {
     dutyCur: number;
     customsVatCur: number;
   }[];
-  checks: DutyCheck[];
+  ships: ShipVat[];
 }
 
 const CUSTOMS_DUTY = "CU-03";
 
 function buildVat(data: ReportData, from: string, to: string): VatSummary {
   const inRange = (d: string) => d.slice(0, 7) >= from && d.slice(0, 7) <= to;
-  const out: VatSummary = { output: 0, creditOutput: 0, input: 0, adj: 0, docs: [], supplier: [], checks: [] };
+  const out: VatSummary = { output: 0, creditOutput: 0, input: 0, adj: 0, docs: [], supplier: [], ships: [] };
   const checkJobs = new Set<string>();
   for (const d of data.docs) {
     if (!inRange(d.issue_date)) continue;
@@ -174,7 +179,6 @@ function buildVat(data: ReportData, from: string, to: string): VatSummary {
       p.net += Number(l.line_net) * rate * sign;
       p.vat += Number(l.line_vat) * rate * sign;
       parts.set(l.vat_code, p);
-      if (d.job_id && (l.vat_code === "ADJ" || l.charge_code === CUSTOMS_DUTY)) checkJobs.add(d.job_id);
     }
     out.docs.push({
       date: d.issue_date,
@@ -185,6 +189,7 @@ function buildVat(data: ReportData, from: string, to: string): VatSummary {
       type: d.doc_type === "CREDIT_NOTE" ? "Credit note" : "Tax invoice",
       parts: [...parts.values()],
     });
+    if (d.job_id) checkJobs.add(d.job_id);
   }
   for (const s of data.supplier) {
     if (!inRange(s.invoice_date)) continue;
@@ -205,15 +210,16 @@ function buildVat(data: ReportData, from: string, to: string): VatSummary {
       dutyCur: Number(s.customs_duty) || 0,
       customsVatCur: Number(s.customs_vat) || 0,
     });
-    if (v.duty || v.customsVat) checkJobs.add(s.job_id);
+    checkJobs.add(s.job_id);
   }
-  // Duty / customs VAT per shipment, over all its documents (not only this
-  // period's), so a shipment billed and paid in different months still nets.
+  // Per shipment, over all its documents (not only this period's), so a
+  // shipment billed and paid in different months still nets.
   for (const jobId of checkJobs) {
-    const c: DutyCheck = { jobId, ref: "", billedDuty: 0, paidDuty: 0, billedCvat: 0, paidCvat: 0 };
+    const c: ShipVat = { jobId, ref: "", outVat: 0, inVat: 0, billedDuty: 0, paidDuty: 0, billedCvat: 0, paidCvat: 0, dutyEntered: false };
     for (const d of data.docs) {
       if (d.job_id !== jobId) continue;
       c.ref ||= d.job?.reference ?? "";
+      c.outVat += docZar(d).vat;
       const rate = d.currency === "ZAR" ? 1 : Number(d.exchange_rate) || 0;
       const sign = d.doc_type === "CREDIT_NOTE" ? -1 : 1;
       for (const l of d.lines) {
@@ -226,20 +232,28 @@ function buildVat(data: ReportData, from: string, to: string): VatSummary {
       if (s.job_id !== jobId) continue;
       c.ref ||= s.job?.reference ?? "";
       const v = supplierZar(s, data.rates);
+      c.inVat += v.vat;
       c.paidDuty += v.duty;
       c.paidCvat += v.customsVat;
+      if (v.duty || v.customsVat) c.dutyEntered = true;
     }
-    out.checks.push(c);
+    out.ships.push(c);
   }
   out.docs.sort((a, b) => a.date.localeCompare(b.date));
   out.supplier.sort((a, b) => a.date.localeCompare(b.date));
-  out.checks.sort((a, b) => a.ref.localeCompare(b.ref));
+  out.ships.sort((a, b) => a.ref.localeCompare(b.ref));
   return out;
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 /** VAT % a net/VAT pair works out to (0 when there is no net). */
 const pctOf = (net: number, vat: number) => (Math.abs(net) > 0.005 ? (vat / net) * 100 : vat ? 100 : 0);
+/** The VAT code a supplier invoice's rate works out to (it holds no code). */
+function supplierCode(pct: number): { label: string; odd: boolean } {
+  if (Math.abs(pct) <= 0.05) return { label: "Zero 0%", odd: false };
+  if (Math.abs(pct - 15) <= 0.05) return { label: "Standard 15%", odd: false };
+  return { label: `${Number(pct.toFixed(2))}% (check)`, odd: true };
+}
 const VAT_CODE_NAME: Record<string, string> = { STD: "Standard 15%", ZERO: "Zero 0%", EXEMPT: "Exempt", ADJ: "VAT adjustment 100%" };
 
 /* ---------------- Sections ---------------- */
@@ -733,38 +747,41 @@ function vatCsv(v: VatSummary): (string | number)[][] {
     ["Net VAT", r2(net)],
     ["Customs VAT disbursed for customers (VAT adjustment, info)", r2(v.adj)],
     [],
-    ["Date", "Document", "Customer", "VAT code", "Net (R)", "VAT %", "VAT (R)"],
+    ["Shipment", "VAT code", "Output (billed to customer)", "Input (supplier invoices)", "Output less input"],
+    ...v.ships.flatMap((c) => [
+      [c.ref, "VAT 15%", r2(c.outVat), r2(c.inVat), r2(c.outVat - c.inVat)],
+      ...(c.billedCvat || c.paidCvat ? [[c.ref, "Customs VAT (VAT adjustment)", r2(c.billedCvat), r2(c.paidCvat), r2(c.billedCvat - c.paidCvat)]] : []),
+      ...(c.billedDuty || c.paidDuty ? [[c.ref, "Customs duty", r2(c.billedDuty), r2(c.paidDuty), r2(c.billedDuty - c.paidDuty)]] : []),
+    ]),
+    [],
+    ["Date", "Document", "Customer", "VAT code", "Net (R)", "VAT (R)"],
     ...v.docs.flatMap((d) => [
-      [d.date, `${d.type} ${d.ref}`, d.party, "", r2(d.net), "", r2(d.vat)],
+      [d.date, `${d.type} ${d.ref}`, d.party, "", r2(d.net), r2(d.vat)],
       ...d.parts.map((p) =>
         p.code === "ADJ"
-          ? ["", "", "", VAT_CODE_NAME.ADJ, r2(p.net + p.vat), 100, `${r2(p.net + p.vat)} (disbursed, not output VAT)`]
-          : ["", "", "", VAT_CODE_NAME[p.code] ?? p.code, r2(p.net), r2(pctOf(p.net, p.vat)), r2(p.vat)],
+          ? ["", "", "", VAT_CODE_NAME.ADJ, r2(p.net + p.vat), `${r2(p.net + p.vat)} (disbursed, not output VAT)`]
+          : ["", "", "", VAT_CODE_NAME[p.code] ?? p.code, r2(p.net), r2(p.vat)],
       ),
     ]),
     [],
-    ["Date", "Supplier invoice", "Shipment", "Net (R)", "of which customs duty", "of which customs VAT", "VAT on", "VAT %", "VAT (R)"],
-    ...v.supplier.map((s) => {
-      const base = s.net - s.duty - s.customsVat;
-      return [s.date, s.ref, s.party, r2(s.net), r2(s.duty), r2(s.customsVat), r2(base), r2(pctOf(base, s.vat)), r2(s.vat)];
-    }),
-    [],
-    ["Shipment", "Duty billed", "Duty paid", "Duty difference", "Customs VAT billed", "Customs VAT paid", "Customs VAT difference"],
-    ...v.checks.map((c) => [
-      c.ref,
-      r2(c.billedDuty),
-      r2(c.paidDuty),
-      r2(c.billedDuty - c.paidDuty),
-      r2(c.billedCvat),
-      r2(c.paidCvat),
-      r2(c.billedCvat - c.paidCvat),
+    ["Date", "Supplier invoice", "Shipment", "Net (R)", "of which customs duty", "of which customs VAT", "VAT code", "VAT (R)"],
+    ...v.supplier.map((s) => [
+      s.date,
+      s.ref,
+      s.party,
+      r2(s.net),
+      r2(s.duty),
+      r2(s.customsVat),
+      supplierCode(pctOf(s.net - s.duty - s.customsVat, s.vat)).label,
+      r2(s.vat),
     ]),
   ];
 }
 
 /** A difference between billed and paid: zero, or over / under. */
-function Diff({ v }: { v: number }) {
+function Diff({ v, entered }: { v: number; entered: boolean }) {
   if (Math.abs(v) < 0.01) return <span className="aa-ok">Balanced</span>;
+  if (!entered && v > 0) return <span className="aa-warn">Not entered on the supplier invoice yet</span>;
   return <span className="aa-off">{v > 0 ? `Over billed ${z(v)}` : `Under billed ${z(-v)}`}</span>;
 }
 
@@ -824,7 +841,9 @@ function VatSection({ data, from, to }: { data: ReportData; from: string; to: st
   const v = useMemo(() => buildVat(data, from, to), [data, from, to]);
   const net = v.output - v.creditOutput - v.input;
   const [editing, setEditing] = useState<VatSummary["supplier"][number] | null>(null);
-  const off = v.checks.filter((c) => Math.abs(c.billedDuty - c.paidDuty) >= 0.01 || Math.abs(c.billedCvat - c.paidCvat) >= 0.01).length;
+  const unbal = v.ships.filter((c) => Math.abs(c.billedDuty - c.paidDuty) >= 0.01 || Math.abs(c.billedCvat - c.paidCvat) >= 0.01);
+  const waiting = unbal.filter((c) => !c.dutyEntered).length;
+  const off = unbal.length - waiting;
   return (
     <div className="aa-sec">
       <div className="aa-sec-head">
@@ -859,50 +878,66 @@ function VatSection({ data, from, to }: { data: ReportData; from: string; to: st
         totals above.
       </p>
 
-      <h4>Customs duty &amp; customs VAT per shipment</h4>
+      <h4>VAT per shipment</h4>
       <p className="hint">
-        Billed to the customer (CU-03 Customs Duty, VAT adjustment lines) against the supplier invoices' customs duty and customs VAT, over all the
-        shipment's documents. Each should balance to zero.{" "}
-        {v.checks.length ? (off ? <b className="aa-off">{off} not balanced.</b> : <b className="aa-ok">All balanced.</b>) : null}
+        Each shipment's output VAT (billed to the customer) less its input VAT (supplier invoices), and its customs VAT and customs duty billed less
+        what the supplier invoices carry for them, over all the shipment's documents. Customs VAT and duty should balance to zero.{" "}
+        {off ? <b className="aa-off">{off} not balanced. </b> : null}
+        {waiting ? <b className="aa-warn">{waiting} waiting for the duty / customs VAT on the supplier invoice (Set, below). </b> : null}
+        {!unbal.length && v.ships.some((c) => c.billedDuty || c.billedCvat) ? <b className="aa-ok">All balanced.</b> : null}
       </p>
-      {v.checks.length ? (
-        <table className="charge-table aa-table">
-          <thead>
-            <tr>
-              <th>Shipment</th>
-              <th>Duty billed</th>
-              <th>Duty paid</th>
-              <th>Duty</th>
-              <th>Customs VAT billed</th>
-              <th>Customs VAT paid</th>
-              <th>Customs VAT</th>
-            </tr>
-          </thead>
-          <tbody>
-            {v.checks.map((c) => (
-              <tr key={c.jobId}>
-                <td>
-                  <Link className="ref-link" to={`/jobs/${c.jobId}`}>
-                    {c.ref}
-                  </Link>
-                </td>
-                <td>{z(c.billedDuty)}</td>
-                <td>{z(c.paidDuty)}</td>
-                <td>
-                  <Diff v={c.billedDuty - c.paidDuty} />
-                </td>
-                <td>{z(c.billedCvat)}</td>
-                <td>{z(c.paidCvat)}</td>
-                <td>
-                  <Diff v={c.billedCvat - c.paidCvat} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : (
-        <p className="hint">No customs duty or customs VAT in this period.</p>
-      )}
+      <table className="charge-table aa-table">
+        <thead>
+          <tr>
+            <th>Shipment</th>
+            <th>VAT code</th>
+            <th>Output (customer)</th>
+            <th>Input (supplier)</th>
+            <th>Calculation</th>
+            <th>Result</th>
+          </tr>
+        </thead>
+        {v.ships.map((c) => {
+          const rows: { label: string; out: number; inp: number; check: boolean }[] = [{ label: "VAT 15%", out: c.outVat, inp: c.inVat, check: false }];
+          if (c.billedCvat || c.paidCvat) rows.push({ label: "Customs VAT (VAT adjustment)", out: c.billedCvat, inp: c.paidCvat, check: true });
+          if (c.billedDuty || c.paidDuty) rows.push({ label: "Customs duty", out: c.billedDuty, inp: c.paidDuty, check: true });
+          return (
+            <tbody key={c.jobId} className="aa-ship">
+              {rows.map((r, i) => {
+                const d = r.out - r.inp;
+                return (
+                  <tr key={r.label}>
+                    {i === 0 && (
+                      <td rowSpan={rows.length}>
+                        <Link className="ref-link" to={`/jobs/${c.jobId}`}>
+                          {c.ref}
+                        </Link>
+                      </td>
+                    )}
+                    <td>{r.label}</td>
+                    <td>{z(r.out)}</td>
+                    <td>{z(r.inp)}</td>
+                    <td className="aa-calc">
+                      {z(r.out)} − {z(r.inp)} = {z(d)}
+                    </td>
+                    <td>
+                      {r.check ? (
+                        <Diff v={d} entered={c.dutyEntered} />
+                      ) : Math.abs(d) < 0.01 ? (
+                        "Nil"
+                      ) : d > 0 ? (
+                        `Payable ${z(d)}`
+                      ) : (
+                        `Refundable ${z(-d)}`
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          );
+        })}
+      </table>
 
       <h4>Customer documents</h4>
       <table className="charge-table aa-table">
@@ -913,7 +948,6 @@ function VatSection({ data, from, to }: { data: ReportData; from: string; to: st
             <th>Customer</th>
             <th>VAT code</th>
             <th>Net</th>
-            <th>Calculation</th>
             <th>Output VAT</th>
           </tr>
         </thead>
@@ -927,40 +961,25 @@ function VatSection({ data, from, to }: { data: ReportData; from: string; to: st
               <td>{d.party}</td>
               <td />
               <td>{z(d.net)}</td>
-              <td />
               <td>{z(d.vat)}</td>
             </tr>
-            {d.parts.map((p) => {
-              if (p.code === "ADJ") {
-                const amt = p.net + p.vat;
-                return (
-                  <tr key={p.code} className="aa-code">
-                    <td colSpan={3} />
-                    <td>{VAT_CODE_NAME.ADJ}</td>
-                    <td>{z(amt)}</td>
-                    <td className="aa-calc">
-                      {z(amt)} × 100% = {z(amt)} customs VAT, disbursed
-                    </td>
-                    <td className="aa-calc">not output VAT</td>
-                  </tr>
-                );
-              }
-              const pct = pctOf(p.net, p.vat);
-              const want = p.code === "STD" ? p.net * 0.15 : 0;
-              const bad = Math.abs(want - p.vat) > 1;
-              return (
+            {d.parts.map((p) =>
+              p.code === "ADJ" ? (
+                <tr key={p.code} className="aa-code">
+                  <td colSpan={3} />
+                  <td>{VAT_CODE_NAME.ADJ}</td>
+                  <td>{z(p.net + p.vat)}</td>
+                  <td>customs VAT, not output VAT</td>
+                </tr>
+              ) : (
                 <tr key={p.code} className="aa-code">
                   <td colSpan={3} />
                   <td>{VAT_CODE_NAME[p.code] ?? p.code}</td>
                   <td>{z(p.net)}</td>
-                  <td className={`aa-calc${bad ? " aa-off" : ""}`}>
-                    {z(p.net)} × {Number(pct.toFixed(2))}% = {z(p.vat)}
-                    {bad ? ` (expected ${z(want)})` : ""}
-                  </td>
                   <td>{z(p.vat)}</td>
                 </tr>
-              );
-            })}
+              ),
+            )}
           </tbody>
         ))}
       </table>
@@ -974,15 +993,13 @@ function VatSection({ data, from, to }: { data: ReportData; from: string; to: st
             <th>Shipment</th>
             <th>Net</th>
             <th>Customs duty / VAT</th>
-            <th>Calculation</th>
+            <th>VAT code</th>
             <th>Input VAT</th>
           </tr>
         </thead>
         <tbody>
           {v.supplier.map((s) => {
-            const base = s.net - s.duty - s.customsVat;
-            const pct = pctOf(base, s.vat);
-            const odd = Math.abs(pct) > 0.05 && Math.abs(pct - 15) > 0.05;
+            const code = supplierCode(pctOf(s.net - s.duty - s.customsVat, s.vat));
             return (
               <tr key={s.id}>
                 <td>{formatDate(s.date)}</td>
@@ -998,10 +1015,7 @@ function VatSection({ data, from, to }: { data: ReportData; from: string; to: st
                     {s.duty || s.customsVat ? `${z(s.duty)} / ${z(s.customsVat)}` : "Set"}
                   </button>
                 </td>
-                <td className={`aa-calc${odd ? " aa-off" : ""}`}>
-                  {z(base)} × {Number(pct.toFixed(2))}% = {z(s.vat)}
-                  {odd ? " (not 0% or 15%)" : ""}
-                </td>
+                <td className={code.odd ? "aa-off" : undefined}>{code.label}</td>
                 <td>{z(s.vat)}</td>
               </tr>
             );

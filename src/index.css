@@ -17490,3 +17490,13 @@ select.job-owner {
 .aa-dutybtn:hover {
   border-color: var(--teal);
 }
+.aa-warn {
+  color: var(--amber-ink);
+  font-weight: 600;
+}
+.aa-table tbody.aa-ship td {
+  vertical-align: top;
+}
+.aa-table tbody.aa-ship tr:first-child td {
+  border-top: 1px solid var(--line);
+}
