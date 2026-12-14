@@ -77,12 +77,18 @@ function buildPnl(data: ReportData, months: string[]): PnlRow[] {
     (exp[k] ??= zero())[i] += Number(b.amount);
   }
   const sum = (a: number[]) => a.reduce((s, v) => s + v, 0);
-  const gp = income.map((v, i) => v - cos[i]);
+  // Every invoiced charge counts: disbursements recharged (customs duty,
+  // customs VAT) are income here, and the agent's invoice for them is in
+  // supplier invoices, so the two cancel out in gross profit.
+  const incomeTotal = income.map((v, i) => v + disb[i]);
+  const gp = incomeTotal.map((v, i) => v - cos[i]);
   const expTotal = months.map((_, i) => Object.values(exp).reduce((s, a) => s + a[i], 0));
   const net = gp.map((v, i) => v - expTotal[i]);
   const rows: PnlRow[] = [
     { label: "Income", values: zero(), total: 0, kind: "head" },
     { label: "Freight & services invoiced (excl. VAT, less credit notes)", values: income, total: sum(income) },
+    { label: "Disbursements recharged (customs duty / customs VAT)", values: disb, total: sum(disb) },
+    { label: "Total income", values: incomeTotal, total: sum(incomeTotal), kind: "sub" },
     { label: "Cost of sales", values: zero(), total: 0, kind: "head" },
     { label: "Supplier invoices (excl. VAT)", values: cos, total: sum(cos) },
     { label: "Gross profit", values: gp, total: sum(gp), kind: "sub" },
@@ -92,7 +98,6 @@ function buildPnl(data: ReportData, months: string[]): PnlRow[] {
       .map(([k, v]) => ({ label: k, values: v, total: sum(v) })),
     { label: "Total expenses", values: expTotal, total: sum(expTotal), kind: "sub" },
     { label: "Net profit", values: net, total: sum(net), kind: "grand" },
-    { label: "Disbursements recovered (duty / customs VAT, not income)", values: disb, total: sum(disb) },
   ];
   return rows;
 }
