@@ -247,7 +247,7 @@ const num = (v: number | null | undefined, cur: string) =>
     ? "—"
     : `${currencySymbol(cur)} ${Number(v).toLocaleString("en-ZA", {
         minimumFractionDigits: 2,
-        maximumFractionDigits: 3,
+        maximumFractionDigits: 2,
       })}`;
 
 /* ------------------------------------------------------------------ */

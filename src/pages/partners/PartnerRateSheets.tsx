@@ -68,7 +68,7 @@ const placesIn = (country: string | null) =>
 const fmt = (n: number) =>
   n.toLocaleString("en-ZA", {
     minimumFractionDigits: 2,
-    maximumFractionDigits: 3,
+    maximumFractionDigits: 2,
   });
 
 const AIR_BREAKS = ["0-45KG", "0-100KG", "0-300KG", "0-500KG", "0-1000KG"];

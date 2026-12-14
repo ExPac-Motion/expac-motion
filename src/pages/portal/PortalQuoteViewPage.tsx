@@ -279,7 +279,7 @@ export default function PortalQuoteModal({ quoteId, onClose }: { quoteId: string
                       <td>{l.code || "—"}</td>
                       <td>{l.description || "—"}</td>
                       <td>{l.unit || "—"}</td>
-                      <td style={{ textAlign: "right" }}>{Number(l.qty) || 0}</td>
+                      <td style={{ textAlign: "right" }}>{(Number(l.qty) || 0).toFixed(2)}</td>
                       <td style={{ textAlign: "right" }}>{lineVatPct(l).toFixed(1)}%</td>
                       <td style={{ textAlign: "right" }}>{money(l.sell)}</td>
                       <td style={{ textAlign: "right", fontWeight: 700 }}>{money(lineNet(l))}</td>
