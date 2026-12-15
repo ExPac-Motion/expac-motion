@@ -238,11 +238,10 @@ export default function StatementPrintPage() {
         {/* Ageing, above the footer's black line */}
         <table className="st-age">
           <colgroup>
-            {agingCols.map(([k]) => (
-              <col key={k} style={{ width: "11%" }} />
+            {/* seven equal columns: five ageing, Amount label, Amount value */}
+            {Array.from({ length: 7 }).map((_, i) => (
+              <col key={i} style={{ width: `${100 / 7}%` }} />
             ))}
-            <col style={{ width: "19%" }} />
-            <col style={{ width: "26%" }} />
           </colgroup>
           <tbody>
             <tr>

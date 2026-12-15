@@ -17215,9 +17215,13 @@ select.job-owner {
   margin-bottom: 10px;
   font-size: 11px;
 }
-.st-age th,
-.st-age td {
-  border: 1px solid #d5d5d5;
+/* every cell boxed, the last row included (a global rule drops the last
+   row's bottom border) */
+.st-age tr th,
+.st-age tr td,
+.st-age tr:last-child th,
+.st-age tr:last-child td {
+  border: 1px solid #bfbfbf;
   padding: 5px 6px;
   text-align: center;
   white-space: nowrap;
@@ -17228,12 +17232,9 @@ select.job-owner {
   text-transform: none;
   letter-spacing: 0;
   color: var(--ink);
-  background: none;
+  background: #f3f3f3;
 }
-.st-age th.st-age-tot {
-  border-left-width: 2px;
-}
-.st-age td.st-age-tot.n {
+.st-age tr td.st-age-tot.n {
   text-align: right;
 }
 .inv-foot {
