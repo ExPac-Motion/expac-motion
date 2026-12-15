@@ -15,7 +15,6 @@ import { money } from "../../lib/arDocuments";
 import { packingTotals } from "../../lib/calc";
 import { downloadStatementPdf, statementPrintPath } from "../../lib/statementPdf";
 import {
-  AGE_BUCKETS,
   ageing,
   daysPastDue,
   PAYMENT_STATUS_LABEL,
@@ -82,12 +81,14 @@ export default function StatementPrintPage() {
   const company = companyBlockFrom(settingsQ.data);
   if (accQ.data?.bank_details?.trim()) company.bank = accQ.data.bank_details.split(/\r?\n/).filter(Boolean);
 
-  // Account summary strip: balance and ageing, in the Shipment Information grid.
-  const summary: [string, string][] = [
-    ["Balance Due", fmt(balance)],
-    ["Overdue", overdue > 0 ? fmt(overdue) : "—"],
-    ["Received, Not Allocated", unallocated > 0 ? fmt(unallocated) : "—"],
-    ...AGE_BUCKETS.map((b, i): [string, string] => [b, age[i] ? fmt(age[i]) : "—"]),
+  // Customer fields the statement shows beyond InvoiceCustomer's.
+  const cx = c as typeof c & { contact?: string | null; phone?: string | null; credit_limit?: number | null };
+  const agingCols: [string, number][] = [
+    ["120+ Days", age[4]],
+    ["90 Days", age[3]],
+    ["60 Days", age[2]],
+    ["30 Days", age[1]],
+    ["Current", age[0]],
   ];
 
   const sections: SheetSection[] = [];
@@ -105,7 +106,7 @@ export default function StatementPrintPage() {
           <th className="n">Total</th>
           <th className="n">Paid / Credited</th>
           <th className="n">Outstanding</th>
-          <th>Status</th>
+          <th className="n">Status</th>
         </tr>
       ),
       rows: open.map((o) => {
@@ -127,7 +128,7 @@ export default function StatementPrintPage() {
               <td className="n">
                 <b>{fmt(Number(o.outstanding))}</b>
               </td>
-              <td>{PAYMENT_STATUS_LABEL[o.payment_status]}</td>
+              <td className="n">{PAYMENT_STATUS_LABEL[o.payment_status]}</td>
             </tr>
           ),
         };
@@ -200,7 +201,9 @@ export default function StatementPrintPage() {
     company,
     customerName: name.toUpperCase(),
     clientRows: partyRows(c as Parameters<typeof partyRows>[0]),
-    shipment: summary,
+    // No summary strip at the top: balance, paid and ageing are in the strip
+    // above the footer, the rest beside the TO block.
+    shipment: [],
     reference: `statement:${id}:${currency}`,
     mode: "",
     createdAt: today(),
@@ -219,14 +222,45 @@ export default function StatementPrintPage() {
       infoLabel: "Account Summary",
       meta: [
         ["Statement Date", formatDate(today())],
+        ["Attention", cx.contact || c.bill_to_name || "—"],
+        ["Contact Number", cx.phone || "—"],
+        ["Email Address", c.billing_email || c.email || "—"],
         ["Currency", currency],
-        ["Payment Terms", c.payment_terms || "—"],
         ["Balance Due", fmt(balance)],
+        ["Payment Terms", c.payment_terms || "—"],
+        ["Credit Limit", fmt(Number(cx.credit_limit) || 0)],
       ],
       totals: [],
       money: fmt,
       sections,
       footer: (page, pages) => (
+        <div className="st-foot">
+        {/* Ageing, above the footer's black line */}
+        <table className="st-age">
+          <colgroup>
+            {agingCols.map(([k]) => (
+              <col key={k} style={{ width: "11%" }} />
+            ))}
+            <col style={{ width: "19%" }} />
+            <col style={{ width: "26%" }} />
+          </colgroup>
+          <tbody>
+            <tr>
+              {agingCols.map(([k]) => (
+                <th key={k}>{k}</th>
+              ))}
+              <th className="st-age-tot">Amount Due</th>
+              <td className="st-age-tot n">{fmt(balance)}</td>
+            </tr>
+            <tr>
+              {agingCols.map(([k, v]) => (
+                <td key={k}>{fmt(v)}</td>
+              ))}
+              <th className="st-age-tot">Amount Paid</th>
+              <td className="st-age-tot n">{fmt(received)}</td>
+            </tr>
+          </tbody>
+        </table>
         <div className="inv-foot">
           <div className="inv-foot-cols">
             <div className="inv-foot-bank">
@@ -264,6 +298,12 @@ export default function StatementPrintPage() {
                   <span>-{fmt(credited)}</span>
                 </div>
               )}
+              {unallocated > 0 && (
+                <div className="row">
+                  <span>Received, not yet allocated</span>
+                  <span>{fmt(unallocated)}</span>
+                </div>
+              )}
               <div className="inv-foot-due">
                 <div className="lbl">Balance Due ({currency})</div>
                 <div className="amt">{fmt(balance)}</div>
@@ -277,6 +317,7 @@ export default function StatementPrintPage() {
               Page {page} of {pages}
             </span>
           </div>
+        </div>
         </div>
       ),
     },
