@@ -24,6 +24,7 @@ import { useChargeCodes, useVatCodes } from "../../lib/accounting";
 import EditDraft from "./EditDraft";
 import CreditNoteEditor from "./CreditNoteEditor";
 import EmailDocument from "./EmailDocument";
+import { statementPrintPath } from "../../lib/statementPdf";
 import { PAYMENT_STATUS_LABEL, type OpenItem } from "../../lib/arLedger";
 import { useInvoiceCustomer } from "./InvoicingTab";
 import type { Job, Quote } from "../../lib/types";
@@ -144,6 +145,11 @@ export function InvoiceDetailPage() {
               <button className="btn outline" onClick={() => setEmailing(true)}>
                 Email
               </button>
+            )}
+            {doc.customer_id && (
+              <Link className="btn outline" to={statementPrintPath(doc.customer_id, doc.currency)}>
+                Statement
+              </Link>
             )}
             {doc.doc_type === "TAX_INVOICE" && (doc.status === "FINAL" || doc.status === "PART_CREDITED") && (
               <button className="btn outline" onClick={() => setCrediting(true)}>

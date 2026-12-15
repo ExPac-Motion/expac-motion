@@ -3684,6 +3684,12 @@ select.badge-select.lost {
   color: #444;
   border-bottom: 1px solid #cdddb4;
 }
+/* statement tables: the third column (Due Date / Reference) reads left, not
+   centred like the charges table's Qty */
+.qs-charges.qs-stmt thead th:nth-child(3),
+.qs-charges.qs-stmt tbody tr:not(.group):not(.sub) td:nth-child(3) {
+  text-align: left;
+}
 .qs-charges tr.sub td {
   border-bottom: 1px solid #cdddb4;
   font-size: 11px;
@@ -17433,6 +17439,8 @@ select.job-owner {
   border-bottom: 1px solid #efede7;
   vertical-align: top;
   overflow-wrap: anywhere;
+  /* the global td rule is nowrap: long descriptions ran into Debit */
+  white-space: normal;
 }
 /* Both tables: seven equal columns, every heading and value left-aligned,
    so the columns of Open invoices and Transactions line up. */
