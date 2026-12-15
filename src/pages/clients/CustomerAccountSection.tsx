@@ -12,6 +12,7 @@ import { useCan, useJobs } from "../../lib/hooks";
 import { AR_STATUS_LABEL, AR_TYPE_LABEL, money, useArDocuments } from "../../lib/arDocuments";
 import { useCustomerStatement } from "../../lib/arLedger";
 import StatementView from "../accounting/StatementView";
+import EmailStatement from "../accounting/EmailStatement";
 import { downloadStatementPdf, statementPrintPath } from "../../lib/statementPdf";
 import type { CustomerRecord } from "../../lib/customers";
 
@@ -26,6 +27,7 @@ function AccountSection({ client }: { client: CustomerRecord }) {
   const { error } = useToast();
   const [currency, setCurrency] = useState<string>(client.billing_currency === "USD" ? "USD" : "ZAR");
   const [busy, setBusy] = useState(false);
+  const [emailing, setEmailing] = useState(false);
   const st = useCustomerStatement(client.id, currency);
   const docsQ = useArDocuments({ customerId: client.id });
   const jobsQ = useJobs();
@@ -67,8 +69,12 @@ function AccountSection({ client }: { client: CustomerRecord }) {
             >
               {busy ? "Building PDF…" : "Download PDF"}
             </button>
+            <button type="button" className="btn small" onClick={() => setEmailing(true)}>
+              Email statement
+            </button>
           </div>
         </div>
+        {emailing && <EmailStatement customerId={client.id} currency={currency} onClose={() => setEmailing(false)} />}
         {st.isLoading ? (
           <Loading />
         ) : st.error ? (

@@ -25,6 +25,7 @@ import {
 import { companyBlockFrom, partyRows, QuoteSheet, type QuoteSheetData, type SheetSection } from "../QuotePrintPage";
 import { useInvoiceCustomer } from "./InvoicingTab";
 import { bankPairs } from "./InvoicePrintPage";
+import EmailStatement from "./EmailStatement";
 
 const KIND_LABEL = { invoice: "Tax Invoice", credit_note: "Credit Note", deposit: "Deposit", payment: "Payment" } as const;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -43,6 +44,7 @@ export default function StatementPrintPage() {
   const navigate = useNavigate();
   const { error } = useToast();
   const [busy, setBusy] = useState(false);
+  const [emailing, setEmailing] = useState(false);
   const currency = params.get("cur") ?? "ZAR";
   const st = useCustomerStatement(id, currency);
   const customerQ = useInvoiceCustomer(id);
@@ -311,12 +313,16 @@ export default function StatementPrintPage() {
           >
             {busy ? "Building PDF…" : "Download PDF"}
           </button>
+          <button className="btn outline" onClick={() => setEmailing(true)}>
+            Email statement
+          </button>
           <button className="btn" onClick={() => window.print()}>
             Print
           </button>
         </div>
       </div>
       <QuoteSheet data={data} />
+      {emailing && <EmailStatement customerId={id!} currency={currency} onClose={() => setEmailing(false)} />}
     </div>
   );
 }
