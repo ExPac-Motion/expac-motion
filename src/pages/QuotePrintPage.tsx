@@ -243,7 +243,7 @@ export function QuoteSheet({ data }: { data: QuoteSheetData }) {
             ))}
           </div>
         </div>
-        <div className="qs-routecol">
+        <div className={`qs-routecol${doc?.hideRoute ? " no-route" : ""}`}>
           {!doc?.hideRoute && (
           <div className="qs-routebox">
             <div>

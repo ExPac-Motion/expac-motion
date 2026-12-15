@@ -19,6 +19,7 @@ import {
   type Receipt,
 } from "../../lib/arLedger";
 import StatementView from "./StatementView";
+import EmailStatement from "./EmailStatement";
 import { statementPrintPath } from "../../lib/statementPdf";
 import ZarField from "./ZarField";
 
@@ -289,6 +290,7 @@ export function StatementsPage() {
   const currency = params.get("cur") ?? "ZAR";
   const st = useCustomerStatement(customerId || undefined, currency);
   const [search, setSearch] = useState("");
+  const [emailing, setEmailing] = useState(false);
   const set = (k: string, v: string) => {
     const next = new URLSearchParams(params);
     if (v) next.set(k, v);
@@ -318,9 +320,14 @@ export function StatementsPage() {
         title="Statements"
         actions={
           customerId ? (
-            <Link className="btn" to={statementPrintPath(customerId, currency)}>
-              View / download statement
-            </Link>
+            <>
+              <button type="button" className="btn outline" onClick={() => setEmailing(true)}>
+                Email statement
+              </button>
+              <Link className="btn" to={statementPrintPath(customerId, currency)}>
+                View / download statement
+              </Link>
+            </>
           ) : undefined
         }
       />
@@ -391,6 +398,7 @@ export function StatementsPage() {
           <StatementView statement={st.data} currency={currency} onOpenDoc={(id) => navigate(`/accounting/invoices/${id}`)} />
         ) : null}
       </div>
+      {emailing && customerId && <EmailStatement customerId={customerId} currency={currency} onClose={() => setEmailing(false)} />}
     </>
   );
 }

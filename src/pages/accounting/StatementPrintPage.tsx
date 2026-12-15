@@ -15,7 +15,6 @@ import { money } from "../../lib/arDocuments";
 import { packingTotals } from "../../lib/calc";
 import { downloadStatementPdf, statementPrintPath } from "../../lib/statementPdf";
 import {
-  AGE_BUCKETS,
   ageing,
   daysPastDue,
   PAYMENT_STATUS_LABEL,
@@ -23,8 +22,11 @@ import {
   withBalance,
 } from "../../lib/arLedger";
 import { companyBlockFrom, partyRows, QuoteSheet, type QuoteSheetData, type SheetSection } from "../QuotePrintPage";
-import { useInvoiceCustomer } from "./InvoicingTab";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "../../lib/supabase";
+import { useInvoiceCustomer, type InvoiceCustomer } from "./InvoicingTab";
 import { bankPairs } from "./InvoicePrintPage";
+import EmailStatement from "./EmailStatement";
 
 const KIND_LABEL = { invoice: "Tax Invoice", credit_note: "Credit Note", deposit: "Deposit", payment: "Payment" } as const;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -37,18 +39,50 @@ const cols = (widths: number[]) => (
   </colgroup>
 );
 
-export default function StatementPrintPage() {
-  const { id } = useParams();
+/** The customer as the statement prints it (staff: the clients row). */
+type StatementParty = InvoiceCustomer & {
+  contact?: string | null;
+  phone?: string | null;
+  credit_limit?: number | null;
+  /** Portal only: ExPac's banking details (accounting_settings is staff only). */
+  bank_details?: string | null;
+};
+
+/** The portal's own customer and the banking details (0325). Before 0325 is
+ *  applied it falls back to client_me, which has no billing fields. */
+function usePortalStatementParty(enabled: boolean) {
+  return useQuery({
+    queryKey: ["portal_statement_party"],
+    enabled,
+    retry: false,
+    queryFn: async (): Promise<StatementParty | null> => {
+      const r = await supabase.rpc("portal_statement_party");
+      if (!r.error && r.data) return r.data as StatementParty;
+      const me = await supabase.from("client_me").select("id, company, contact, email, phone, address, vat_no").maybeSingle();
+      if (!me.data) return null;
+      return { ...(me.data as Partial<StatementParty>), bill_to_name: null, billing_email: null, payment_terms: null, billing_currency: null } as StatementParty;
+    },
+  });
+}
+
+/** `portal`: the customer portal's page (/portal/statement/print): the
+ *  customer is the login's own, there is no Email button, and Back goes to
+ *  the portal's invoices. */
+export default function StatementPrintPage({ portal = false }: { portal?: boolean }) {
+  const params0 = useParams();
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const { error } = useToast();
   const [busy, setBusy] = useState(false);
+  const [emailing, setEmailing] = useState(false);
   const currency = params.get("cur") ?? "ZAR";
+  const partyQ = usePortalStatementParty(portal);
+  const customerQ = useInvoiceCustomer(portal ? undefined : params0.id);
+  const id = portal ? partyQ.data?.id : params0.id;
   const st = useCustomerStatement(id, currency);
-  const customerQ = useInvoiceCustomer(id);
   const settingsQ = useCompanySettings();
   const accQ = useAccountingSettings();
-  const c = customerQ.data;
+  const c: StatementParty | null | undefined = portal ? partyQ.data : customerQ.data;
   const name = c?.bill_to_name || c?.company || "Customer";
 
   // The browser's Print → Save as PDF proposes "Statement - The Carbon Hub".
@@ -60,9 +94,9 @@ export default function StatementPrintPage() {
     };
   }, [c, name]);
 
-  if (st.isLoading || customerQ.isLoading || settingsQ.isLoading || accQ.isLoading)
+  if (st.isLoading || partyQ.isLoading || customerQ.isLoading || settingsQ.isLoading || accQ.isLoading)
     return <div className="center-note">Loading…</div>;
-  if (st.error || !st.data || !c) return <div className="center-note">Statement not found</div>;
+  if (st.error || !st.data || !c || !id) return <div className="center-note">Statement not found</div>;
 
   const fmt = (n: number) => money(currency, n);
   const lines = withBalance(st.data.lines ?? []);
@@ -78,14 +112,16 @@ export default function StatementPrintPage() {
   const received = sum("payment", "credit") + sum("deposit", "credit");
 
   const company = companyBlockFrom(settingsQ.data);
-  if (accQ.data?.bank_details?.trim()) company.bank = accQ.data.bank_details.split(/\r?\n/).filter(Boolean);
+  const bankText = portal ? c.bank_details : accQ.data?.bank_details;
+  if (bankText?.trim()) company.bank = bankText.split(/\r?\n/).filter(Boolean);
 
-  // Account summary strip: balance and ageing, in the Shipment Information grid.
-  const summary: [string, string][] = [
-    ["Balance Due", fmt(balance)],
-    ["Overdue", overdue > 0 ? fmt(overdue) : "—"],
-    ["Received, Not Allocated", unallocated > 0 ? fmt(unallocated) : "—"],
-    ...AGE_BUCKETS.map((b, i): [string, string] => [b, age[i] ? fmt(age[i]) : "—"]),
+  const cx = c;
+  const agingCols: [string, number][] = [
+    ["120+ Days", age[4]],
+    ["90 Days", age[3]],
+    ["60 Days", age[2]],
+    ["30 Days", age[1]],
+    ["Current", age[0]],
   ];
 
   const sections: SheetSection[] = [];
@@ -103,7 +139,7 @@ export default function StatementPrintPage() {
           <th className="n">Total</th>
           <th className="n">Paid / Credited</th>
           <th className="n">Outstanding</th>
-          <th>Status</th>
+          <th className="n">Status</th>
         </tr>
       ),
       rows: open.map((o) => {
@@ -125,7 +161,7 @@ export default function StatementPrintPage() {
               <td className="n">
                 <b>{fmt(Number(o.outstanding))}</b>
               </td>
-              <td>{PAYMENT_STATUS_LABEL[o.payment_status]}</td>
+              <td className="n">{PAYMENT_STATUS_LABEL[o.payment_status]}</td>
             </tr>
           ),
         };
@@ -198,7 +234,9 @@ export default function StatementPrintPage() {
     company,
     customerName: name.toUpperCase(),
     clientRows: partyRows(c as Parameters<typeof partyRows>[0]),
-    shipment: summary,
+    // No summary strip at the top: balance, paid and ageing are in the strip
+    // above the footer, the rest beside the TO block.
+    shipment: [],
     reference: `statement:${id}:${currency}`,
     mode: "",
     createdAt: today(),
@@ -217,14 +255,44 @@ export default function StatementPrintPage() {
       infoLabel: "Account Summary",
       meta: [
         ["Statement Date", formatDate(today())],
+        ["Attention", cx.contact || c.bill_to_name || "—"],
+        ["Contact Number", cx.phone || "—"],
+        ["Email Address", c.billing_email || c.email || "—"],
         ["Currency", currency],
-        ["Payment Terms", c.payment_terms || "—"],
         ["Balance Due", fmt(balance)],
+        ["Payment Terms", c.payment_terms || "—"],
+        ["Credit Limit", fmt(Number(cx.credit_limit) || 0)],
       ],
       totals: [],
       money: fmt,
       sections,
       footer: (page, pages) => (
+        <div className="st-foot">
+        {/* Ageing, above the footer's black line */}
+        <table className="st-age">
+          <colgroup>
+            {/* seven equal columns: five ageing, Amount label, Amount value */}
+            {Array.from({ length: 7 }).map((_, i) => (
+              <col key={i} style={{ width: `${100 / 7}%` }} />
+            ))}
+          </colgroup>
+          <tbody>
+            <tr>
+              {agingCols.map(([k]) => (
+                <th key={k}>{k}</th>
+              ))}
+              <th className="st-age-tot">Amount Due</th>
+              <td className="st-age-tot n">{fmt(balance)}</td>
+            </tr>
+            <tr>
+              {agingCols.map(([k, v]) => (
+                <td key={k}>{fmt(v)}</td>
+              ))}
+              <th className="st-age-tot">Amount Paid</th>
+              <td className="st-age-tot n">{fmt(received)}</td>
+            </tr>
+          </tbody>
+        </table>
         <div className="inv-foot">
           <div className="inv-foot-cols">
             <div className="inv-foot-bank">
@@ -262,6 +330,12 @@ export default function StatementPrintPage() {
                   <span>-{fmt(credited)}</span>
                 </div>
               )}
+              {unallocated > 0 && (
+                <div className="row">
+                  <span>Received, not yet allocated</span>
+                  <span>{fmt(unallocated)}</span>
+                </div>
+              )}
               <div className="inv-foot-due">
                 <div className="lbl">Balance Due ({currency})</div>
                 <div className="amt">{fmt(balance)}</div>
@@ -276,6 +350,7 @@ export default function StatementPrintPage() {
             </span>
           </div>
         </div>
+        </div>
       ),
     },
   };
@@ -283,14 +358,14 @@ export default function StatementPrintPage() {
   return (
     <div className="qs-wrap">
       <div className="qs-toolbar no-print">
-        <BackButton onClick={() => navigate(-1)} />
+        <BackButton onClick={() => (portal && window.history.length <= 1 ? navigate("/portal/invoices") : navigate(-1))} />
         <div style={{ display: "flex", gap: 8 }}>
           {["ZAR", "USD"].map((cur) => (
             <button
               key={cur}
               type="button"
               className={`btn ${cur === currency ? "" : "outline"}`}
-              onClick={() => navigate(statementPrintPath(id!, cur), { replace: true })}
+              onClick={() => navigate(statementPrintPath(id, cur, portal), { replace: true })}
             >
               {cur}
             </button>
@@ -301,7 +376,7 @@ export default function StatementPrintPage() {
             onClick={async () => {
               setBusy(true);
               try {
-                await downloadStatementPdf(id!, currency, name);
+                await downloadStatementPdf(id, currency, name, portal);
               } catch (e) {
                 error(e instanceof Error ? e.message : "Could not make the PDF");
               } finally {
@@ -311,12 +386,18 @@ export default function StatementPrintPage() {
           >
             {busy ? "Building PDF…" : "Download PDF"}
           </button>
+          {!portal && (
+            <button className="btn outline" onClick={() => setEmailing(true)}>
+              Email statement
+            </button>
+          )}
           <button className="btn" onClick={() => window.print()}>
             Print
           </button>
         </div>
       </div>
       <QuoteSheet data={data} />
+      {emailing && !portal && <EmailStatement customerId={id} currency={currency} onClose={() => setEmailing(false)} />}
     </div>
   );
 }

@@ -421,6 +421,7 @@ function AppRoutes() {
             <Route path="quotes/:id/print" element={<QuotePrintPage />} />
             <Route path="accounting/documents/:id/print" element={<InvoicePrintPage />} />
             <Route path="accounting/statements/:id/print" element={<StatementPrintPage />} />
+            <Route path="portal/statement/print" element={<StatementPrintPage portal />} />
             <Route path="portal/quotes/:id/print" element={<PortalQuotePrintPage />} />
             <Route path="quotes/:id/rfq" element={<RfqPrintPage />} />
             <Route
