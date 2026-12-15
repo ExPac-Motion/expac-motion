@@ -400,7 +400,7 @@ function withoutTypedSignature(
 
 /** Plain-text counterpart of the HTML signature, for the text part of the
  *  email and the Comms preview. */
-function signatureText(html: string): string {
+export function signatureText(html: string): string {
   return html
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<\/(tr|p|div|h\d|li)>/gi, "\n")
