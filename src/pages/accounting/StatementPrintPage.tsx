@@ -22,7 +22,9 @@ import {
   withBalance,
 } from "../../lib/arLedger";
 import { companyBlockFrom, partyRows, QuoteSheet, type QuoteSheetData, type SheetSection } from "../QuotePrintPage";
-import { useInvoiceCustomer } from "./InvoicingTab";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "../../lib/supabase";
+import { useInvoiceCustomer, type InvoiceCustomer } from "./InvoicingTab";
 import { bankPairs } from "./InvoicePrintPage";
 import EmailStatement from "./EmailStatement";
 
@@ -37,19 +39,50 @@ const cols = (widths: number[]) => (
   </colgroup>
 );
 
-export default function StatementPrintPage() {
-  const { id } = useParams();
+/** The customer as the statement prints it (staff: the clients row). */
+type StatementParty = InvoiceCustomer & {
+  contact?: string | null;
+  phone?: string | null;
+  credit_limit?: number | null;
+  /** Portal only: ExPac's banking details (accounting_settings is staff only). */
+  bank_details?: string | null;
+};
+
+/** The portal's own customer and the banking details (0325). Before 0325 is
+ *  applied it falls back to client_me, which has no billing fields. */
+function usePortalStatementParty(enabled: boolean) {
+  return useQuery({
+    queryKey: ["portal_statement_party"],
+    enabled,
+    retry: false,
+    queryFn: async (): Promise<StatementParty | null> => {
+      const r = await supabase.rpc("portal_statement_party");
+      if (!r.error && r.data) return r.data as StatementParty;
+      const me = await supabase.from("client_me").select("id, company, contact, email, phone, address, vat_no").maybeSingle();
+      if (!me.data) return null;
+      return { ...(me.data as Partial<StatementParty>), bill_to_name: null, billing_email: null, payment_terms: null, billing_currency: null } as StatementParty;
+    },
+  });
+}
+
+/** `portal`: the customer portal's page (/portal/statement/print): the
+ *  customer is the login's own, there is no Email button, and Back goes to
+ *  the portal's invoices. */
+export default function StatementPrintPage({ portal = false }: { portal?: boolean }) {
+  const params0 = useParams();
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const { error } = useToast();
   const [busy, setBusy] = useState(false);
   const [emailing, setEmailing] = useState(false);
   const currency = params.get("cur") ?? "ZAR";
+  const partyQ = usePortalStatementParty(portal);
+  const customerQ = useInvoiceCustomer(portal ? undefined : params0.id);
+  const id = portal ? partyQ.data?.id : params0.id;
   const st = useCustomerStatement(id, currency);
-  const customerQ = useInvoiceCustomer(id);
   const settingsQ = useCompanySettings();
   const accQ = useAccountingSettings();
-  const c = customerQ.data;
+  const c: StatementParty | null | undefined = portal ? partyQ.data : customerQ.data;
   const name = c?.bill_to_name || c?.company || "Customer";
 
   // The browser's Print → Save as PDF proposes "Statement - The Carbon Hub".
@@ -61,9 +94,9 @@ export default function StatementPrintPage() {
     };
   }, [c, name]);
 
-  if (st.isLoading || customerQ.isLoading || settingsQ.isLoading || accQ.isLoading)
+  if (st.isLoading || partyQ.isLoading || customerQ.isLoading || settingsQ.isLoading || accQ.isLoading)
     return <div className="center-note">Loading…</div>;
-  if (st.error || !st.data || !c) return <div className="center-note">Statement not found</div>;
+  if (st.error || !st.data || !c || !id) return <div className="center-note">Statement not found</div>;
 
   const fmt = (n: number) => money(currency, n);
   const lines = withBalance(st.data.lines ?? []);
@@ -79,10 +112,10 @@ export default function StatementPrintPage() {
   const received = sum("payment", "credit") + sum("deposit", "credit");
 
   const company = companyBlockFrom(settingsQ.data);
-  if (accQ.data?.bank_details?.trim()) company.bank = accQ.data.bank_details.split(/\r?\n/).filter(Boolean);
+  const bankText = portal ? c.bank_details : accQ.data?.bank_details;
+  if (bankText?.trim()) company.bank = bankText.split(/\r?\n/).filter(Boolean);
 
-  // Customer fields the statement shows beyond InvoiceCustomer's.
-  const cx = c as typeof c & { contact?: string | null; phone?: string | null; credit_limit?: number | null };
+  const cx = c;
   const agingCols: [string, number][] = [
     ["120+ Days", age[4]],
     ["90 Days", age[3]],
@@ -325,14 +358,14 @@ export default function StatementPrintPage() {
   return (
     <div className="qs-wrap">
       <div className="qs-toolbar no-print">
-        <BackButton onClick={() => navigate(-1)} />
+        <BackButton onClick={() => (portal && window.history.length <= 1 ? navigate("/portal/invoices") : navigate(-1))} />
         <div style={{ display: "flex", gap: 8 }}>
           {["ZAR", "USD"].map((cur) => (
             <button
               key={cur}
               type="button"
               className={`btn ${cur === currency ? "" : "outline"}`}
-              onClick={() => navigate(statementPrintPath(id!, cur), { replace: true })}
+              onClick={() => navigate(statementPrintPath(id, cur, portal), { replace: true })}
             >
               {cur}
             </button>
@@ -343,7 +376,7 @@ export default function StatementPrintPage() {
             onClick={async () => {
               setBusy(true);
               try {
-                await downloadStatementPdf(id!, currency, name);
+                await downloadStatementPdf(id, currency, name, portal);
               } catch (e) {
                 error(e instanceof Error ? e.message : "Could not make the PDF");
               } finally {
@@ -353,16 +386,18 @@ export default function StatementPrintPage() {
           >
             {busy ? "Building PDF…" : "Download PDF"}
           </button>
-          <button className="btn outline" onClick={() => setEmailing(true)}>
-            Email statement
-          </button>
+          {!portal && (
+            <button className="btn outline" onClick={() => setEmailing(true)}>
+              Email statement
+            </button>
+          )}
           <button className="btn" onClick={() => window.print()}>
             Print
           </button>
         </div>
       </div>
       <QuoteSheet data={data} />
-      {emailing && <EmailStatement customerId={id!} currency={currency} onClose={() => setEmailing(false)} />}
+      {emailing && !portal && <EmailStatement customerId={id} currency={currency} onClose={() => setEmailing(false)} />}
     </div>
   );
 }

@@ -14,6 +14,8 @@ import { AR_TYPE_LABEL, documentPdfUrl, money, usePortalArDocuments, type ArDocu
 import { useMyJobs } from "../../lib/hooks";
 import { daysPastDue, PAYMENT_STATUS_LABEL, useCustomerStatement, type OpenItem } from "../../lib/arLedger";
 import StatementView from "../accounting/StatementView";
+import { downloadStatementPdf, statementPrintPath } from "../../lib/statementPdf";
+import { usePortalMe } from "../../lib/portal";
 
 /** The invoices grid's Table settings render into the page header
  *  (toolsPortal), like the portal Shipments grid. */
@@ -42,6 +44,8 @@ export default function PortalMotionAccount({ toolsPortal }: { toolsPortal?: HTM
   const currencies = useMemo(() => [...new Set(docs.map((d) => d.currency))].sort(), [docs]);
   const [tab, setTab] = useState<"documents" | "statement">("documents");
   const [cur, setCur] = useState<string>("");
+  const [busy, setBusy] = useState(false);
+  const meQ = usePortalMe();
   const currency = cur || currencies[0] || "ZAR";
   const customerId = docs[0]?.customer_id;
   const st = useCustomerStatement(tab === "statement" ? customerId : undefined, currency);
@@ -170,6 +174,30 @@ export default function PortalMotionAccount({ toolsPortal }: { toolsPortal?: HTM
                 {c}
               </button>
             ))}
+          </div>
+        )}
+        {tab === "statement" && customerId && (
+          <div style={{ display: "flex", gap: 8, marginLeft: "auto" }}>
+            <Link className="btn outline small" to={statementPrintPath(customerId, currency, true)}>
+              View statement
+            </Link>
+            <button
+              type="button"
+              className="btn small"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  await downloadStatementPdf(customerId, currency, meQ.data?.company || "Statement of account", true);
+                } catch (e) {
+                  error(e instanceof Error ? e.message : "Could not make the PDF");
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              {busy ? "Building PDF…" : "Download PDF"}
+            </button>
           </div>
         )}
       </div>
