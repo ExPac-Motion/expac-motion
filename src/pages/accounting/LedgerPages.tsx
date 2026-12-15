@@ -1,16 +1,13 @@
 // Accounting › Payments, Statements and Creditors (0261).
 import { useMemo, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import Modal from "../../components/Modal";
 import DateInput from "../../components/DateInput";
-import BackButton from "../../components/BackButton";
 import { EmptyState, ErrorNote, Loading, PageHeader } from "../../components/common";
 import { useToast } from "../../components/Toast";
-import { COMPANY } from "../../lib/company";
 import { currencySymbol, formatDate } from "../../lib/format";
 import { supabase } from "../../lib/supabase";
-import { useClients, useCompanySettings } from "../../lib/hooks";
+import { useClients } from "../../lib/hooks";
 import { money } from "../../lib/arDocuments";
 import {
   daysPastDue,
@@ -22,6 +19,7 @@ import {
   type Receipt,
 } from "../../lib/arLedger";
 import StatementView from "./StatementView";
+import { statementPrintPath } from "../../lib/statementPdf";
 import ZarField from "./ZarField";
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -320,8 +318,8 @@ export function StatementsPage() {
         title="Statements"
         actions={
           customerId ? (
-            <Link className="btn" to={`/accounting/statements/${customerId}/print?cur=${currency}`}>
-              Print / PDF statement
+            <Link className="btn" to={statementPrintPath(customerId, currency)}>
+              View / download statement
             </Link>
           ) : undefined
         }
@@ -397,75 +395,5 @@ export function StatementsPage() {
   );
 }
 
-/** Printable statement on the letterhead (/accounting/statements/:id/print). */
-export function StatementPrintPage() {
-  const { id } = useParams();
-  const [params] = useSearchParams();
-  const navigate = useNavigate();
-  const currency = params.get("cur") ?? "ZAR";
-  const st = useCustomerStatement(id, currency);
-  const settingsQ = useCompanySettings();
-  const custQ = useQuery({
-    queryKey: ["statement_customer", id],
-    enabled: !!id,
-    queryFn: async () => {
-      const { data } = await supabase.from("clients").select("company, bill_to_name, address, vat_no").eq("id", id).single();
-      return data as { company: string; bill_to_name: string | null; address: string | null; vat_no: string | null } | null;
-    },
-  });
-  const s = settingsQ.data;
-  const c = custQ.data;
-  const ready = !!st.data && !settingsQ.isLoading && !custQ.isLoading;
-  return (
-    <div className="qs-wrap">
-      <div className="qs-toolbar no-print">
-        <BackButton onClick={() => navigate(-1)} />
-        <button className="btn" onClick={() => window.print()}>
-          Print / Save as PDF
-        </button>
-      </div>
-      <div className="qs-sheet" data-ready={ready ? "1" : undefined}>
-        <div className="qs-companyhead">
-          <img className="logo" src={COMPANY.logoPrint} alt="ExPac" />
-          <div className="qs-companyhead-text">
-            <div className="name">
-              STATEMENT OF ACCOUNT
-              <br />
-              {s?.legal_name ?? COMPANY.headerName}
-            </div>
-            <div className="lines">
-              {s ? `Reg No: ${s.reg_no}  ·  Vat No: ${s.vat_no}  ·  Tel: ${s.tel}` : COMPANY.headerLine1}
-            </div>
-            <div className="lines">{s?.postal_address ?? COMPANY.headerLine2}</div>
-          </div>
-        </div>
-        <div className="qs-bar">Customer</div>
-        <div className="qs-info" style={{ gridTemplateColumns: "1fr 1fr" }}>
-          <div>
-            <div className="k">Account</div>
-            <div className="v" style={{ whiteSpace: "pre-line" }}>
-              {[c?.bill_to_name || c?.company, c?.address, c?.vat_no ? `VAT No: ${c.vat_no}` : ""].filter(Boolean).join("\n")}
-            </div>
-          </div>
-          <div>
-            <div className="k">Statement date / currency</div>
-            <div className="v">
-              {formatDate(today())} · {currency}
-            </div>
-          </div>
-        </div>
-        {st.data ? <StatementView statement={st.data} currency={currency} /> : <p className="hint">Loading…</p>}
-        <div className="qs-foot">
-          <div className="bank">
-            <h4>Banking Details</h4>
-            {COMPANY.bank.map((b) => (
-              <div key={b}>{b}</div>
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 export { AllocateModal as AllocateModalExport };

@@ -125,10 +125,25 @@ export interface SheetDocOverrides {
    *  blurb / totals). Given the page number and page count; when set, Page
    *  is left out of the header (the footer shows it). */
   footer?: (page: number, total: number) => ReactNode;
+  /** Leave the FROM / TO port box off (a statement has no route). */
+  hideRoute?: boolean;
+  /** Label of the information strip in place of "Shipment Information";
+   *  an empty `shipment` list leaves the strip off. */
+  infoLabel?: string;
+  /** Table sections of the document's own, paginated after the charges
+   *  (e.g. a statement's open invoices and transactions). */
+  sections?: SheetSection[];
 }
 
+/** A table that flows across the sheet's pages; `kind` must be unique. */
+export type SheetSection = Omit<Section, "kind" | "tail" | "tailFoot"> & {
+  kind: string;
+  tail?: ReactElement | null;
+  tailFoot?: ReactElement | null;
+};
+
 type Section = {
-  kind: "packing" | "charges";
+  kind: string;
   barLabel: string;
   tableClass: string;
   colgroup: ReactElement;
@@ -229,6 +244,7 @@ export function QuoteSheet({ data }: { data: QuoteSheetData }) {
           </div>
         </div>
         <div className="qs-routecol">
+          {!doc?.hideRoute && (
           <div className="qs-routebox">
             <div>
               <div className="qs-routelbl">FROM</div>
@@ -242,6 +258,7 @@ export function QuoteSheet({ data }: { data: QuoteSheetData }) {
               <div className="qs-port">{portCode(destination)}</div>
             </div>
           </div>
+          )}
           <div className="qs-meta">
             {doc ? (
               doc.meta.map(([k, v]) => (
@@ -274,15 +291,19 @@ export function QuoteSheet({ data }: { data: QuoteSheetData }) {
         </div>
       </div>
 
-      <div className="qs-bar">Shipment Information</div>
-      <div className="qs-info">
-        {shipment.map(([k, v]) => (
-          <div key={k}>
-            <div className="k">{k}</div>
-            <div className="v">{v}</div>
+      {shipment.length > 0 && (
+        <>
+          <div className="qs-bar">{doc?.infoLabel ?? "Shipment Information"}</div>
+          <div className="qs-info">
+            {shipment.map(([k, v]) => (
+              <div key={k}>
+                <div className="k">{k}</div>
+                <div className="v">{v}</div>
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
+        </>
+      )}
     </div>
   );
 
@@ -523,6 +544,8 @@ export function QuoteSheet({ data }: { data: QuoteSheetData }) {
     });
   }
 
+  (doc?.sections ?? []).forEach((s) => sections.push({ ...s, tail: s.tail ?? null, tailFoot: s.tailFoot ?? null }));
+
   // ---- measure, then distribute the sections' rows across pages ---------
   const measureRef = useRef<HTMLDivElement>(null);
   const [pages, setPages] = useState<Block[][]>([]);
@@ -533,7 +556,9 @@ export function QuoteSheet({ data }: { data: QuoteSheetData }) {
     "|" +
     packingRows.length +
     "|" +
-    groups.map((g) => g.lines.length).join(",");
+    groups.map((g) => g.lines.length).join(",") +
+    "|" +
+    (doc?.sections ?? []).map((s) => `${s.kind}:${s.rows.length}`).join(",");
   const [vw, setVw] = useState(
     typeof window === "undefined" ? 0 : window.innerWidth,
   );

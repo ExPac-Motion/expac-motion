@@ -46,7 +46,7 @@ const OTHER = "Other Charges" as ChargeCategory;
 /** Banking lines ("Bank Name: First National Bank" …) as short label / value
  *  pairs for the invoice footer. Branch name is left off; the account number
  *  shows in full. Lines that match nothing print as they are. */
-function bankPairs(lines: string[]): [string, string][] {
+export function bankPairs(lines: string[]): [string, string][] {
   const out: [string, string][] = [];
   for (const raw of lines) {
     const i = raw.indexOf(":");

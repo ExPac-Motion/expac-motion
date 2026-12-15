@@ -53,7 +53,7 @@ export default function SageAccountTab({ client }: { client: CustomerRecord }) {
     return (
       <div className="panel cr-section">
         <div className="cr-section-head">
-          <h3>Invoices &amp; Account</h3>
+          <h3>Sage Accounting</h3>
         </div>
         <p className="hint">
           Sage Accounting hasn't synced yet. Connect it under{" "}

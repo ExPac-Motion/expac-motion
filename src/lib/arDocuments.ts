@@ -255,13 +255,14 @@ function fail(error: unknown): never {
 
 const SELECT = "*, customer:clients(company), job:jobs(reference)";
 
-export function useArDocuments(filters: { jobId?: string } = {}) {
+export function useArDocuments(filters: { jobId?: string; customerId?: string } = {}) {
   return useQuery({
-    queryKey: ["ar_documents", filters.jobId ?? "all"],
+    queryKey: ["ar_documents", filters.jobId ?? "all", ...(filters.customerId ? [filters.customerId] : [])],
     retry: false,
     queryFn: async () => {
       let q = supabase.from("ar_documents").select(SELECT).order("created_at", { ascending: false }).limit(1000);
       if (filters.jobId) q = q.eq("job_id", filters.jobId);
+      if (filters.customerId) q = q.eq("customer_id", filters.customerId);
       const { data, error } = await q;
       if (error) fail(error);
       return (data ?? []) as ArDocument[];

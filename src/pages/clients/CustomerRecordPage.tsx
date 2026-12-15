@@ -22,6 +22,7 @@ import ClientActivity from "../ClientActivity";
 import PortalAccessBox from "./PortalAccessBox";
 import PortalContacts from "./PortalContacts";
 import SageAccountTab from "./SageAccountTab";
+import CustomerAccountSection from "./CustomerAccountSection";
 import ClientChatThread from "../../components/ClientChatThread";
 import { CustomerMailHistory } from "../../components/MailHistory";
 import {
@@ -394,7 +395,12 @@ export default function CustomerRecordPage() {
           {tab === "skus" && <SkusTab clientId={id} />}
           {tab === "parties" && <PartiesTab clientId={id} />}
           {tab === "leads" && <AssociatedLeadsTab client={customerQ.data} />}
-          {tab === "account" && <SageAccountTab client={customerQ.data} />}
+          {tab === "account" && (
+            <>
+              <CustomerAccountSection client={customerQ.data} />
+              <SageAccountTab client={customerQ.data} />
+            </>
+          )}
           {tab === "messages" && (
             <div className="panel cr-section">
               <div className="cr-section-head">

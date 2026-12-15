@@ -52,7 +52,8 @@ import { CreditorsGrid, DueInvoicingGrid, InvoicesGrid, PaymentsGrid } from "./p
 import BusinessBudgetPage from "./pages/accounting/BusinessBudgetPage";
 import BankingPage from "./pages/accounting/BankingPage";
 import AccountantsArea from "./pages/accounting/AccountantsArea";
-import { StatementPrintPage, StatementsPage } from "./pages/accounting/LedgerPages";
+import { StatementsPage } from "./pages/accounting/LedgerPages";
+import StatementPrintPage from "./pages/accounting/StatementPrintPage";
 import TransportersPage from "./pages/TransportersPage";
 import RateStructureDemoPage from "./pages/partners/RateStructureDemoPage";
 import TierSheetsPage from "./pages/rates/TierSheetsPage";
