@@ -10,8 +10,8 @@ import { useAccountingSettings } from "../../lib/accounting";
 import { AR_TYPE_LABEL, documentPdfUrl, markEmailed, money, type ArDocument } from "../../lib/arDocuments";
 import { makeAndStorePdf } from "./finalise";
 import type { InvoiceCustomer } from "./InvoicingTab";
-
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] as string);
+import { accountsMailParts, useMailIdentity, withoutSignOff, type MailIdentity } from "../../lib/accountsMail";
+import SignaturePreview from "../../components/SignaturePreview";
 
 async function pdfBase64(path: string): Promise<string> {
   const res = await fetch(await documentPdfUrl(path));
@@ -22,17 +22,7 @@ async function pdfBase64(path: string): Promise<string> {
   return btoa(bin);
 }
 
-export default function EmailDocument({
-  doc,
-  customer,
-  jobRef,
-  onClose,
-  onSent,
-  intro,
-  extraTo,
-  subjectPrefix,
-  cc,
-}: {
+type EmailDocumentProps = {
   doc: ArDocument;
   customer: InvoiceCustomer | null;
   jobRef: string | null;
@@ -46,7 +36,35 @@ export default function EmailDocument({
   subjectPrefix?: string;
   /** Copied in (e.g. support@ on triggered mails from the Outbox). */
   cc?: string[];
-}) {
+};
+
+/** Waits for the accounting template and the saved signature, so the
+ *  message is filled from them, not from the fallback. */
+export default function EmailDocument(props: EmailDocumentProps) {
+  const settingsQ = useAccountingSettings();
+  const { identity, loading } = useMailIdentity();
+  if (settingsQ.isLoading || loading) {
+    return (
+      <Modal title={`Email ${props.doc.doc_number}`} onClose={props.onClose}>
+        <p className="hint">Loading…</p>
+      </Modal>
+    );
+  }
+  return <EmailDocumentForm {...props} identity={identity} />;
+}
+
+function EmailDocumentForm({
+  doc,
+  customer,
+  jobRef,
+  onClose,
+  onSent,
+  intro,
+  extraTo,
+  subjectPrefix,
+  cc,
+  identity,
+}: EmailDocumentProps & { identity: MailIdentity }) {
   const settings = useAccountingSettings().data;
   const { toast, error } = useToast();
   const merge = (t: string) =>
@@ -67,9 +85,14 @@ export default function EmailDocument({
     (subjectPrefix ?? "") + merge(settings?.email_subject || "{{doc_type}} {{doc_number}} from ExPac Forwarding"),
   );
   const [body, setBody] = useState(() => {
+    // A template saved under Settings › Accounting is used as written; the
+    // built-in one loses its sign-off when the signature takes its place.
     const base = merge(
       settings?.email_body ||
-        "Dear {{contact}},\n\nPlease find attached {{doc_type}} {{doc_number}} for shipment {{job}}, amount {{total}}, due {{due_date}}.\n\nKind regards,\nExPac Forwarding",
+        withoutSignOff(
+          "Dear {{contact}},\n\nPlease find attached {{doc_type}} {{doc_number}} for shipment {{job}}, amount {{total}}, due {{due_date}}.\n\nKind regards,\nExPac Forwarding",
+          identity.signature,
+        ),
     );
     if (!intro?.trim()) return base;
     // Under the greeting line when there is one, else at the top.
@@ -94,9 +117,10 @@ export default function EmailDocument({
         cc: cc?.length ? cc : undefined,
         bcc: SUPPORT_BCC,
         subject,
-        text: body,
-        html: `<div style="font-family:Aptos,Calibri,Arial,sans-serif;font-size:11pt;white-space:pre-line">${esc(body)}</div>`,
+        ...accountsMailParts(body, identity.signature),
         attachments: [{ filename: `${doc.doc_number ?? "document"}.pdf`, content }],
+        fromName: identity.fromName,
+        replyTo: identity.replyTo,
       });
       await markEmailed(doc.id, list.join(", ")).catch(() => undefined);
       toast(`Sent to ${list.join(", ")}`);
@@ -141,6 +165,7 @@ export default function EmailDocument({
         <label>Message</label>
         <textarea rows={8} value={body} onChange={(e) => setBody(e.target.value)} />
       </div>
+      <SignaturePreview signature={identity.signature} />
     </Modal>
   );
 }

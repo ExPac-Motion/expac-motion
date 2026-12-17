@@ -12,8 +12,8 @@ import { ageing, useCustomerStatement, withBalance } from "../../lib/arLedger";
 import { useAccountsContacts } from "../../lib/outbox";
 import { buildStatementPdf } from "../../lib/statementPdf";
 import { useInvoiceCustomer, type InvoiceCustomer } from "./InvoicingTab";
-
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] as string);
+import { accountsMailParts, useMailIdentity, withoutSignOff, type MailIdentity } from "../../lib/accountsMail";
+import SignaturePreview from "../../components/SignaturePreview";
 
 /** Loads the customer, their statement and Accounts contacts, then opens the form. */
 export default function EmailStatement({
@@ -28,7 +28,8 @@ export default function EmailStatement({
   const customerQ = useInvoiceCustomer(customerId);
   const st = useCustomerStatement(customerId, currency);
   const accountsQ = useAccountsContacts();
-  if (customerQ.isLoading || st.isLoading || accountsQ.isLoading || !customerQ.data || !st.data) {
+  const { identity, loading } = useMailIdentity();
+  if (customerQ.isLoading || st.isLoading || accountsQ.isLoading || loading || !customerQ.data || !st.data) {
     return (
       <Modal title="Email statement" onClose={onClose}>
         <p className="hint">{customerQ.error || st.error ? "Could not load the statement." : "Loading…"}</p>
@@ -47,6 +48,7 @@ export default function EmailStatement({
       balance={balance}
       overdue={overdue}
       accounts={accountsQ.data?.get(customerId) ?? []}
+      identity={identity}
       onClose={onClose}
     />
   );
@@ -58,6 +60,7 @@ function EmailStatementForm({
   balance,
   overdue,
   accounts,
+  identity,
   onClose,
 }: {
   customer: InvoiceCustomer;
@@ -65,6 +68,7 @@ function EmailStatementForm({
   balance: number;
   overdue: number;
   accounts: string[];
+  identity: MailIdentity;
   onClose: () => void;
 }) {
   const { toast, error } = useToast();
@@ -76,13 +80,16 @@ function EmailStatementForm({
     return [main, ...extra].filter(Boolean).join(", ");
   });
   const [subject, setSubject] = useState(`Statement of account – ${customer.company} – ${today}`);
-  const [body, setBody] = useState(
+  const [body, setBody] = useState(() =>
+    withoutSignOff(
     `Dear ${contact},\n\n` +
       `Please find attached your statement of account as at ${today}.\n\n` +
       `Balance due: ${money(currency, balance)}` +
       (overdue > 0 ? `\nOf which overdue: ${money(currency, overdue)}` : "") +
       `\n\nPlease use the invoice number(s) as your payment reference. If anything on the statement doesn't look right, just reply to this email.\n\n` +
       `Kind regards,\nExPac Forwarding`,
+      identity.signature,
+    ),
   );
   const [busy, setBusy] = useState(false);
 
@@ -99,9 +106,10 @@ function EmailStatementForm({
         to: list,
         bcc: SUPPORT_BCC,
         subject,
-        text: body,
-        html: `<div style="font-family:Aptos,Calibri,Arial,sans-serif;font-size:11pt;white-space:pre-line">${esc(body)}</div>`,
+        ...accountsMailParts(body, identity.signature),
         attachments: [pdf],
+        fromName: identity.fromName,
+        replyTo: identity.replyTo,
       });
       toast(`Statement sent to ${list.join(", ")}`);
       onClose();
@@ -144,6 +152,7 @@ function EmailStatementForm({
         <label>Message</label>
         <textarea rows={10} value={body} onChange={(e) => setBody(e.target.value)} />
       </div>
+      <SignaturePreview signature={identity.signature} />
     </Modal>
   );
 }
