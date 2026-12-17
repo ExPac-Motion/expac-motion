@@ -1,4 +1,5 @@
 import { MasterSection } from "./MasterLink";
+import { docFillsSlot } from "../../lib/docSlots";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import ShipmentTimeline from "../../components/ShipmentTimeline";
@@ -163,7 +164,7 @@ export default function ShipmentWorkspacePage() {
   if (!job) return <ErrorNote error={new Error("Shipment not found")} />;
 
   const required = requiredDocs(job.mode);
-  const have = required.filter((r) => docs.some((d) => d.doc_type === r.type));
+  const have = required.filter((r) => docs.some((d) => docFillsSlot(r.type, d.doc_type)));
   const health = shipmentHealth(job, steps);
   const counted = steps.filter((s) => !s.skipped && s.step !== OPTIONAL_STEP);
   const doneCount = counted.filter((s) => s.done).length;
@@ -613,7 +614,7 @@ function DocumentsTab({
         </div>
         <ul className="ws-checklist">
           {required.map((r) => {
-            const found = docs.filter((d) => d.doc_type === r.type);
+            const found = docs.filter((d) => docFillsSlot(r.type, d.doc_type));
             return (
               <li key={r.type} className={found.length ? "ok" : ""}>
                 <span className="ws-check">{found.length ? "✓" : ""}</span>

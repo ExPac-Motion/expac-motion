@@ -5,6 +5,7 @@
  * POD; everyone can report a delay, upload their documents and message ExPac.
  * Every step is logged on the shipment and opens a Control Tower task.
  */
+import { docFillsSlot } from "../../lib/docSlots";
 import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import { Link } from "react-router-dom";
 import BackButton from "../../components/BackButton";
@@ -848,13 +849,16 @@ function DocumentsPanel({ s, roles, demo }: { s: PartnerShipment; roles: Partner
     input.current?.click();
   };
   const slots = docSlotsForRoles(roles);
-  const others = s.documents.filter((doc) => !slots.includes(doc.doc_type ?? ""));
+  // A file fills the first slot that takes its type (an MBL / HBL ticks
+  // "Bill of Lading / AWB"); anything no slot takes is listed below.
+  const slotOf = (type: string | null) => slots.find((t) => docFillsSlot(t, type, "supplier"));
+  const others = s.documents.filter((doc) => !slotOf(doc.doc_type));
   return (
     <div className="panel">
       <div className="rfq-sec-head">Documents</div>
       <ul className="ps-slots">
         {slots.map((t) => {
-          const docs = s.documents.filter((doc) => doc.doc_type === t);
+          const docs = s.documents.filter((doc) => slotOf(doc.doc_type) === t);
           return (
             <li key={t} className={docs.length ? "has" : undefined}>
               <span className="ps-slot-tick" aria-hidden>
@@ -863,9 +867,12 @@ function DocumentsPanel({ s, roles, demo }: { s: PartnerShipment; roles: Partner
               <div className="ps-slot-body">
                 <b>{t}</b>
                 {docs.map((doc) => (
-                  <button key={doc.id} type="button" className="link-btn" onClick={() => open(doc.storage_path)}>
-                    {doc.name}
-                  </button>
+                  <span key={doc.id}>
+                    <button type="button" className="link-btn" onClick={() => open(doc.storage_path)}>
+                      {doc.name}
+                    </button>
+                    {doc.doc_type !== t && <span className="hint"> · {doc.doc_type}</span>}
+                  </span>
                 ))}
               </div>
               {t === "Supplier Invoice" && !demo ? (
