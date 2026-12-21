@@ -287,6 +287,8 @@ function DroEditor({ job, existing, onClose }: { job: Job; existing: DeliveryRel
     setV((p) => ({
       ...p,
       ...(t ? transporterFields(t) : {}),
+      // The transporter's reference is ExPac's shipment number.
+      transporter_reference: p.transporter_reference ?? job.reference,
       delivery_company: cons?.company ?? job.client?.company ?? null,
       delivery_address: cons?.address ?? job.client?.address ?? null,
       delivery_contact: cons?.contact ?? job.client?.contact ?? null,
