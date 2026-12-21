@@ -7,6 +7,7 @@ import {
   CONDITION_LABEL,
   packageTotals,
   qty,
+  unitCbm,
   useWmsBillingRuns,
   useWmsConsols,
   useWmsCounts,
@@ -122,7 +123,7 @@ export default function WmsPrintPage() {
               <tbody>
                 {r.packages.map((p, i) => {
                   const q = Number(p.qty) || 0;
-                  const cbm = ((Number(p.length_cm) || 0) * (Number(p.width_cm) || 0) * (Number(p.height_cm) || 0)) / 1_000_000;
+                  const cbm = unitCbm(p);
                   return (
                     <tr key={i}>
                       <td>{p.sku || "—"}</td>

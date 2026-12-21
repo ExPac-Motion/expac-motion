@@ -35,6 +35,8 @@ import {
   useWmsMutation,
   useWmsReceipts,
   useWmsReleases,
+  shipmentPackages,
+  unitCbm,
   wmsDb,
   type ReceiptCondition,
   type WmsPackage,
@@ -500,7 +502,7 @@ export function PackagesTable({ packages }: { packages: WmsPackage[] }) {
       <tbody>
         {packages.map((p, i) => {
           const q = Number(p.qty) || 0;
-          const cbm = ((Number(p.length_cm) || 0) * (Number(p.width_cm) || 0) * (Number(p.height_cm) || 0)) / 1_000_000;
+          const cbm = unitCbm(p);
           return (
             <tr key={i}>
               <td>{p.sku || "—"}</td>
@@ -614,6 +616,31 @@ export function ReceiptEditModal({
       "packages",
       f.packages.map((p, j) => (j === i ? { ...p, ...patch } : p)),
     );
+
+  // Copy the shipment's current packing list again (it may have changed since booking).
+  const [refreshing, setRefreshing] = useState(false);
+  async function refreshFromPacking() {
+    if (!f.job_id) return;
+    if (f.packages.length > 0 && !confirm("Replace the package items with the shipment's current packing list?")) return;
+    setRefreshing(true);
+    try {
+      const pk = await shipmentPackages(f.job_id);
+      if (pk.length === 0) return error("The shipment's quotation has no packing list");
+      const t = packageTotals(pk);
+      setF((p) => ({
+        ...p,
+        packages: pk,
+        pieces: locked ? p.pieces : t.pieces,
+        gross_kg: Math.round(t.kg * 100) / 100,
+        volume_cbm: Math.round(t.cbm * 1000) / 1000,
+      }));
+      toast(locked && t.pieces !== f.pieces ? "Packing list loaded. Pieces kept, stock has already moved" : "Packing list loaded, save to keep it");
+    } catch (e) {
+      error(e instanceof Error ? e.message : "Could not load the packing list");
+    } finally {
+      setRefreshing(false);
+    }
+  }
 
   function fillFromItems() {
     setF((p) => ({
@@ -846,6 +873,7 @@ export function ReceiptEditModal({
                 <th>W (cm)</th>
                 <th>H (cm)</th>
                 <th>Kg / unit</th>
+                <th title="Used when L × W × H are blank">CBM / unit</th>
                 <th />
               </tr>
             </thead>
@@ -876,6 +904,18 @@ export function ReceiptEditModal({
                     </td>
                   ))}
                   <td>
+                    {(Number(p.length_cm) || 0) * (Number(p.width_cm) || 0) * (Number(p.height_cm) || 0) > 0 ? (
+                      <input value={qty(unitCbm(p), 3)} disabled title="From L × W × H" />
+                    ) : (
+                      <input
+                        type="number"
+                        step="any"
+                        value={p.cbm_unit ?? ""}
+                        onChange={(e) => setPkg(i, { cbm_unit: e.target.value })}
+                      />
+                    )}
+                  </td>
+                  <td>
                     <button
                       type="button"
                       className="row-icon-btn danger"
@@ -903,6 +943,11 @@ export function ReceiptEditModal({
                 Use item totals below
               </button>
             </>
+          )}
+          {f.job_id && !f.house_id && (
+            <button type="button" className="link-btn" onClick={refreshFromPacking} disabled={refreshing}>
+              {refreshing ? "Loading packing list…" : "Refresh from packing list"}
+            </button>
           )}
         </div>
 

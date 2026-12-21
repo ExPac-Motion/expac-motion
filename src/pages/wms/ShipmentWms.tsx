@@ -7,7 +7,7 @@ import { Link } from "react-router-dom";
 import { formatDate, formatDateTime } from "../../lib/format";
 import { useCan } from "../../lib/hooks";
 import { packingTotals, volumetricFactor } from "../../lib/calc";
-import { qty, useWmsReceipts, useWmsReleases, type WmsPackage, type WmsReceipt } from "../../lib/wms";
+import { packagesFromPacking, qty, useWmsReceipts, useWmsReleases, type WmsPackage, type WmsReceipt } from "../../lib/wms";
 import { useJobHubs, wmsLeg, WMS_LEG_TONE } from "../../lib/wmsSync";
 import type { Job } from "../../lib/types";
 import { Loading } from "../../components/common";
@@ -69,15 +69,7 @@ export default function ShipmentWms({
   // A new receipt starts from the shipment: customer, first hub, commodity
   // and the packing list as package lines.
   const firstHub = (hubsQ.data ?? []).find((h) => !h.receipt_id) ?? (hubsQ.data ?? [])[0];
-  const packages: WmsPackage[] = packing.map((p) => ({
-    description: commodity ?? "",
-    type: "Cartons",
-    qty: Number(p.qty_ctns) || 0,
-    length_cm: Number(p.length_cm) || 0,
-    width_cm: Number(p.width_cm) || 0,
-    height_cm: Number(p.height_cm) || 0,
-    actual_kg: Number(p.actual_kg) || 0,
-  }));
+  const packages: WmsPackage[] = packagesFromPacking(packing, commodity);
   const defaults = {
     job_id: job.id,
     client_id: job.client_id,

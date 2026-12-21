@@ -74,6 +74,8 @@ export interface WmsPackage {
   width_cm: number | string;
   height_cm: number | string;
   actual_kg: number | string;
+  /** CBM per unit, used when L × W × H are blank (a packing list with only a CBM). */
+  cbm_unit?: number | string;
 }
 
 export interface WmsReceipt {
@@ -765,6 +767,12 @@ export function daysBetween(a: string | Date, b: string | Date): number {
   return Math.round((d1.getTime() - d0.getTime()) / 86_400_000);
 }
 
+/** CBM of one unit: from L × W × H, or the item's own CBM when sizes are blank. */
+export function unitCbm(p: WmsPackage): number {
+  const dims = (n(p.length_cm) * n(p.width_cm) * n(p.height_cm)) / 1_000_000;
+  return dims > 0 ? dims : n(p.cbm_unit);
+}
+
 export function packageTotals(pk: WmsPackage[]): { pieces: number; kg: number; cbm: number } {
   let pieces = 0;
   let kg = 0;
@@ -773,9 +781,48 @@ export function packageTotals(pk: WmsPackage[]): { pieces: number; kg: number; c
     const q = n(p.qty);
     pieces += q;
     kg += n(p.actual_kg) * q;
-    cbm += ((n(p.length_cm) * n(p.width_cm) * n(p.height_cm)) / 1_000_000) * q;
+    cbm += unitCbm(p) * q;
   }
   return { pieces, kg, cbm };
+}
+
+/** A shipment's packing list lines as receipt package items (one per line, cartons). */
+export function packagesFromPacking(
+  packing: { qty_ctns: number | string; length_cm: number | string; width_cm: number | string; height_cm: number | string; actual_kg: number | string; cbm?: number | string | null }[],
+  description: string | null | undefined,
+): WmsPackage[] {
+  return packing
+    .filter((p) => n(p.qty_ctns) > 0)
+    .map((p) => {
+      const dims = (n(p.length_cm) * n(p.width_cm) * n(p.height_cm)) / 1_000_000;
+      const own = p.cbm === "" || p.cbm == null ? NaN : Number(p.cbm);
+      return {
+        sku: "",
+        description: description ?? "",
+        type: "Cartons",
+        qty: n(p.qty_ctns),
+        length_cm: n(p.length_cm),
+        width_cm: n(p.width_cm),
+        height_cm: n(p.height_cm),
+        actual_kg: n(p.actual_kg),
+        cbm_unit: Number.isFinite(own) ? own : dims,
+      };
+    });
+}
+
+/** Load a shipment's current packing list (from its quotation) as package items. */
+export async function shipmentPackages(jobId: string): Promise<WmsPackage[]> {
+  const job = unwrap(await supabase.from("jobs").select("quote_id").eq("id", jobId).maybeSingle()) as { quote_id: string | null } | null;
+  if (!job?.quote_id) return [];
+  const quote = unwrap(await supabase.from("quotes").select("commodity").eq("id", job.quote_id).maybeSingle()) as { commodity: string | null } | null;
+  const rows = unwrap(
+    await supabase
+      .from("packing_list_items")
+      .select("qty_ctns, length_cm, width_cm, height_cm, actual_kg, cbm, position")
+      .eq("quote_id", job.quote_id)
+      .order("position"),
+  ) as { qty_ctns: number; length_cm: number; width_cm: number; height_cm: number; actual_kg: number; cbm: number | null }[];
+  return packagesFromPacking(rows, quote?.commodity);
 }
 
 const PERIOD_DAYS: Record<StoragePeriod, number> = { day: 1, week: 7, month: 30 };
