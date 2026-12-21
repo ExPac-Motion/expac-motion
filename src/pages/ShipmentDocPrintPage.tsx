@@ -15,7 +15,13 @@ import {
 } from "../lib/hooks";
 import { COMPANY } from "../lib/company";
 import { useCustomerConsignees } from "../lib/customers";
-import { partyBlock, shipmentInfoRows, shipmentPartyRows } from "../lib/docTemplates";
+import { droInfoRows, labelledBlock, partyBlock, shipmentInfoRows, shipmentPartyRows } from "../lib/docTemplates";
+import { useDro, type DroDraft } from "../lib/dro";
+import { useDocRemarks, useSaveDocRemarks } from "../lib/docRemarks";
+import Modal from "../components/Modal";
+import { useToast } from "../components/Toast";
+import { useState } from "react";
+import { formatDate } from "../lib/format";
 import { packageTypeOf, type Contact } from "../lib/types";
 import { packingRow, packingTotals, volumetricFactor } from "../lib/calc";
 import { PreAlertDetails, PreAlertInstructions, type PreAlertData } from "./shipments/PreAlertSections";
@@ -88,6 +94,16 @@ export default function ShipmentDocPrintPage() {
     handoverOptions.find((o) => o.kind === search.get("to")) ?? handoverOptions[0] ?? null;
   const partnersLoading =
     agentsQ.isLoading || transportersQ.isLoading || clearingQ.isLoading || destQ.isLoading;
+  // Delivery Release Order (0326): ?dro=<id> prints that DRO; without it, a
+  // draft from the shipment (the quote's transporter, the consignee).
+  const isDro = doc === "delivery-release-order";
+  const droId = isDro ? search.get("dro") : null;
+  const droQ = useDro(droId);
+  // Expac Remarks (0327): this document's own, else the shipment's Remarks.
+  const remarksQ = useDocRemarks(job?.id, doc);
+  const saveRemarks = useSaveDocRemarks();
+  const { toast, error: toastError } = useToast();
+  const [remarksEdit, setRemarksEdit] = useState<string | null>(null);
 
   const company = settings
     ? {
@@ -102,12 +118,67 @@ export default function ShipmentDocPrintPage() {
   if (isLoading) return <div className="center-note">Loading shipment…</div>;
   if (!job) return <div className="center-note">Shipment not found</div>;
   if (!def) return <div className="center-note">Unknown document type</div>;
+  if (droId && !droQ.isLoading && !droQ.data) {
+    return <div className="center-note">Delivery Release Order not found</div>;
+  }
+
+  // What the DRO prints: the saved DRO, else defaults from the shipment.
+  const quoteTransporter = q?.transporter_id ? transportersQ.data?.find((t) => t.id === q.transporter_id) : undefined;
+  const dro: (Partial<DroDraft> & { dro_no: string | null; issued_at: string | null; status?: string }) | null = isDro
+    ? (droQ.data ?? {
+        dro_no: null,
+        issued_at: null,
+        transporter_company: quoteTransporter?.company ?? null,
+        transporter_address: quoteTransporter?.address ?? null,
+        transporter_contact: quoteTransporter?.contact ?? null,
+        transporter_phone: quoteTransporter?.phone ?? null,
+        transporter_email: quoteTransporter?.email ?? null,
+        delivery_company: consignee?.company ?? job.client?.company ?? null,
+        delivery_address: consignee?.address ?? job.client?.address ?? null,
+        delivery_contact: consignee?.contact ?? job.client?.contact ?? null,
+        delivery_phone: consignee?.phone ?? (job.client?.company_phone || job.client?.phone) ?? null,
+      })
+    : null;
 
   const preparedBy = profilesQ.data?.find(
     (p) => p.id === quoteQ.data?.sales_person_id,
   )?.full_name;
   const tracking = trackingQ.data?.find((t) => t.job_id === job.id);
-  const rows = shipmentInfoRows(job, quoteQ.data, preparedBy, tracking);
+  // A saved DRO prints its own remarks only (no warehouse / delivery address
+  // typed into the shipment's Remarks); every other document prints its own,
+  // or the shipment's Remarks while it has none.
+  const ownRemarks = remarksQ.data;
+  const remarksText = droQ.data
+    ? (droQ.data.remarks ?? "")
+    : ownRemarks
+      ? (ownRemarks.remarks ?? "")
+      : (job.ops_remarks ?? "");
+  const remarksIsDefault = !droQ.data && !ownRemarks;
+
+  async function saveOwnRemarks(value: string | null) {
+    try {
+      await saveRemarks.mutateAsync({ jobId: job!.id, slug: doc!, remarks: value });
+      toast(value === null ? "Back to the shipment's Remarks" : "Expac Remarks saved for this document");
+      setRemarksEdit(null);
+    } catch (e) {
+      toastError(e instanceof Error ? e.message : "Could not save");
+    }
+  }
+
+  const rows = dro
+    ? droInfoRows(
+        job,
+        quoteQ.data,
+        {
+          dro_no: dro.dro_no,
+          issued_at: dro.issued_at,
+          release_status: dro.release_status ?? null,
+          collection_date: dro.collection_date ?? null,
+          delivery_date: dro.delivery_date ?? null,
+        },
+        preparedBy,
+      )
+    : shipmentInfoRows(job, quoteQ.data, preparedBy, tracking);
   const pa: PreAlertData | null = preAlert
     ? {
         job,
@@ -139,10 +210,64 @@ export default function ShipmentDocPrintPage() {
             </select>
           </label>
         )}
+        {!preAlert && !droQ.data && (
+          <button
+            type="button"
+            className="btn outline"
+            title={remarksIsDefault ? "This document shows the shipment's Remarks" : "This document has its own Expac Remarks"}
+            onClick={() => setRemarksEdit(remarksText)}
+          >
+            Edit Expac Remarks
+          </button>
+        )}
+        {droQ.data && droQ.data.status === "DRAFT" && (
+          <span className="hint">Expac Remarks: edit them on the shipment&apos;s DRO</span>
+        )}
         <button className="btn" onClick={() => window.print()}>
           Print / Save as PDF
         </button>
       </div>
+
+      {remarksEdit !== null && (
+        <Modal
+          wide
+          title={`Expac Remarks – ${def.title}`}
+          onClose={() => setRemarksEdit(null)}
+          footer={
+            <>
+              {!remarksIsDefault && (
+                <button
+                  type="button"
+                  className="btn outline"
+                  style={{ marginRight: "auto" }}
+                  disabled={saveRemarks.isPending}
+                  onClick={() => void saveOwnRemarks(null)}
+                >
+                  Use the shipment&apos;s Remarks
+                </button>
+              )}
+              <button type="button" className="btn outline" onClick={() => setRemarksEdit(null)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={saveRemarks.isPending}
+                onClick={() => void saveOwnRemarks(remarksEdit)}
+              >
+                {saveRemarks.isPending ? "Saving…" : "Save for this document"}
+              </button>
+            </>
+          }
+        >
+          <p className="hint" style={{ marginTop: 0 }}>
+            {remarksIsDefault
+              ? `This ${def.title} shows the shipment's Remarks. Saving gives this document its own; the shipment's other documents are not changed.`
+              : `These remarks print on this shipment's ${def.title} only.`}
+          </p>
+          <textarea rows={10} style={{ width: "100%" }} value={remarksEdit} onChange={(e) => setRemarksEdit(e.target.value)} />
+        </Modal>
+      )}
 
       <div
         className="qs-sheet"
@@ -151,7 +276,9 @@ export default function ShipmentDocPrintPage() {
         data-ready={
           settings && !quoteQ.isLoading && !profilesQ.isLoading && !trackingQ.isLoading &&
           (!preAlert || (!clientsQ.isLoading && !meQ.isLoading)) &&
-          (!handover || !partnersLoading)
+          (!handover || !partnersLoading) &&
+          (!isDro || (!droQ.isLoading && !transportersQ.isLoading && !consigneesQ.isLoading)) &&
+          !remarksQ.isLoading
             ? "1"
             : undefined
         }
@@ -178,9 +305,67 @@ export default function ShipmentDocPrintPage() {
           </div>
         </div>
 
+        {dro && (
+          <>
+            {dro.status === "CANCELLED" && (
+              <p style={{ color: "#b42318", fontWeight: 700, fontSize: 12, margin: "4px 0" }}>CANCELLED: this Delivery Release Order is no longer valid.</p>
+            )}
+            <div className="qs-bar">Issued To – Nominated Transporter</div>
+            <div className="qs-info" style={{ gridTemplateColumns: "1fr 1fr" }}>
+              <div>
+                <div className="k">Transporter</div>
+                <div className="v" style={{ whiteSpace: "pre-line" }}>
+                  {dro.transporter_company
+                    ? labelledBlock(dro.transporter_company, [
+                        ["Add:", dro.transporter_address],
+                        ["Attn:", dro.transporter_contact],
+                        ["Tel:", dro.transporter_phone],
+                        ["Email:", dro.transporter_email],
+                      ])
+                    : "No transporter nominated"}
+                </div>
+              </div>
+              <div>
+                <div className="k">Transporter Reference</div>
+                <div className="v">{dro.transporter_reference || "—"}</div>
+              </div>
+            </div>
+
+            <div className="qs-bar">Collection &amp; Delivery Information</div>
+            <div className="qs-info" style={{ gridTemplateColumns: "1fr 1fr" }}>
+              <div>
+                <div className="k">Collection Warehouse</div>
+                <div className="v" style={{ whiteSpace: "pre-line" }}>
+                  {labelledBlock(dro.collection_company, [
+                    ["Add:", dro.collection_address],
+                    ["Attn:", dro.collection_contact],
+                    ["Tel:", dro.collection_phone],
+                    ["Collection Ref:", dro.collection_reference],
+                    ["Collection Date:", dro.collection_date ? formatDate(dro.collection_date) : null],
+                  ])}
+                </div>
+              </div>
+              <div>
+                <div className="k">Delivery Company / Consignee</div>
+                <div className="v" style={{ whiteSpace: "pre-line" }}>
+                  {labelledBlock(dro.delivery_company, [
+                    ["Add:", dro.delivery_address],
+                    ["Attn:", dro.delivery_contact],
+                    ["Tel:", dro.delivery_phone],
+                    ["Delivery Ref:", dro.delivery_reference],
+                    ["Required Delivery Date:", dro.delivery_date ? formatDate(dro.delivery_date) : null],
+                  ])}
+                </div>
+              </div>
+            </div>
+          </>
+        )}
+
         <div className="qs-bar">Shipment Information</div>
         {/* Shipper + Consignee on their own two-column top row; pre-line prints
-            company / address / tel on separate lines. */}
+            company / address / tel on separate lines. Not on the DRO, whose
+            Collection & Delivery Information takes their place. */}
+        {!dro && (
         <div
           className="qs-info"
           style={{ gridTemplateColumns: "1fr 1fr", marginBottom: 4 }}
@@ -194,6 +379,7 @@ export default function ShipmentDocPrintPage() {
             </div>
           ))}
         </div>
+        )}
         {/* Four equal columns; with the same gap as the 1fr 1fr row above,
             column 3 (Port of Load) starts exactly under Customer / Consignee. */}
         <div className="qs-info" style={{ gridTemplateColumns: "repeat(4, 1fr)" }}>
@@ -328,12 +514,33 @@ export default function ShipmentDocPrintPage() {
           <>
             <div className="qs-bar">Expac Remarks</div>
             <p style={{ fontSize: 11, margin: 0, whiteSpace: "pre-line" }}>
-              {job.ops_remarks || "—"}
+              {remarksText || "—"}
             </p>
 
             {!handover && (
             <>
             <div className="qs-bar">Received By</div>
+            {dro ? (
+            <div className="qs-sig">
+              {[
+                "Receiving Company",
+                "Received By (Name & Surname)",
+                "Signature",
+                "Delivery Date & Time",
+                "Quantity Received",
+                "Cargo Condition",
+              ].map((l) => (
+                <div key={l} className="qs-sig-field">
+                  <label>{l}</label>
+                  <div className="line" />
+                </div>
+              ))}
+              <div className="qs-sig-field wide">
+                <label>Customer Remarks</label>
+                <div className="line tall" />
+              </div>
+            </div>
+            ) : (
             <div className="qs-sig">
               <div className="qs-sig-field">
                 <label>Received By</label>
@@ -356,6 +563,7 @@ export default function ShipmentDocPrintPage() {
                 <div className="line tall" />
               </div>
             </div>
+            )}
             </>
             )}
           </>

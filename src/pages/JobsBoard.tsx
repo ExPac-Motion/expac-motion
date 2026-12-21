@@ -2216,7 +2216,7 @@ function JvRefsEdit({ job, onDone }: { job: Job; onDone: () => void }) {
         <textarea name="notes" rows={2} defaultValue={job.notes ?? ""} />
       </label>
       <label>
-        Remarks <span className="muted">(Document Vault documents only)</span>
+        Remarks <span className="muted">(default Expac Remarks on documents; a document can have its own)</span>
         <textarea name="ops_remarks" rows={2} defaultValue={job.ops_remarks ?? ""} />
       </label>
       <div className="jv-form-foot">

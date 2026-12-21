@@ -67,6 +67,59 @@ export function partyBlock(
     .join("\n");
 }
 
+/** A company name, then labelled lines (printed with white-space: pre-line);
+ *  a line with no value is left out. The Delivery Release Order's parties. */
+export function labelledBlock(
+  company: string | null | undefined,
+  lines: [string, string | null | undefined][],
+): string {
+  const rest = lines
+    .filter(([, v]) => v && v.trim())
+    .map(([label, v]) => `${label} ${(v as string).trim()}`);
+  return [company?.trim() || "—", ...rest].join("\n");
+}
+
+/** Delivery Release Order (0326): its own four-column Shipment Information,
+ *  in this order. No vessel, voyage, shipping line, ports, ETD or ETA. */
+export function droInfoRows(
+  job: Job,
+  quote:
+    | Pick<
+        Quote,
+        "mbl_no" | "hbl_no" | "mawb_no" | "hawb_no" | "customer_reference" | "incoterms" | "delivery_terms" | "commodity"
+      >
+    | null
+    | undefined,
+  dro: {
+    dro_no: string | null;
+    issued_at: string | null;
+    release_status: string | null;
+    collection_date: string | null;
+    delivery_date: string | null;
+  } | null,
+  preparedBy?: string | null,
+): [string, string][] {
+  const sea = usesSeaLayout(job.mode);
+  return [
+    ["Shipment Reference", job.reference],
+    ["DRO Reference", dro?.dro_no || "Draft"],
+    ["Date Issued", formatDate(dro?.issued_at ? dro.issued_at.slice(0, 10) : new Date().toISOString().slice(0, 10))],
+    ["Prepared By", preparedBy || "—"],
+    ["Shipment Mode", job.mode || "—"],
+    ["Commodity", quote?.commodity || "—"],
+    ["Customer Reference", job.po_no || quote?.customer_reference || "—"],
+    ["Release Status", dro?.release_status || "—"],
+    [sea ? "MBL No." : "MAWB No.", (sea ? quote?.mbl_no : quote?.mawb_no) || job.awb_mbl || "—"],
+    [sea ? "HBL No." : "HAWB No.", (sea ? quote?.hbl_no : quote?.hawb_no) || "—"],
+    ["Container No.", job.container_no || "—"],
+    ["Seal No.", job.seal_no || "—"],
+    ["Collection Date", formatDate(dro?.collection_date)],
+    ["Delivery Date", formatDate(dro?.delivery_date)],
+    ["Delivery Terms", quote?.delivery_terms || "—"],
+    ["Incoterms", quote?.incoterms || "—"],
+  ];
+}
+
 /** Sea-style fields (vessel, container, MBL/HBL) vs Air-style (flight, MAWB/
  *  HAWB). Road Freight uses the Sea layout until it gets its own; Air and
  *  Courier (CX) share the Air layout. Drives both the shipment documents and
