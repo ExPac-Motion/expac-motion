@@ -34,14 +34,17 @@ import {
   useWmsMoves,
   useWmsMutation,
   useWmsReceipts,
+  useWmsReleases,
   wmsDb,
   type ReceiptCondition,
   type WmsPackage,
   type WmsReceipt,
   type WmsReceiptInput,
+  type WmsRelease,
 } from "../../lib/wms";
 import { LocationOptions, ReceiptStatusBadge, orNull, useWmsLookups } from "./shared";
 import ReceiptImages from "./ReceiptImages";
+import { EditReleaseModal, ReceivedAtModal } from "./WmsDateEdit";
 import { notifyWms } from "../../lib/wmsNotify";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -319,6 +322,11 @@ export function ReceiptViewModal({
   const lk = useWmsLookups();
   const movesQ = useWmsMoves();
   const history = (movesQ.data ?? []).filter((m) => m.receipt_id === r.id);
+  const releasesQ = useWmsReleases();
+  const releaseOfLine = (lineId: string | null) =>
+    (releasesQ.data ?? []).find((rel) => rel.lines.some((l) => l.id === lineId)) ?? null;
+  const [editReceived, setEditReceived] = useState(false);
+  const [editRel, setEditRel] = useState<WmsRelease | null>(null);
   const KIND: Record<string, string> = { receipt: "Received", move: "Moved", release: "Released", adjust: "Count adjustment" };
   const fields: [string, string][] = [
     ["Received", formatDateTime(r.received_at)],
@@ -434,19 +442,41 @@ export function ReceiptViewModal({
             <th>What</th>
             <th>Location</th>
             <th>Pieces</th>
+            <th style={{ width: 150 }} />
           </tr>
         </thead>
         <tbody>
-          {history.map((m) => (
-            <tr key={m.id}>
-              <td>{formatDateTime(m.at)}</td>
-              <td>{KIND[m.kind]}</td>
-              <td>{lk.locName(m.location_id)}</td>
-              <td className={m.qty < 0 ? "wms-neg" : undefined}>{m.qty > 0 ? `+${m.qty}` : m.qty}</td>
-            </tr>
-          ))}
+          {history.map((m) => {
+            const rel = m.kind === "release" ? releaseOfLine(m.ref_id) : null;
+            return (
+              <tr key={m.id}>
+                <td>{formatDateTime(m.at)}</td>
+                <td>
+                  {KIND[m.kind]}
+                  {rel ? `, ${rel.release_no}` : ""}
+                </td>
+                <td>{lk.locName(m.location_id)}</td>
+                <td className={m.qty < 0 ? "wms-neg" : undefined}>{m.qty > 0 ? `+${m.qty}` : m.qty}</td>
+                <td>
+                  {m.kind === "receipt" ? (
+                    <button type="button" className="link-btn" onClick={() => setEditReceived(true)}>
+                      Change date / location
+                    </button>
+                  ) : rel ? (
+                    <button type="button" className="link-btn" onClick={() => setEditRel(rel)}>
+                      Edit release
+                    </button>
+                  ) : null}
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
+      {editReceived && (
+        <ReceivedAtModal receipt={r} onClose={() => setEditReceived(false)} />
+      )}
+      {editRel && <EditReleaseModal release={editRel} onClose={() => setEditRel(null)} />}
     </PageOrModal>
   );
 }

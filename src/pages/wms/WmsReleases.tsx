@@ -38,6 +38,7 @@ import WmsConsols from "./WmsConsols";
 import { orNull, useWmsLookups } from "./shared";
 import { notifyWms } from "../../lib/wmsNotify";
 import PodModal from "../../components/PodModal";
+import { EditReleaseModal } from "./WmsDateEdit";
 import { saveReleasePod } from "../../lib/pod";
 import { supabase, brandStorageUrl } from "../../lib/supabase";
 import { useQueryClient } from "@tanstack/react-query";
@@ -95,6 +96,7 @@ function ReleasesList({ toggle }: { toggle: ReactNode }) {
   const [search, setSearch] = useState("");
   const [creating, setCreating] = useState(false);
   const [podFor, setPodFor] = useState<WmsRelease | null>(null);
+  const [editRel, setEditRel] = useState<WmsRelease | null>(null);
   const qc = useQueryClient();
   const [toolsSlot, setToolsSlot] = useState<HTMLDivElement | null>(null);
   const undo = useWmsMutation(wmsDb.deleteRelease);
@@ -121,6 +123,7 @@ function ReleasesList({ toggle }: { toggle: ReactNode }) {
       render: (r) => (
         <RowActions
           onView={() => navigate(`/wms/print/release/${r.id}`)}
+          onEdit={() => setEditRel(r)}
           onDelete={() => {
             if (!confirm(`Undo ${r.release_no}? Its goods go back into stock.`)) return;
             undo.mutate(r.id, { onSuccess: () => toast("Release undone, goods back in stock"), onError: (e) => error(e.message) });
@@ -209,6 +212,7 @@ function ReleasesList({ toggle }: { toggle: ReactNode }) {
           />
         )}
       </div>
+      {editRel && <EditReleaseModal release={editRel} onClose={() => setEditRel(null)} />}
       {podFor && (
         <PodModal
           title={"Proof of " + (podFor.deliver_to ? "delivery" : "collection") + ", " + podFor.release_no}
