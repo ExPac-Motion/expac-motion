@@ -493,11 +493,21 @@ export async function storeDocumentPdf(doc: Pick<ArDocument, "id" | "doc_number"
   const bin = atob(base64);
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  const path = `${doc.issue_date.slice(0, 4)}/${doc.doc_number ?? doc.id}.pdf`;
-  const { error } = await supabase.storage
-    .from("ar-documents")
-    .upload(path, new Blob([bytes], { type: "application/pdf" }), { upsert: false, contentType: "application/pdf" });
-  if (error && !/exists/i.test(error.message)) fail(error);
+  // Stored PDFs are never overwritten. A file already under this name is an
+  // earlier version (the document was re-opened and finalised again), so the
+  // new one goes to the next free name (-r2, -r3, ...), never the old file.
+  const base = `${doc.issue_date.slice(0, 4)}/${doc.doc_number ?? doc.id}`;
+  const blob = new Blob([bytes], { type: "application/pdf" });
+  let path = "";
+  for (let n = 1; ; n++) {
+    if (n > 20) throw new Error("Could not find a free name for the PDF");
+    path = n === 1 ? `${base}.pdf` : `${base}-r${n}.pdf`;
+    const { error } = await supabase.storage
+      .from("ar-documents")
+      .upload(path, blob, { upsert: false, contentType: "application/pdf" });
+    if (!error) break;
+    if (!/exists|duplicate/i.test(error.message)) fail(error);
+  }
   const { error: e2 } = await supabase.rpc("set_ar_document_pdf", { p_id: doc.id, p_path: path });
   if (e2) fail(e2);
   return path;
