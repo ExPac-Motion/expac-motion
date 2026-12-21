@@ -327,7 +327,7 @@ export default function ShipmentDocPrintPage() {
               </div>
               <div>
                 <div className="k">Transporter Reference</div>
-                <div className="v">{dro.transporter_reference || "—"}</div>
+                <div className="v">{dro.transporter_reference || job.reference}</div>
               </div>
             </div>
 
@@ -536,7 +536,7 @@ export default function ShipmentDocPrintPage() {
                 </div>
               ))}
               <div className="qs-sig-field wide">
-                <label>Customer Remarks</label>
+                <label>Transporter Remarks</label>
                 <div className="line tall" />
               </div>
             </div>
