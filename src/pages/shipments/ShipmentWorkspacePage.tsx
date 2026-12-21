@@ -42,6 +42,7 @@ import BackButton from "../../components/BackButton";
 import MailHistory from "../../components/MailHistory";
 import PartnersTab, { usePartnerUnread } from "./PartnersTab";
 import InvoicingTab from "../accounting/InvoicingTab";
+import DeliveryReleaseOrders from "./DeliveryReleaseOrders";
 
 /**
  * Shipment workspace (/jobs/:id): one page per shipment, where ops run it.
@@ -630,6 +631,7 @@ function DocumentsTab({
           })}
         </ul>
       </div>
+      <DeliveryReleaseOrders job={job} />
       <div className="panel ws-panel">
         <DocumentsSection job={job} />
       </div>

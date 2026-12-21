@@ -462,6 +462,7 @@ export const DOCUMENT_TYPES = [
   "Bill of Lading / AWB",
   "Customs",
   "Customs Release Note",
+  "Delivery Release Order",
   "Certificate of Origin",
   "ICASA Certificate",
   "NRCS Letter of Authority",
