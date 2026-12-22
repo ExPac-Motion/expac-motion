@@ -3463,6 +3463,12 @@ select.badge-select.lost {
   justify-content: space-between;
   gap: 12px;
 }
+/* The port codes keep their place whatever their letters measure: FROM and TO
+   take the width of the .qs-meta value column, so TO starts above its values. */
+.qs-routebox > div {
+  flex: none;
+  width: 109px;
+}
 .qs-routelbl {
   font-weight: 700;
   font-size: 11px;
