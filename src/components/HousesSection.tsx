@@ -8,9 +8,9 @@ import { useCustomerShippers } from "../lib/customers";
 import { useCan, useQuote, useSaveSupplier } from "../lib/hooks";
 import { packingTotals, volumetricFactor } from "../lib/calc";
 import {
-  houseTotals,
   useAssignReceiptHouse,
   useDeleteJobHouse,
+  useHouseFromOriginal,
   useHouseReceipts,
   useJobHouses,
   useSaveJobHouse,
@@ -19,6 +19,8 @@ import {
 } from "../lib/houses";
 import { useJobHubs } from "../lib/wmsSync";
 import { ReceiptEditModal } from "../pages/wms/WmsReceipts";
+import { addCargo, countedCargo, NO_CARGO, useMasterCargo } from "../lib/masterCargo";
+import { useMasterParties } from "../lib/useMasterParties";
 import QuoteFromHouses from "./QuoteFromHouses";
 import AddShipperModal, { type NewShipper } from "./AddShipperModal";
 import type { Job } from "../lib/types";
@@ -71,7 +73,19 @@ export default function HousesSection({ job }: { job: Job }) {
     const items = quoteQ.data?.packing_list_items ?? [];
     return items.length ? packingTotals(items, volumetricFactor(job.mode)) : null;
   }, [quoteQ.data, job.mode]);
-  const tot = houseTotals(rows);
+  // The master is its houses: origin warehouse figures where received, else
+  // what is typed here (also before saving), plus any house shipments.
+  const cargoQ = useMasterCargo(job.id);
+  const cargoOf = (r: Row) => (r.id ? cargoQ.data?.houses.find((h) => h.id === r.id) : undefined);
+  const tot = [
+    ...rows.map((r) =>
+      countedCargo({ pieces: Number(r.pieces) || 0, kg: Number(r.gross_kg) || 0, cbm: Number(r.volume_cbm) || 0 }, cargoOf(r)?.received ?? NO_CARGO),
+    ),
+    ...(cargoQ.data?.houses ?? []).filter((h) => h.kind === "shipment").map((h) => h.counted),
+  ].reduce(addCargo, NO_CARGO);
+  const makeHouse = useHouseFromOriginal();
+  const original = job.shipment_kind === "master" || rows.length > 0 ? (cargoQ.data?.original ?? []) : [];
+  const parties = useMasterParties(job, quoteQ.data);
   const dirty = rows.some((r) => r.dirty);
   const nextPos = Math.max(0, ...rows.map((r) => r.position)) + 1;
 
@@ -116,15 +130,23 @@ export default function HousesSection({ job }: { job: Job }) {
   function warehouseCell(r: Row) {
     if (!r.id) return <span className="hint">Save houses first</span>;
     const mine = (receiptsQ.data ?? []).filter((x) => x.house_id === r.id);
+    const got = cargoOf(r)?.received;
     if (mine.length > 0)
-      return mine.map((x) => (
+      return (
+        <>
+          {mine.map((x) => (
         <div key={x.id}>
           <Link to={`/wms/receipts/${x.id}`} title="Open the receipt to add cargo images">
             {x.receipt_no}
           </Link>{" "}
           <span className="hint">{x.images === 0 ? "no images" : `${x.images} image${x.images === 1 ? "" : "s"}`}</span>
         </div>
-      ));
+          ))}
+          <span className="hint">
+            {cargoOf(r)?.receipts.length && got ? `Received ${fmt(got.pieces, 0)} pcs, ${fmt(got.kg, 2)} kg, ${fmt(got.cbm, 3)} CBM` : "Not received at origin"}
+          </span>
+        </>
+      );
     return (
       <div className="houses-wh">
         <button
@@ -192,6 +214,28 @@ export default function HousesSection({ job }: { job: Job }) {
           )}
         </span>
       </div>
+      {original.map((o) => (
+        <div key={o.supplier_id ?? "none"} className="houses-original">
+          <span>
+            <b>{o.supplier ?? "The original cargo"}</b> isn't a house yet: {fmt(o.cargo.pieces, 0)} pcs, {fmt(o.cargo.kg, 2)} kg, {fmt(o.cargo.cbm, 3)} CBM
+            {o.receipts.length > 0 && `, ${o.receipts.map((r) => r.receipt_no).join(", ")}`}
+          </span>
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={dirty || makeHouse.isPending}
+            title={dirty ? "Save houses first" : "Adds it as the next house, with its warehouse receipt"}
+            onClick={() =>
+              makeHouse.mutate(
+                { jobId: job.id, position: nextPos, o, currency: quoteQ.data?.value_currency ?? "USD" },
+                { onSuccess: (no) => toast(`${no} added${o.receipts.length ? " with its receipt" : ""}`), onError: (e) => error(e.message) },
+              )
+            }
+          >
+            Add as house {job.reference}-{nextPos}
+          </button>
+        </div>
+      ))}
       {rows.length > 0 && (
         <div className="table-wrap">
           <table className="houses-table">
@@ -211,9 +255,23 @@ export default function HousesSection({ job }: { job: Job }) {
               </tr>
             </thead>
             <tbody>
+              <tr className="houses-master">
+                <td colSpan={2}>
+                  Master {job.reference}
+                  <div className="hint">{parties}</div>
+                  {quoted && <span className="hint">Quoted {fmt(quoted.qty, 0)} pcs, {fmt(quoted.totalActual, 2)} kg, {fmt(quoted.totalCbm, 3)} CBM</span>}
+                </td>
+                <td className={`num${off(tot.pieces, quoted?.qty) ? " houses-off" : ""}`}>{fmt(tot.pieces, 0)}</td>
+                <td className={`num${off(tot.kg, quoted?.totalActual) ? " houses-off" : ""}`}>{fmt(tot.kg, 2)}</td>
+                <td className={`num${off(tot.cbm, quoted?.totalCbm) ? " houses-off" : ""}`}>{fmt(tot.cbm, 3)}</td>
+                <td colSpan={3} />
+                <td>{job.awb_mbl}</td>
+                {wms && <td>{loose.length > 0 && <span className="hint">{loose.map((x) => x.receipt_no).join(", ")} not on a house</span>}</td>}
+                <td />
+              </tr>
               {rows.map((r, i) => (
                 <tr key={r.id ?? `new-${i}`}>
-                  <td className="nowrap">
+                  <td className="nowrap houses-child">
                     <b>{r.house_no ?? `${job.reference}-${r.position}`}</b>
                   </td>
                   <td>
@@ -273,18 +331,6 @@ export default function HousesSection({ job }: { job: Job }) {
                 </tr>
               ))}
             </tbody>
-            <tfoot>
-              <tr>
-                <td colSpan={2}>
-                  <b>Master {job.reference}</b>
-                  {quoted && <span className="hint"> · quoted {fmt(quoted.qty, 0)} pcs, {fmt(quoted.totalActual, 2)} kg, {fmt(quoted.totalCbm, 3)} CBM</span>}
-                </td>
-                <td className={`num${off(tot.pieces, quoted?.qty) ? " houses-off" : ""}`}>{fmt(tot.pieces, 0)}</td>
-                <td className={`num${off(tot.kg, quoted?.totalActual) ? " houses-off" : ""}`}>{fmt(tot.kg, 2)}</td>
-                <td className={`num${off(tot.cbm, quoted?.totalCbm) ? " houses-off" : ""}`}>{fmt(tot.cbm, 3)}</td>
-                <td colSpan={wms ? 6 : 5} />
-              </tr>
-            </tfoot>
           </table>
         </div>
       )}

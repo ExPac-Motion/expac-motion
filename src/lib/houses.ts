@@ -3,7 +3,7 @@
 // supplier, each with its own specs and house bill.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabase";
-import { originHubs } from "./masterCargo";
+import { originHubs, type OriginalCargo } from "./masterCargo";
 
 function unwrap<T>({ data, error }: { data: T | null; error: unknown }): T {
   if (error) {
@@ -94,6 +94,38 @@ export function useSaveJobHouse() {
   });
 }
 
+/** Makes the master's original cargo its next house and puts its receipts on it. */
+export function useHouseFromOriginal() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { jobId: string; position: number; o: OriginalCargo; currency: string }) => {
+      const house = unwrap(
+        await supabase
+          .from("job_houses")
+          .insert({
+            job_id: v.jobId,
+            position: v.position,
+            supplier_id: v.o.supplier_id,
+            pieces: Math.round(v.o.cargo.pieces),
+            gross_kg: v.o.cargo.kg,
+            volume_cbm: v.o.cargo.cbm,
+            commodity: v.o.commodity,
+            value_currency: v.currency,
+          })
+          .select("id, house_no")
+          .single(),
+      ) as { id: string; house_no: string };
+      if (v.o.receipts.length)
+        unwrap(await supabase.from("wms_receipts").update({ house_id: house.id }).in("id", v.o.receipts.map((r) => r.id)));
+      return house.house_no;
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ["job_houses"] });
+      qc.invalidateQueries({ queryKey: ["wms"] });
+    },
+  });
+}
+
 export interface HouseReceipt {
   id: string;
   receipt_no: string;
@@ -124,7 +156,7 @@ export function useDeleteJobHouse() {
     mutationFn: async (v: { id: string; jobId: string }) =>
       unwrap(await supabase.from("job_houses").delete().eq("id", v.id)),
     onSuccess: (_r, v) => {
-      qc.invalidateQueries({ queryKey: ["job_houses", v.jobId] });
+      qc.invalidateQueries({ queryKey: ["job_houses"] });
       qc.invalidateQueries({ queryKey: ["shipment_documents", v.jobId] });
     },
   });

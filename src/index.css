@@ -17629,3 +17629,34 @@ select.job-owner {
   border-color: var(--teal);
   background: var(--teal-tint);
 }
+
+/* Master row above its houses (shipment Cargo tab) */
+.houses-master td {
+  background: var(--teal-tint);
+  font-weight: 700;
+}
+.houses-table .houses-master td {
+  padding: 8px 6px;
+}
+.houses-master .hint {
+  font-weight: 400;
+}
+.houses-table td.houses-child,
+.master-cargo td.houses-child {
+  padding-left: 20px;
+}
+.master-cargo th.num,
+.master-cargo td.num {
+  text-align: right;
+}
+.houses-original {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--orange);
+  border-radius: 10px;
+}

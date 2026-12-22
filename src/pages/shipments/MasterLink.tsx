@@ -7,6 +7,7 @@ import { useNavigate } from "react-router-dom";
 import Modal from "../../components/Modal";
 import { useToast } from "../../components/Toast";
 import { useCan, useJobs } from "../../lib/hooks";
+import { useJobHouses } from "../../lib/houses";
 import { portCode } from "../../lib/format";
 import { supabase } from "../../lib/supabase";
 import { useWmsConsols, useWmsMutation } from "../../lib/wms";
@@ -174,6 +175,8 @@ export function AddToMasterModal({
 /** Shipment page: Direct / Master / House, the master or houses, and the
  *  buttons to change it. */
 export function MasterSection({ job }: { job: Job }) {
+  // Supplier houses (0164) are listed in the Houses table below.
+  const listed = useJobHouses(job.id).data?.length ?? 0;
   const navigate = useNavigate();
   const { toast, error } = useToast();
   const allQ = useJobs();
@@ -223,7 +226,7 @@ export function MasterSection({ job }: { job: Job }) {
       {kind === "master" && (
         <>
           <span className="hint">
-            {houses.length ? `${houses.length} house${houses.length === 1 ? "" : "s"}:` : "No houses yet"}
+            {houses.length ? `${houses.length} house${houses.length === 1 ? "" : "s"}:` : listed ? `${listed} house${listed === 1 ? "" : "s"}, listed below` : "No houses yet"}
           </span>
           {houses.map((h) => (
             <button key={h.id} type="button" className="link-btn" onClick={() => navigate(`/jobs/${h.id}`)} title={h.reference}>
