@@ -17618,3 +17618,14 @@ select.job-owner {
 .houses-table .houses-wh select {
   width: 104px;
 }
+
+/* Receipt images: drop area */
+.rc-images-drop {
+  padding: 14px 16px;
+  border: 2px dashed var(--line);
+  border-radius: 10px;
+}
+.rc-images-drop.on {
+  border-color: var(--teal);
+  background: var(--teal-tint);
+}

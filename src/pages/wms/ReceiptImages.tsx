@@ -1,7 +1,12 @@
-import { useRef, useState, type ChangeEvent } from "react";
+import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "../../components/Toast";
+import { useFileDrop } from "../../lib/useFileDrop";
 import { deleteReceiptImage, uploadReceiptImages, useReceiptImages } from "../../lib/wms";
+
+/** Images a browser can show (iPhone HEIC photos are not). */
+const isImage = (f: File) =>
+  (/^image\//.test(f.type) && !/hei[cf]/i.test(f.type)) || (!f.type && /\.(jpe?g|png|webp|gif)$/i.test(f.name));
 
 /** Photos of the goods on a warehouse receipt (0147). Staff upload / delete;
  *  the customer sees the same gallery on the receipt in the portal. */
@@ -14,10 +19,12 @@ export default function ReceiptImages({ receiptId, editable }: { receiptId: stri
   const [zoom, setZoom] = useState<string | null>(null);
   const images = q.data ?? [];
 
-  async function onFiles(e: ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(e.target.files ?? []).filter((f) => f.type.startsWith("image/"));
-    e.target.value = "";
-    if (files.length === 0) return;
+  /** Chosen, dropped or pasted files. */
+  async function addFiles(all: File[]) {
+    if (busy) return error("Still uploading, try again in a moment");
+    const files = all.filter(isImage);
+    if (files.length === 0) return error("Only photos can be added here (JPG, PNG or WEBP)");
+    if (files.length < all.length) error(`Skipped ${all.length - files.length} file(s) that aren't a JPG, PNG or WEBP photo`);
     setBusy(true);
     try {
       await uploadReceiptImages(receiptId, files);
@@ -30,15 +37,36 @@ export default function ReceiptImages({ receiptId, editable }: { receiptId: stri
     }
   }
 
+  const dragging = useFileDrop((files) => void addFiles(files), editable);
+
   return (
     <div className="rc-images">
       {editable && (
-        <div className="rc-images-head">
+        <div className={`rc-images-head rc-images-drop${dragging ? " on" : ""}`}>
           <button type="button" className="btn outline btn-sm" onClick={() => fileRef.current?.click()} disabled={busy}>
             {busy ? "Uploading…" : "+ Add images"}
           </button>
-          <span className="hint">Photos of the goods as received, the customer sees them on the portal.</span>
-          <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={onFiles} />
+          <span className="hint">
+            {dragging ? (
+              <b>Drop the photos to add them to this receipt</b>
+            ) : (
+              <>
+                <b>Drag and drop photos here</b>, or copy one and press Ctrl+V. The customer sees them on the portal.
+              </>
+            )}
+          </span>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            multiple
+            hidden
+            onChange={(e) => {
+              const files = [...(e.target.files ?? [])];
+              e.target.value = "";
+              if (files.length) void addFiles(files);
+            }}
+          />
         </div>
       )}
       {q.isLoading ? (
