@@ -18,6 +18,7 @@ import {
   type BulkField,
 } from "../../components/common";
 import { useToast } from "../../components/Toast";
+import { useQuotes } from "../../lib/hooks";
 import { formatDate, formatDateTime } from "../../lib/format";
 import {
   CONDITION_LABEL,
@@ -35,6 +36,8 @@ import {
   useWmsMutation,
   useWmsReceipts,
   useWmsReleases,
+  defaultBayId,
+  isHazardousCommodity,
   shipmentPackages,
   unitCbm,
   wmsDb,
@@ -606,6 +609,20 @@ export function ReceiptEditModal({
   const set = <K extends keyof WmsReceiptInput>(k: K, v: WmsReceiptInput[K]) => setF((p) => ({ ...p, [k]: v }));
   const str = (k: keyof WmsReceiptInput) => (f[k] as string | null) ?? "";
 
+  // New receipt: the shipment's commodity sets Hazardous, and its mode and
+  // Hazardous set the default receiving bay (0330), until a bay is picked by hand.
+  const [locPicked, setLocPicked] = useState(!!defaults?.location_id);
+  const quotesQ = useQuotes();
+  const job = lk.job(f.job_id);
+  const jobHazardous = isHazardousCommodity(quotesQ.data?.find((x) => x.id === job?.quote_id)?.commodity);
+  useEffect(() => {
+    if (!receipt && f.job_id) setF((p) => ({ ...p, hazardous: jobHazardous }));
+  }, [receipt, f.job_id, jobHazardous]);
+  const defaultBay = defaultBayId(lk.locations, f.warehouse_id, job?.mode, f.hazardous);
+  useEffect(() => {
+    if (!receipt && !locPicked) setF((p) => ({ ...p, location_id: defaultBay }));
+  }, [receipt, locPicked, defaultBay, f.warehouse_id]);
+
   // Pieces and bay lock once stock has moved / left (the ledger trigger enforces it too).
   const locked =
     !!receipt && (movesQ.data ?? []).some((m) => m.receipt_id === receipt.id && m.kind !== "receipt");
@@ -700,7 +717,10 @@ export function ReceiptEditModal({
             <select
               value={f.warehouse_id}
               disabled={locked}
-              onChange={(e) => setF((p) => ({ ...p, warehouse_id: e.target.value, location_id: null }))}
+              onChange={(e) => {
+                setF((p) => ({ ...p, warehouse_id: e.target.value, location_id: null }));
+                setLocPicked(false);
+              }}
             >
               {lk.warehouses
                 .filter((w) => !w.in_transit)
@@ -728,7 +748,10 @@ export function ReceiptEditModal({
               value={f.location_id ?? ""}
               disabled={locked}
               title={locked ? "Stock has moved, use Warehouse Movements" : undefined}
-              onChange={(e) => set("location_id", orNull(e.target.value))}
+              onChange={(e) => {
+                set("location_id", orNull(e.target.value));
+                setLocPicked(true);
+              }}
             >
               <option value="">Unassigned</option>
               <LocationOptions locations={lk.locations} warehouseId={f.warehouse_id} />

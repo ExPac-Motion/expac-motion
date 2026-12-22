@@ -60,8 +60,30 @@ export interface WmsLocation {
   active: boolean;
   notes: string | null;
   created_at: string;
+  /** Default receiving bay for this cargo, e.g. "lcl_general" (0330). */
+  default_for?: string | null;
 }
 export type WmsLocationInput = Omit<WmsLocation, "id" | "created_at">;
+
+/** "Hazardous Cargo", "dangerous goods", but not "Non-hazardous" (as wms_is_hazardous, 0330). */
+export function isHazardousCommodity(commodity: string | null | undefined): boolean {
+  const c = commodity ?? "";
+  return /hazard|dangerous/i.test(c) && !/non[ -]?(hazard|dangerous)/i.test(c);
+}
+
+/** The warehouse's default receiving bay for a mode and commodity (as wms_default_bay, 0330). */
+export function defaultBayId(
+  locations: WmsLocation[],
+  warehouseId: string | null | undefined,
+  mode: string | null | undefined,
+  hazardous: boolean,
+): string | null {
+  const m = mode ?? "";
+  const kind = /^(Air|Courier)/.test(m) ? "air" : m.includes("(LCL)") ? "lcl" : m.includes("(FCL)") ? "fcl" : null;
+  if (!kind) return null;
+  const want = `${kind}_${hazardous ? "hazardous" : "general"}`;
+  return locations.find((l) => l.warehouse_id === warehouseId && l.active && l.default_for === want)?.id ?? null;
+}
 
 /** One package item on a receipt, SKU, description, type, qty and per-unit
  *  dims / kg (same measures as a quote's packing list). */

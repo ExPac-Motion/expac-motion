@@ -17553,3 +17553,58 @@ select.job-owner {
 .aa-table tbody.aa-ship tr:first-child td {
   border-top: 1px solid var(--line);
 }
+
+/* Active Shipments status filter: a select-shaped button with tick boxes */
+.status-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 240px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 10px 7px 11px;
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.status-filter-btn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.status-filter-btn svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+.status-filter-btn.on {
+  border-color: var(--teal);
+  background: var(--teal-tint);
+  color: var(--teal-ink);
+  font-weight: 700;
+}
+.status-filter .ui-pop-menu {
+  width: 290px;
+  max-height: min(60vh, 480px);
+}
+.status-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  font-size: 0.85rem;
+  color: var(--ink);
+  cursor: pointer;
+}
+.status-filter-row:hover {
+  background: var(--paper);
+}
+.status-filter-row.all {
+  font-weight: 700;
+}
+.status-filter-row.none span {
+  color: var(--muted);
+}
