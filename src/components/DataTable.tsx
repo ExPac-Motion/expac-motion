@@ -24,6 +24,9 @@ export interface DataColumn<T> {
   sortValue?: (row: T) => string | number | null | undefined;
   /** Column starts hidden; the user can show it from "Table settings". */
   defaultHidden?: boolean;
+  /** For a column added later: people with a saved layout get it right after
+   *  this column instead of at the far end. */
+  placeAfter?: string;
   /** Plain-text name for the "Table settings" list (defaults to a string header). */
   label?: string;
 }
@@ -119,10 +122,15 @@ export default function DataTable<T>({
     const savedOrder = (saved?.order ?? []).filter((k) =>
       movableKeys.includes(k),
     );
-    setOrder([
-      ...savedOrder,
-      ...movableKeys.filter((k) => !savedOrder.includes(k)),
-    ]);
+    const merged = [...savedOrder];
+    for (const k of movableKeys) {
+      if (savedOrder.includes(k)) continue;
+      const after = savedOrder.length ? columns.find((c) => c.key === k)?.placeAfter : undefined;
+      const at = after ? merged.indexOf(after) : -1;
+      if (at >= 0) merged.splice(at + 1, 0, k);
+      else merged.push(k);
+    }
+    setOrder(merged);
     setWidths(saved?.widths ?? {});
     setSort(saved?.sort ?? null);
     // A column added after the layout was saved keeps its default (hidden

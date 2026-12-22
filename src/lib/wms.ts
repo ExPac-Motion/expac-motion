@@ -729,6 +729,21 @@ export const useWmsLocations = () =>
   useQuery({ queryKey: ["wms", "locations"], queryFn: wmsDb.locations });
 export const useWmsReceipts = () =>
   useQuery({ queryKey: ["wms", "receipts"], queryFn: wmsDb.receipts });
+export interface ReceiptExtra {
+  house_no: string | null;
+  images: number;
+}
+/** What the receipts view doesn't carry: each receipt's house and number of images. */
+export const useReceiptExtras = () =>
+  useQuery({
+    queryKey: ["wms", "receipt-extras"],
+    queryFn: async (): Promise<Map<string, ReceiptExtra>> => {
+      const rows = unwrap(
+        await supabase.from("wms_receipts").select("id, house:job_houses(house_no), images:wms_receipt_images(count)"),
+      ) as unknown as { id: string; house: { house_no: string } | null; images: { count: number }[] }[];
+      return new Map(rows.map((r) => [r.id, { house_no: r.house?.house_no ?? null, images: r.images[0]?.count ?? 0 }]));
+    },
+  });
 export const useWmsMoves = () => useQuery({ queryKey: ["wms", "moves"], queryFn: wmsDb.moves });
 export const useWmsMovements = () =>
   useQuery({ queryKey: ["wms", "movements"], queryFn: wmsDb.movements });
