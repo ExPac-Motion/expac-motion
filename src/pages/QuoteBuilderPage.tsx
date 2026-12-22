@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuoteRevisions } from "../lib/portal";
 import DateInput from "../components/DateInput";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import Modal from "../components/Modal";
+import AddShipperModal from "../components/AddShipperModal";
 import { ErrorNote, Loading, PageHeader } from "../components/common";
 import { useToast } from "../components/Toast";
 import {
@@ -2536,7 +2537,8 @@ export default function QuoteBuilderPage() {
       {addingShipper && (
         <AddShipperModal
           busy={saveSupplier.isPending}
-          onSave={async (company, contact, email, phone) => {
+          hint="Just enough to pick it on this quote, add VAT no, address etc. later from Suppliers."
+          onSave={async ({ company, contact, email, phone }) => {
             try {
               const created = await saveSupplier.mutateAsync({
                 values: { company, contact, email, phone, client_id: draft.client_id || null },
@@ -2610,84 +2612,6 @@ function RatePickerModal({
           ))}
         </div>
       )}
-    </Modal>
-  );
-}
-
-/** Quick-create a shipper without leaving the builder, just enough to pick
- *  it on this quote; the full record (VAT no, address, etc.) can be filled
- *  in later from Suppliers. Saves to the same suppliers table that page
- *  reads, so the new shipper shows up there too. */
-function AddShipperModal({
-  busy,
-  onSave,
-  onClose,
-}: {
-  busy: boolean;
-  onSave: (
-    company: string,
-    contact: string | null,
-    email: string | null,
-    phone: string | null,
-  ) => void;
-  onClose: () => void;
-}) {
-  const [company, setCompany] = useState("");
-  const [contact, setContact] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-
-  function onSubmit(e: FormEvent) {
-    e.preventDefault();
-    if (!company.trim()) return;
-    onSave(
-      company.trim(),
-      contact.trim() || null,
-      email.trim() || null,
-      phone.trim() || null,
-    );
-  }
-
-  return (
-    <Modal title="Add Shipper" onClose={onClose}>
-      <form onSubmit={onSubmit}>
-        <div className="field">
-          <label>Company</label>
-          <input
-            autoFocus
-            value={company}
-            onChange={(e) => setCompany(e.target.value)}
-            required
-          />
-        </div>
-        <div className="grid2">
-          <div className="field">
-            <label>Contact Person</label>
-            <input value={contact} onChange={(e) => setContact(e.target.value)} />
-          </div>
-          <div className="field">
-            <label>Phone</label>
-            <input value={phone} onChange={(e) => setPhone(e.target.value)} />
-          </div>
-        </div>
-        <div className="field">
-          <label>Email</label>
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-        </div>
-        <span className="hint">
-          Just enough to pick it on this quote, add VAT no, address etc.
-          later from Suppliers.
-        </span>
-        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}>
-          <button type="submit" className="btn" disabled={busy || !company.trim()}>
-            {busy ? "Saving…" : "Add Shipper"}
-          </button>
-        </div>
-      </form>
     </Modal>
   );
 }

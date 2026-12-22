@@ -2,11 +2,24 @@
 // supplier (SEA160984-1, -2 ...), with specs, house bill no and totals
 // checked against the quote.
 import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { useToast } from "./Toast";
 import { useCustomerShippers } from "../lib/customers";
-import { useQuote } from "../lib/hooks";
+import { useCan, useQuote, useSaveSupplier } from "../lib/hooks";
 import { packingTotals, volumetricFactor } from "../lib/calc";
-import { houseTotals, useDeleteJobHouse, useJobHouses, useSaveJobHouse, type JobHouse, type JobHouseInput } from "../lib/houses";
+import {
+  houseTotals,
+  useAssignReceiptHouse,
+  useDeleteJobHouse,
+  useHouseReceipts,
+  useJobHouses,
+  useSaveJobHouse,
+  type JobHouse,
+  type JobHouseInput,
+} from "../lib/houses";
+import { useJobHubs } from "../lib/wmsSync";
+import { ReceiptEditModal } from "../pages/wms/WmsReceipts";
+import AddShipperModal, { type NewShipper } from "./AddShipperModal";
 import type { Job } from "../lib/types";
 
 type Row = JobHouseInput & { id?: string; house_no?: string; position: number; dirty?: boolean };
@@ -36,6 +49,16 @@ export default function HousesSection({ job }: { job: Job }) {
   const save = useSaveJobHouse();
   const del = useDeleteJobHouse();
   const [rows, setRows] = useState<Row[]>([]);
+  const navigate = useNavigate();
+  const saveShipper = useSaveSupplier();
+  /** Row the new shipper goes on. */
+  const [addingFor, setAddingFor] = useState<number | null>(null);
+  // Motion WMS: each house's warehouse receipt, where its cargo photos go.
+  const wms = useCan()("warehouse");
+  const receiptsQ = useHouseReceipts(job.id, wms);
+  const hubsQ = useJobHubs(job.id);
+  const assign = useAssignReceiptHouse();
+  const [receiving, setReceiving] = useState<Row | null>(null);
   const air = job.mode.startsWith("Air") || job.mode.startsWith("Courier");
   const bill = air ? "HAWB" : "HBL";
 
@@ -75,6 +98,66 @@ export default function HousesSection({ job }: { job: Job }) {
   }
 
   const shippers = shippersQ.data ?? [];
+  async function onAddShipper(v: NewShipper) {
+    if (addingFor == null) return;
+    const same = shippers.find((s) => s.company.trim().toLowerCase() === v.company.toLowerCase());
+    try {
+      const shipper = same ?? (await saveShipper.mutateAsync({ values: { ...v, client_id: job.client_id } }));
+      set(addingFor, { supplier_id: shipper.id });
+      setAddingFor(null);
+      toast(same ? `${same.company} is already this customer's shipper, picked it` : "Shipper added to the customer. Save houses to keep it on the house");
+    } catch (e) {
+      error(e instanceof Error ? e.message : "Could not add the shipper");
+    }
+  }
+
+  const loose = (receiptsQ.data ?? []).filter((x) => !x.house_id);
+  function warehouseCell(r: Row) {
+    if (!r.id) return <span className="hint">Save houses first</span>;
+    const mine = (receiptsQ.data ?? []).filter((x) => x.house_id === r.id);
+    if (mine.length > 0)
+      return mine.map((x) => (
+        <div key={x.id}>
+          <Link to={`/wms/receipts/${x.id}`} title="Open the receipt to add cargo images">
+            {x.receipt_no}
+          </Link>{" "}
+          <span className="hint">{x.images === 0 ? "no images" : `${x.images} image${x.images === 1 ? "" : "s"}`}</span>
+        </div>
+      ));
+    return (
+      <div className="houses-wh">
+        <button
+          type="button"
+          className="btn outline btn-sm"
+          disabled={r.dirty || !receiptsQ.data}
+          title={r.dirty ? "Save houses first" : "Book this house's cargo into Motion WMS, then add its images"}
+          onClick={() => setReceiving(r)}
+        >
+          Receive
+        </button>
+        {loose.length > 0 && (
+          <select
+            value=""
+            disabled={assign.isPending || r.dirty}
+            title="Goods already received on this shipment: put that receipt on this house"
+            onChange={(e) =>
+              assign.mutate(
+                { receiptId: e.target.value, houseId: r.id as string, supplierId: r.supplier_id },
+                { onSuccess: () => toast(`Receipt put on ${r.house_no}`), onError: (er) => error(er.message) },
+              )
+            }
+          >
+            <option value="">or use…</option>
+            {loose.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.receipt_no}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+    );
+  }
   const off = (a: number, b: number | undefined) => b != null && b > 0 && Math.abs(a - b) > 0.005;
 
   return (
@@ -121,6 +204,7 @@ export default function HousesSection({ job }: { job: Job }) {
                 <th className="num">Value</th>
                 <th>Cur</th>
                 <th>Carrier {bill} No</th>
+                {wms && <th>Warehouse</th>}
                 <th />
               </tr>
             </thead>
@@ -131,8 +215,14 @@ export default function HousesSection({ job }: { job: Job }) {
                     <b>{r.house_no ?? `${job.reference}-${r.position}`}</b>
                   </td>
                   <td>
-                    <select value={r.supplier_id ?? ""} onChange={(e) => set(i, { supplier_id: e.target.value || null })}>
+                    <select
+                      value={r.supplier_id ?? ""}
+                      onChange={(e) =>
+                        e.target.value === "__add__" ? setAddingFor(i) : set(i, { supplier_id: e.target.value || null })
+                      }
+                    >
                       <option value="">Pick the supplier…</option>
+                      {job.client_id && <option value="__add__">+ Add Shipper</option>}
                       {shippers.map((s) => (
                         <option key={s.id} value={s.id}>
                           {s.company}
@@ -172,6 +262,7 @@ export default function HousesSection({ job }: { job: Job }) {
                   <td>
                     <input value={r.carrier_house_no ?? ""} onChange={(e) => set(i, { carrier_house_no: e.target.value || null })} />
                   </td>
+                  {wms && <td className="nowrap">{warehouseCell(r)}</td>}
                   <td>
                     <button type="button" className="sp-slot-x" aria-label="Remove house" onClick={() => onRemove(i)}>
                       ✕
@@ -189,7 +280,7 @@ export default function HousesSection({ job }: { job: Job }) {
                 <td className={`num${off(tot.pieces, quoted?.qty) ? " houses-off" : ""}`}>{fmt(tot.pieces, 0)}</td>
                 <td className={`num${off(tot.kg, quoted?.totalActual) ? " houses-off" : ""}`}>{fmt(tot.kg, 2)}</td>
                 <td className={`num${off(tot.cbm, quoted?.totalCbm) ? " houses-off" : ""}`}>{fmt(tot.cbm, 3)}</td>
-                <td colSpan={5} />
+                <td colSpan={wms ? 6 : 5} />
               </tr>
             </tfoot>
           </table>
@@ -197,6 +288,38 @@ export default function HousesSection({ job }: { job: Job }) {
       )}
       {quoted && rows.length > 0 && (off(tot.cbm, quoted.totalCbm) || off(tot.kg, quoted.totalActual)) && (
         <p className="hint houses-off-note">The houses don't add up to the quoted cargo yet (orange totals).</p>
+      )}
+      {addingFor != null && (
+        <AddShipperModal
+          busy={saveShipper.isPending}
+          withAddress
+          hint={`Saved as a shipper of ${job.client?.company ?? "this customer"}, so it's on their customer record and portal too.`}
+          onSave={(v) => void onAddShipper(v)}
+          onClose={() => setAddingFor(null)}
+        />
+      )}
+      {receiving && (
+        <ReceiptEditModal
+          receipt={null}
+          defaults={{
+            client_id: job.client_id,
+            job_id: job.id,
+            house_id: receiving.id,
+            supplier_id: receiving.supplier_id,
+            ...(hubsQ.data?.[0] ? { warehouse_id: hubsQ.data[0].warehouse_id } : {}),
+            inbound_ref: receiving.house_no,
+            customer_reference: job.po_no,
+            description: receiving.commodity,
+            pieces: Number(receiving.pieces) || 0,
+            gross_kg: Number(receiving.gross_kg) || 0,
+            volume_cbm: Number(receiving.volume_cbm) || 0,
+          }}
+          onClose={() => setReceiving(null)}
+          onSaved={(id) => {
+            setReceiving(null);
+            navigate(`/wms/receipts/${id}`);
+          }}
+        />
       )}
     </div>
   );

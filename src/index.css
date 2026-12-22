@@ -17608,3 +17608,13 @@ select.job-owner {
 .status-filter-row.none span {
   color: var(--muted);
 }
+
+/* Houses on a master: Receive, or put an existing receipt on the house */
+.houses-wh {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.houses-table .houses-wh select {
+  width: 104px;
+}

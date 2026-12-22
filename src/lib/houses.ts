@@ -88,7 +88,32 @@ export function useSaveJobHouse() {
         );
       }
     },
-    onSuccess: (_r, v) => qc.invalidateQueries({ queryKey: ["job_houses", v.jobId] }),
+    // Every house list: this shipment, Masters & Houses, Motion WMS expected cargo.
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["job_houses"] }),
+  });
+}
+
+export interface HouseReceipt {
+  id: string;
+  receipt_no: string;
+  house_id: string | null;
+  images: number;
+}
+/** The shipment's warehouse receipts with their house and number of photos. */
+export function useHouseReceipts(jobId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["wms", "house-receipts", jobId],
+    enabled,
+    queryFn: async (): Promise<HouseReceipt[]> => {
+      const rows = unwrap(
+        await supabase
+          .from("wms_receipts")
+          .select("id, receipt_no, house_id, images:wms_receipt_images(count)")
+          .eq("job_id", jobId)
+          .order("received_at"),
+      ) as unknown as { id: string; receipt_no: string; house_id: string | null; images: { count: number }[] }[];
+      return rows.map((r) => ({ ...r, images: r.images[0]?.count ?? 0 }));
+    },
   });
 }
 
@@ -272,8 +297,13 @@ export function useMastersBoard() {
 export function useAssignReceiptHouse() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (v: { receiptId: string; houseId: string | null }) =>
-      unwrap(await supabase.from("wms_receipts").update({ house_id: v.houseId }).eq("id", v.receiptId)),
+    mutationFn: async (v: { receiptId: string; houseId: string | null; supplierId?: string | null }) =>
+      unwrap(
+        await supabase
+          .from("wms_receipts")
+          .update({ house_id: v.houseId, ...(v.supplierId ? { supplier_id: v.supplierId } : {}) })
+          .eq("id", v.receiptId),
+      ),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["job_houses"] });
       qc.invalidateQueries({ queryKey: ["wms"] });
