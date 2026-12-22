@@ -731,6 +731,11 @@ export async function listJobs(): Promise<Job[]> {
   });
 }
 
+/** One shipment as the board has it (customer and shipper included). */
+export async function getJob(id: string): Promise<Job | null> {
+  return unwrap<Job | null>(await supabase.from("jobs").select(JOB_SELECT).eq("id", id).maybeSingle());
+}
+
 /** Inline field edits on the Active Jobs board (empty string -> null). */
 export async function updateJob(id: string, patch: JobPatch): Promise<void> {
   const clean: Record<string, unknown> = {};

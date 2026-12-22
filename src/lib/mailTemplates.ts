@@ -419,7 +419,7 @@ export function signatureText(html: string): string {
 }
 
 /** Append the saved signature to a built email (both parts). */
-function withSignature(mail: BuiltEmail, signatureHtml?: string | null): BuiltEmail {
+export function withSignature(mail: BuiltEmail, signatureHtml?: string | null): BuiltEmail {
   const sig = signatureHtml?.trim();
   if (!sig) return mail;
   return {
