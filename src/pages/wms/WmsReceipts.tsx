@@ -32,6 +32,7 @@ import {
   daysBetween,
   packageTotals,
   qty,
+  useReceiptExtras,
   useWmsMoves,
   useWmsMutation,
   useWmsReceipts,
@@ -62,6 +63,7 @@ export default function WmsReceipts() {
   const { toast, error } = useToast();
   const receiptsQ = useWmsReceipts();
   const movesQ = useWmsMoves();
+  const extras = useReceiptExtras().data;
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<StatusFilter>("stock");
   const [whId, setWhId] = useState("");
@@ -107,13 +109,15 @@ export default function WmsReceipts() {
         r.customer_reference,
         lk.clientName(r.client_id),
         lk.jobRef(r.job_id),
+        lk.supplier(r.supplier_id)?.company,
+        extras?.get(r.id)?.house_no,
         skus,
       ]
         .join(" ")
         .toLowerCase()
         .includes(q);
     });
-  }, [rows, search, status, whId, lk]);
+  }, [rows, search, status, whId, lk, extras]);
 
   const sel = useRowSelection(rows, filtered);
 
@@ -140,6 +144,14 @@ export default function WmsReceipts() {
     { key: "no", header: "Receipt No", width: 110, render: (r) => <b>{r.receipt_no}</b>, sortValue: (r) => r.receipt_no },
     { key: "date", header: "Received", width: 100, render: (r) => formatDate(r.received_at), sortValue: (r) => r.received_at },
     { key: "client", header: "Customer", width: 180, render: (r) => lk.clientName(r.client_id), sortValue: (r) => lk.clientName(r.client_id) },
+    {
+      key: "shipper",
+      header: "Shipper",
+      width: 190,
+      placeAfter: "client",
+      render: (r) => lk.supplier(r.supplier_id)?.company ?? "-",
+      sortValue: (r) => lk.supplier(r.supplier_id)?.company ?? "",
+    },
     { key: "job", header: "Shipment", width: 110, render: (r) => lk.jobRef(r.job_id), sortValue: (r) => lk.jobRef(r.job_id) },
     { key: "wh", header: "Warehouse", width: 90, render: (r) => lk.whCode(r.warehouse_id) },
     { key: "bay", header: "Location", width: 120, render: (r) => baysOf(r.id) || "—" },
@@ -179,6 +191,43 @@ export default function WmsReceipts() {
       sortValue: (r) => daysBetween(r.received_at, new Date()),
     },
     { key: "status", header: "Status", width: 170, render: (r) => <ReceiptStatusBadge status={r.status} warehouse={lk.whCode(r.warehouse_id)} /> },
+    // Extra columns, off until ticked in Table settings.
+    { key: "house", header: "House No", width: 120, render: (r) => extras?.get(r.id)?.house_no || "-", sortValue: (r) => extras?.get(r.id)?.house_no ?? "", defaultHidden: true },
+    { key: "images", header: "Images", width: 70, render: (r) => extras?.get(r.id)?.images ?? 0, sortValue: (r) => extras?.get(r.id)?.images ?? 0, defaultHidden: true },
+    { key: "custref", header: "Customer reference", width: 140, render: (r) => r.customer_reference || "-", sortValue: (r) => r.customer_reference ?? "", defaultHidden: true },
+    { key: "marks", header: "Marks & numbers", width: 150, render: (r) => r.marks || "-", sortValue: (r) => r.marks ?? "", defaultHidden: true },
+    { key: "pkgtype", header: "Package type", width: 110, render: (r) => r.package_type || "-", sortValue: (r) => r.package_type ?? "", defaultHidden: true },
+    {
+      key: "dims",
+      header: "L × W × H (cm)",
+      width: 190,
+      render: (r) =>
+        r.packages
+          .filter((p) => Number(p.length_cm) || Number(p.width_cm) || Number(p.height_cm))
+          .map((p) => `${p.qty} @ ${qty(Number(p.length_cm))} × ${qty(Number(p.width_cm))} × ${qty(Number(p.height_cm))}`)
+          .join(", ") || "-",
+      defaultHidden: true,
+    },
+    { key: "pallets", header: "Pallets", width: 70, render: (r) => r.pallets, sortValue: (r) => r.pallets, defaultHidden: true },
+    { key: "onkg", header: "On hand kg", width: 90, render: (r) => qty(r.on_hand_kg), sortValue: (r) => r.on_hand_kg, defaultHidden: true },
+    { key: "oncbm", header: "On hand CBM", width: 100, render: (r) => qty(r.on_hand_cbm, 3), sortValue: (r) => r.on_hand_cbm, defaultHidden: true },
+    { key: "haz", header: "Hazardous", width: 90, render: (r) => (r.hazardous ? <span className="wms-warn">Yes</span> : "No"), sortValue: (r) => (r.hazardous ? 1 : 0), defaultHidden: true },
+    { key: "condnotes", header: "Condition notes", width: 180, render: (r) => r.condition_notes || "-", sortValue: (r) => r.condition_notes ?? "", defaultHidden: true },
+    { key: "deliveredby", header: "Delivered by", width: 140, render: (r) => r.delivered_by || "-", sortValue: (r) => r.delivered_by ?? "", defaultHidden: true },
+    { key: "vehicle", header: "Vehicle reg", width: 110, render: (r) => r.vehicle_reg || "-", sortValue: (r) => r.vehicle_reg ?? "", defaultHidden: true },
+    { key: "driver", header: "Driver", width: 120, render: (r) => r.driver_name || "-", sortValue: (r) => r.driver_name ?? "", defaultHidden: true },
+    { key: "receivedby", header: "Received by", width: 130, render: (r) => lk.person(r.received_by), sortValue: (r) => lk.person(r.received_by), defaultHidden: true },
+    { key: "checkedby", header: "Checked by", width: 130, render: (r) => lk.person(r.checked_by), sortValue: (r) => lk.person(r.checked_by), defaultHidden: true },
+    { key: "lastout", header: "Last released", width: 100, render: (r) => (r.last_out_at ? formatDate(r.last_out_at) : "-"), sortValue: (r) => r.last_out_at ?? "", defaultHidden: true },
+    { key: "mode", header: "Mode", width: 140, render: (r) => lk.job(r.job_id)?.mode || "-", sortValue: (r) => lk.job(r.job_id)?.mode ?? "", defaultHidden: true },
+    { key: "origin", header: "Origin", width: 100, render: (r) => lk.job(r.job_id)?.origin || "-", sortValue: (r) => lk.job(r.job_id)?.origin ?? "", defaultHidden: true },
+    { key: "dest", header: "Destination", width: 100, render: (r) => lk.job(r.job_id)?.destination || "-", sortValue: (r) => lk.job(r.job_id)?.destination ?? "", defaultHidden: true },
+    { key: "etd", header: "ETD", width: 100, render: (r) => (lk.job(r.job_id)?.etd ? formatDate(lk.job(r.job_id)?.etd) : "-"), sortValue: (r) => lk.job(r.job_id)?.etd ?? "", defaultHidden: true },
+    { key: "eta", header: "ETA", width: 100, render: (r) => (lk.job(r.job_id)?.eta ? formatDate(lk.job(r.job_id)?.eta) : "-"), sortValue: (r) => lk.job(r.job_id)?.eta ?? "", defaultHidden: true },
+    { key: "vessel", header: "Vessel", width: 140, render: (r) => lk.job(r.job_id)?.vessel_name || "-", sortValue: (r) => lk.job(r.job_id)?.vessel_name ?? "", defaultHidden: true },
+    { key: "mbl", header: "MBL / MAWB", width: 140, render: (r) => lk.job(r.job_id)?.awb_mbl || "-", sortValue: (r) => lk.job(r.job_id)?.awb_mbl ?? "", defaultHidden: true },
+    { key: "container", header: "Container No", width: 130, render: (r) => lk.job(r.job_id)?.container_no || "-", sortValue: (r) => lk.job(r.job_id)?.container_no ?? "", defaultHidden: true },
+    { key: "notes", header: "Notes", width: 220, render: (r) => r.notes || "-", sortValue: (r) => r.notes ?? "", defaultHidden: true },
   ];
 
   const bulkFields: BulkField[] = [
