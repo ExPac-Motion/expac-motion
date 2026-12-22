@@ -2,12 +2,11 @@
 // cargo, origin warehouse figures where checked in. Accepting opens the quote
 // with one packing list line per house; nothing changes until it is saved there.
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import Modal from "./Modal";
 import { ErrorNote, Loading } from "./common";
 import { useCan } from "../lib/hooks";
-import { addCargo, loadMasterCargo, NO_CARGO, packingFromHouses, type CargoTot } from "../lib/masterCargo";
+import { addCargo, NO_CARGO, packingFromHouses, useMasterCargo, type CargoTot } from "../lib/masterCargo";
 
 const fmt = (v: number, dp: number) => (Number(v.toFixed(dp)) || 0).toLocaleString("en-ZA", { minimumFractionDigits: dp, maximumFractionDigits: dp });
 const Figures = ({ t }: { t: CargoTot }) => (
@@ -40,11 +39,11 @@ export default function QuoteFromHouses({ jobId, quoteId, disabled }: { jobId: s
 
 function CompareModal({ jobId, quoteId, onClose }: { jobId: string; quoteId: string; onClose: () => void }) {
   const navigate = useNavigate();
-  const q = useQuery({ queryKey: ["job_houses", "master-cargo", jobId], queryFn: () => loadMasterCargo(jobId), staleTime: 0 });
+  const q = useMasterCargo(jobId);
   const d = q.data;
   const total = (d?.houses ?? []).reduce((t, h) => addCargo(t, h.counted), NO_CARGO);
   const diff = { pieces: total.pieces - (d?.quoted.pieces ?? 0), kg: total.kg - (d?.quoted.kg ?? 0), cbm: total.cbm - (d?.quoted.cbm ?? 0) };
-  const waiting = (d?.houses ?? []).filter((h) => h.receiptNos.length === 0);
+  const waiting = (d?.houses ?? []).filter((h) => h.receipts.length === 0);
   return (
     <Modal
       title={`Update quote from houses${d ? `, ${d.reference}` : ""}`}
@@ -89,7 +88,7 @@ function CompareModal({ jobId, quoteId, onClose }: { jobId: string; quoteId: str
                       <b>{h.house_no}</b>
                     </td>
                     <td>{h.supplier ?? <span className="hint">Not set</span>}</td>
-                    <td>{h.receiptNos.length ? `Origin warehouse, ${h.receiptNos.join(", ")}` : "Declared, not received at origin"}</td>
+                    <td>{h.receipts.length ? `Origin warehouse, ${h.receipts.map((r) => r.receipt_no).join(", ")}` : "Declared, not received at origin"}</td>
                     <Figures t={h.counted} />
                   </tr>
                 ))}

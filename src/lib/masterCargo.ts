@@ -3,6 +3,7 @@
 // cargo: the same goods are booked in again at the destination hub, so adding
 // every receipt would count them twice. Used by Masters & Houses, the
 // shipment's Motion WMS tab and "Update quote from houses".
+import { useQuery } from "@tanstack/react-query";
 import { packingTotals, volumetricFactor } from "./calc";
 import { supabase } from "./supabase";
 import type { PackingItem } from "./types";
@@ -65,9 +66,21 @@ export interface MasterCargoHouse {
   house_no: string;
   supplier: string | null;
   declared: CargoTot;
+  /** A house shipment (0223) is a shipment of its own; the rest are supplier houses (0164). */
+  kind: "supplier" | "shipment";
   /** Receipts at the origin warehouse, [] = not received there yet. */
-  receiptNos: string[];
+  receipts: { id: string; receipt_no: string }[];
+  received: CargoTot;
   counted: CargoTot;
+}
+/** Cargo the shipment had before it became a master: it is a house too. */
+export interface OriginalCargo {
+  supplier_id: string | null;
+  supplier: string | null;
+  commodity: string | null;
+  cargo: CargoTot;
+  /** Its warehouse receipts, which go onto the house with it. */
+  receipts: { id: string; receipt_no: string }[];
 }
 export interface MasterCargo {
   reference: string;
@@ -76,9 +89,12 @@ export interface MasterCargo {
   houses: MasterCargoHouse[];
   /** Receipts on the master that aren't on a house, so not counted. */
   loose: string[];
+  /** Not a house yet, one per shipper; from the receipts not on a house, or
+   *  the quoted cargo while the master has no houses at all. */
+  original: OriginalCargo[];
 }
 
-type Receipt = CargoReceipt & { receipt_no: string; job_id: string; house_id: string | null };
+type Receipt = CargoReceipt & { id: string; receipt_no: string; job_id: string; house_id: string | null; supplier_id: string | null; description: string | null; supplier: { company: string } | null };
 
 function ok<T>(r: { data: unknown; error: { message: string } | null }): T {
   if (r.error) throw new Error(r.error.message);
@@ -88,18 +104,18 @@ function ok<T>(r: { data: unknown; error: { message: string } | null }): T {
 /** Everything "Update quote from houses" needs, read fresh. */
 export async function loadMasterCargo(jobId: string): Promise<MasterCargo> {
   const [jobR, supR, shipR] = await Promise.all([
-    supabase.from("jobs").select("id, reference, mode, quote_id, invoiced_at").eq("id", jobId).single(),
+    supabase.from("jobs").select("id, reference, mode, quote_id, invoiced_at, supplier_id, supplier:suppliers(company), quote:quotes!jobs_quote_id_fkey(commodity)").eq("id", jobId).single(),
     supabase.from("job_houses").select("id, house_no, pieces, gross_kg, volume_cbm, supplier:suppliers(company)").eq("job_id", jobId).order("position"),
     supabase.from("jobs").select("id, reference, house_no, mode, quote_id, supplier:suppliers(company)").eq("master_job_id", jobId).order("house_position"),
   ]);
-  const job = ok<{ id: string; reference: string; mode: string; quote_id: string | null; invoiced_at: string | null }>(jobR);
+  const job = ok<{ id: string; reference: string; mode: string; quote_id: string | null; invoiced_at: string | null; supplier_id: string | null; supplier: { company: string } | null; quote: { commodity: string | null } | null }>(jobR);
   const own = ok<{ id: string; house_no: string; pieces: number; gross_kg: number; volume_cbm: number; supplier: { company: string } | null }[]>(supR);
   const ships = ok<{ id: string; reference: string; house_no: string | null; mode: string; quote_id: string | null; supplier: { company: string } | null }[]>(shipR);
 
   const jobIds = [job.id, ...ships.map((s) => s.id)];
   const quoteIds = [job.quote_id, ...ships.map((s) => s.quote_id)].filter((x): x is string => !!x);
   const [recR, packR, hubs] = await Promise.all([
-    supabase.from("wms_receipts").select("receipt_no, job_id, house_id, warehouse_id, received_at, pieces, gross_kg, volume_cbm").in("job_id", jobIds),
+    supabase.from("wms_receipts").select("id, receipt_no, job_id, house_id, supplier_id, description, warehouse_id, received_at, pieces, gross_kg, volume_cbm, supplier:suppliers(company)").in("job_id", jobIds),
     supabase.from("packing_list_items").select("*").in("quote_id", quoteIds),
     originHubs(jobIds),
   ]);
@@ -110,18 +126,45 @@ export async function loadMasterCargo(jobId: string): Promise<MasterCargo> {
     const t = packingTotals(quoteId ? packing.filter((p) => p.quote_id === quoteId) : [], volumetricFactor(mode));
     return { pieces: t.qty, kg: t.totalActual, cbm: t.totalCbm };
   };
-  const house = (id: string, house_no: string, supplier: string | null, declared: CargoTot, rs: Receipt[], origin: string[]): MasterCargoHouse => {
+  const house = (kind: MasterCargoHouse["kind"], id: string, house_no: string, supplier: string | null, declared: CargoTot, rs: Receipt[], origin: string[]): MasterCargoHouse => {
     const at = originReceipts(rs, origin);
-    return { id, house_no, supplier, declared, receiptNos: at.map((r) => r.receipt_no), counted: countedCargo(declared, sumReceipts(at)) };
+    const received = sumReceipts(at);
+    return {
+      kind,
+      id,
+      house_no,
+      supplier,
+      declared,
+      receipts: at.map((r) => ({ id: r.id, receipt_no: r.receipt_no })),
+      received,
+      counted: countedCargo(declared, received),
+    };
   };
   const masterOrigin = originOf(job.id);
+  const loose = receipts.filter((r) => r.job_id === job.id && !r.house_id);
+  const quoted = quotedOf(job.quote_id, job.mode);
+  const shippers = [...new Set(loose.map((r) => r.supplier_id ?? job.supplier_id))];
+  const original: OriginalCargo[] = shippers.map((supplier_id) => {
+    const rs = loose.filter((r) => (r.supplier_id ?? job.supplier_id) === supplier_id);
+    const at = originReceipts(rs, masterOrigin);
+    return {
+      supplier_id,
+      supplier: rs.find((r) => r.supplier)?.supplier?.company ?? job.supplier?.company ?? null,
+      commodity: rs[0].description || job.quote?.commodity || null,
+      cargo: sumReceipts(at.length ? at : originReceipts(rs, [])),
+      receipts: rs.map((r) => ({ id: r.id, receipt_no: r.receipt_no })),
+    };
+  });
+  if (!original.length && !own.length && !ships.length && (quoted.pieces || quoted.kg))
+    original.push({ supplier_id: job.supplier_id, supplier: job.supplier?.company ?? null, commodity: job.quote?.commodity ?? null, cargo: quoted, receipts: [] });
   return {
     reference: job.reference,
     invoiced: !!job.invoiced_at,
-    quoted: quotedOf(job.quote_id, job.mode),
+    quoted,
     houses: [
       ...own.map((h) =>
         house(
+          "supplier",
           h.id,
           h.house_no,
           h.supplier?.company ?? null,
@@ -133,6 +176,7 @@ export async function loadMasterCargo(jobId: string): Promise<MasterCargo> {
       ...ships.map((s) => {
         const origin = originOf(s.id);
         return house(
+          "shipment",
           s.id,
           s.house_no ?? s.reference,
           s.supplier?.company ?? null,
@@ -142,9 +186,14 @@ export async function loadMasterCargo(jobId: string): Promise<MasterCargo> {
         );
       }),
     ],
-    loose: receipts.filter((r) => r.job_id === job.id && !r.house_id).map((r) => r.receipt_no),
+    loose: loose.map((r) => r.receipt_no),
+    original,
   };
 }
+
+/** Under ["job_houses"], so saving a house refreshes it. */
+export const useMasterCargo = (jobId: string) =>
+  useQuery({ queryKey: ["job_houses", "master-cargo", jobId], queryFn: () => loadMasterCargo(jobId), staleTime: 0 });
 
 const round = (v: number, dp: number) => Math.round(v * 10 ** dp) / 10 ** dp;
 
