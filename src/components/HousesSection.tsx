@@ -19,6 +19,7 @@ import {
 } from "../lib/houses";
 import { useJobHubs } from "../lib/wmsSync";
 import { ReceiptEditModal } from "../pages/wms/WmsReceipts";
+import QuoteFromHouses from "./QuoteFromHouses";
 import AddShipperModal, { type NewShipper } from "./AddShipperModal";
 import type { Job } from "../lib/types";
 
@@ -172,6 +173,7 @@ export default function HousesSection({ job }: { job: Job }) {
         <span style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
           {(housesQ.data ?? []).length > 0 && (
             <>
+              <QuoteFromHouses jobId={job.id} quoteId={job.quote_id} disabled={dirty} />
               <a className="btn outline btn-sm" href={`/jobs/${job.id}/houses/print/house`} target="_blank" rel="noopener">
                 Print {bill}s
               </a>

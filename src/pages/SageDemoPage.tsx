@@ -166,6 +166,7 @@ export function SageDemoSeed({ children }: { children: ReactNode }) {
           { id: "job-h2", reference: "SEA161009", mode: "Sea Freight (LCL)", milestone: "Booked", shipment_status: "Received", etd: day(6), eta: day(34), awb_mbl: "MEDUNB998877", container_no: null, client_id: CLIENT, po_no: null, ops_completed_at: null, client: { id: CLIENT, company: "Connell Investment Holdings", email: "gilbert@connell.co.za" }, quote_id: "q-h2", shipment_kind: "house", master_job_id: "job-x", house_no: "HBL161005-2", house_position: 2, supplier: { id: "s4", company: "Chongqin GAO Import And Export Trading Co., Ltd", email: null, contact: null } },
         ],
         shipDocs: [{ id: "sd1", job_id: "job-h1", doc_type: "Commercial Invoice" }],
+        origins: [],
       });
     }
     seed(["my_job_houses", "job-2"], [

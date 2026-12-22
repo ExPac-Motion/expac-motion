@@ -29,6 +29,8 @@ import {
   type BoardReceipt,
   type BoardShipJob,
 } from "../../lib/houses";
+import { addCargo as addTot, countedCargo, NO_CARGO as ZERO, originReceipts, sumReceipts, type CargoTot as Tot } from "../../lib/masterCargo";
+import QuoteFromHouses from "../../components/QuoteFromHouses";
 import { useConvertSupplierHouses, useSetClearance, useSetMaster } from "../../lib/masters";
 import { useJobs } from "../../lib/hooks";
 import { MasterConsolLink } from "./MasterLink";
@@ -55,7 +57,9 @@ const FILTERS: [Filter, string][] = [
 interface HouseView {
   h: BoardHouse;
   receipts: BoardReceipt[];
-  recv: { pieces: number; kg: number; cbm: number };
+  /** Received at the origin warehouse, the only one that counts. */
+  recv: Tot;
+  atOrigin: BoardReceipt[];
   have: string[];
   missing: string[];
   status: ReturnType<typeof houseStatus>;
@@ -68,16 +72,14 @@ interface HouseView {
 interface ShipView {
   j: BoardShipJob;
   receipts: BoardReceipt[];
-  recv: { pieces: number; kg: number; cbm: number };
+  /** Received at the origin warehouse, the only one that counts. */
+  recv: Tot;
+  atOrigin: BoardReceipt[];
   declared: { pieces: number; kg: number; cbm: number };
   have: string[];
   missing: string[];
   received: boolean;
 }
-
-type Tot = { pieces: number; kg: number; cbm: number };
-const ZERO: Tot = { pieces: 0, kg: 0, cbm: 0 };
-const addTot = (a: Tot, b: Tot): Tot => ({ pieces: a.pieces + b.pieces, kg: a.kg + b.kg, cbm: a.cbm + b.cbm });
 
 export default function MastersPage({ view = "masters" }: { view?: "masters" | "houses" }) {
   const boardQ = useMastersBoard();
@@ -92,8 +94,7 @@ export default function MastersPage({ view = "masters" }: { view?: "masters" | "
     if (!d) return [];
     const ships = d.ships ?? [];
     const shipDocs = d.shipDocs ?? [];
-    const sumReceipts = (rs: BoardReceipt[]): Tot =>
-      rs.reduce((t, r) => ({ pieces: t.pieces + Number(r.pieces || 0), kg: t.kg + Number(r.gross_kg || 0), cbm: t.cbm + Number(r.volume_cbm || 0) }), ZERO);
+    const originOf = (jobId: string) => d.origins.filter((h) => h.job_id === jobId).map((h) => h.warehouse_id);
     const quotedOf = (quoteId: string | null, jobMode: string) => {
       const items = quoteId ? d.quoted.filter((q) => q.quote_id === quoteId) : [];
       return items.length ? packingTotals(items as never, volumetricFactor(jobMode)) : null;
@@ -110,9 +111,11 @@ export default function MastersPage({ view = "masters" }: { view?: "masters" | "
     return [...masterJobs.values()].map((job) => {
       const houses = byJob.get(job.id) ?? [];
       const types = docTypes(job.mode);
+      const masterOrigin = originOf(job.id);
       const views: HouseView[] = houses.map((h) => {
         const receipts = d.receipts.filter((r) => r.house_id === h.id);
-        const recv = sumReceipts(receipts);
+        const atOrigin = originReceipts(receipts, masterOrigin);
+        const recv = sumReceipts(atOrigin);
         const docs: BoardDoc[] = d.docs.filter((x) => x.house_id === h.id);
         const have = types.filter((t) => docs.some((x) => x.doc_type === t));
         const missing = types.filter((t) => !have.includes(t));
@@ -121,6 +124,7 @@ export default function MastersPage({ view = "masters" }: { view?: "masters" | "
           h,
           receipts,
           recv,
+          atOrigin,
           have,
           missing,
           status,
@@ -133,13 +137,16 @@ export default function MastersPage({ view = "masters" }: { view?: "masters" | "
         .sort((a, b) => (a.house_position ?? 0) - (b.house_position ?? 0))
         .map((j) => {
           const receipts = d.receipts.filter((r) => r.job_id === j.id);
+          const origin = originOf(j.id);
+          const atOrigin = originReceipts(receipts, origin.length ? origin : masterOrigin);
           const q = quotedOf(j.quote_id, j.mode);
           const docs = shipDocs.filter((x) => x.job_id === j.id);
           const have = types.filter((t) => docs.some((x) => x.doc_type === t));
           return {
             j,
             receipts,
-            recv: sumReceipts(receipts),
+            recv: sumReceipts(atOrigin),
+            atOrigin,
             declared: q ? { pieces: q.qty, kg: q.totalActual, cbm: q.totalCbm } : ZERO,
             have,
             missing: types.filter((t) => !have.includes(t)),
@@ -151,12 +158,12 @@ export default function MastersPage({ view = "masters" }: { view?: "masters" | "
         ...views.map((v) => ({ pieces: Number(v.h.pieces || 0), kg: Number(v.h.gross_kg || 0), cbm: Number(v.h.volume_cbm || 0) })),
         ...shipViews.map((v) => v.declared),
       ].reduce(addTot, ZERO);
-      // What the customer is billed on: received figures once checked in, declared before.
+      // The houses' cargo: origin warehouse figures once checked in, declared before.
       const billed = [
-        ...views.map((v) => (v.receipts.length ? v.recv : { pieces: Number(v.h.pieces || 0), kg: Number(v.h.gross_kg || 0), cbm: Number(v.h.volume_cbm || 0) })),
-        ...shipViews.map((v) => (v.receipts.length ? v.recv : v.declared)),
+        ...views.map((v) => countedCargo({ pieces: Number(v.h.pieces || 0), kg: Number(v.h.gross_kg || 0), cbm: Number(v.h.volume_cbm || 0) }, v.recv)),
+        ...shipViews.map((v) => countedCargo(v.declared, v.recv)),
       ].reduce(addTot, ZERO);
-      const allChecked = views.every((v) => v.receipts.length > 0) && shipViews.every((v) => v.receipts.length > 0);
+      const allChecked = views.every((v) => v.atOrigin.length > 0) && shipViews.every((v) => v.atOrigin.length > 0);
       const unassigned = views.length ? d.receipts.filter((r) => r.job_id === job.id && !r.house_id) : [];
       return { job, views, shipViews, quoted, declared, billed, allChecked, unassigned };
     });
@@ -228,7 +235,7 @@ export default function MastersPage({ view = "masters" }: { view?: "masters" | "
         hint={
           view === "houses"
             ? "Every house: a shipment under a master (HBL / HAWB + master number), or a supplier house of a master. Change a house's master here."
-            : "Master shipments and their houses. The customer is billed on the master: its houses' cargo, received figures once checked in. Make houses on Active Shipments › Consolidate or on the shipment."
+            : "Master shipments and their houses. The customer is billed on the master's quote; Update quote from houses puts the houses' cargo in it, as received at the origin warehouse. Make houses on Active Shipments › Consolidate or on the shipment."
         }
       />
 
@@ -313,6 +320,7 @@ export default function MastersPage({ view = "masters" }: { view?: "masters" | "
                   {job.eta ? ` · ETA ${formatDate(job.eta)}` : ""}
                 </span>
                 <span className="ms-status">{statusLabel(job.shipment_status, job.mode) || job.milestone}</span>
+                {total > 0 && <QuoteFromHouses jobId={job.id} quoteId={job.quote_id} />}
                 <MasterTools job={job} legacy={views} />
                 {views.length > 0 && (
                   <>
@@ -364,7 +372,7 @@ export default function MastersPage({ view = "masters" }: { view?: "masters" | "
                   <b>
                     Master {f0(billed.pieces)} pcs · {f2(billed.kg)} kg · {f3(billed.cbm)} CBM
                   </b>{" "}
-                  <span className="hint">{allChecked ? "(all received)" : "(received where checked in, else declared)"}</span>
+                  <span className="hint">{allChecked ? "(all received at origin)" : "(received at origin where checked in, else declared)"}</span>
                 </span>
               </div>
               {unassigned.length > 0 && <UnassignedReceipts receipts={unassigned} views={views} reference={job.reference} />}
@@ -485,8 +493,8 @@ function MasterTools({ job, legacy }: { job: MasterJob; legacy: HouseView[] }) {
 
 /** A house shipment's row on its master's card. */
 function ShipHouseRow({ v, types }: { v: ShipView; types: string[] }) {
-  const { j, receipts, recv, declared, have } = v;
-  const diff = receipts.length > 0 && declared.pieces > 0 && (recv.pieces !== declared.pieces || off(recv.kg, declared.kg) || off(recv.cbm, declared.cbm));
+  const { j, receipts, atOrigin, recv, declared, have } = v;
+  const diff = atOrigin.length > 0 && declared.pieces > 0 && (recv.pieces !== declared.pieces || off(recv.kg, declared.kg) || off(recv.cbm, declared.cbm));
   return (
     <tr>
       <td className="nowrap">
@@ -498,7 +506,7 @@ function ShipHouseRow({ v, types }: { v: ShipView; types: string[] }) {
       <td className={diff ? "ms-diff" : undefined}>
         {receipts.length > 0 ? (
           <>
-            <CargoFigures pieces={recv.pieces} kg={recv.kg} cbm={recv.cbm} />
+            <ReceivedFigures at={atOrigin} recv={recv} />
             <div className="hint">{receipts.map((r) => r.receipt_no).join(", ")}</div>
           </>
         ) : (
@@ -554,7 +562,7 @@ function AllHousesRow({ master, ship, legacy, masters }: { master: MasterJob; sh
       <td className="ms-supplier">{master.client?.company ?? "—"}</td>
       <td className="ms-supplier">{supplier ?? <span className="hint">Not set</span>}</td>
       <td>{declared.pieces || declared.kg ? <CargoFigures pieces={declared.pieces} kg={declared.kg} cbm={declared.cbm} /> : <span className="hint">—</span>}</td>
-      <td>{receipts.length ? <CargoFigures pieces={recv.pieces} kg={recv.kg} cbm={recv.cbm} /> : <span className="hint">Not received</span>}</td>
+      <td>{receipts.length ? <ReceivedFigures at={ship ? ship.atOrigin : legacy!.atOrigin} recv={recv} /> : <span className="hint">Not received</span>}</td>
       <td className="nowrap">
         {types.map((t) => (
           <span key={t} className={`ms-doc${have.includes(t) ? " on" : ""}`} title={`${t}: ${have.includes(t) ? "on file" : "missing"}`}>
@@ -665,6 +673,11 @@ function UnassignedReceipts({ receipts, views, reference }: { receipts: BoardRec
 }
 
 /** Pieces / kg / CBM, one line each, so the columns line up. */
+/** What the origin warehouse measured; a receipt only at the destination isn't counted. */
+function ReceivedFigures({ at, recv }: { at: BoardReceipt[]; recv: Tot }) {
+  return at.length ? <CargoFigures {...recv} /> : <span className="hint">Not received at origin</span>;
+}
+
 function CargoFigures({ pieces, kg, cbm }: { pieces: number; kg: number; cbm: number }) {
   return (
     <div className="ms-fig">
@@ -725,10 +738,10 @@ function ReceivedAt({ value, onChange }: { value: string | null | undefined; onC
 function HouseRow({ v, types, onAsk }: { v: HouseView; types: string[]; onAsk: () => void }) {
   const { error } = useToast();
   const upd = useUpdateHouseSteps();
-  const { h, receipts, recv, have, missing, status } = v;
+  const { h, receipts, atOrigin, recv, have, missing, status } = v;
   const step = (patch: Parameters<typeof upd.mutate>[0]["patch"]) =>
     upd.mutate({ id: h.id, patch }, { onError: (e) => error(e.message) });
-  const diff = receipts.length > 0 && (recv.pieces !== Number(h.pieces) || off(recv.kg, Number(h.gross_kg)) || off(recv.cbm, Number(h.volume_cbm)));
+  const diff = atOrigin.length > 0 && (recv.pieces !== Number(h.pieces) || off(recv.kg, Number(h.gross_kg)) || off(recv.cbm, Number(h.volume_cbm)));
   return (
     <tr>
       <td className="nowrap">
@@ -742,7 +755,7 @@ function HouseRow({ v, types, onAsk }: { v: HouseView; types: string[]; onAsk: (
       <td className={diff ? "ms-diff" : undefined}>
         {receipts.length > 0 ? (
           <>
-            <CargoFigures pieces={recv.pieces} kg={recv.kg} cbm={recv.cbm} />
+            <ReceivedFigures at={atOrigin} recv={recv} />
             <div className="hint">{receipts.map((r) => r.receipt_no).join(", ")}</div>
           </>
         ) : v.received ? (
