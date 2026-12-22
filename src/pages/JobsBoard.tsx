@@ -25,6 +25,7 @@ import {
   useRowSelection,
   SearchInput,
 } from "../components/common";
+import StatusFilter from "./shipments/StatusFilter";
 import { useToast } from "../components/Toast";
 import {
   useCreateJob,
@@ -551,8 +552,10 @@ export default function JobsBoard({ mode }: { mode: BoardMode }) {
   const { closeAndReturn } = useDeepLinkReturn();
   const search = params.get("q") ?? "";
   const setSearch = (v: string) => setParam("q", v);
-  const statusPick = params.get("status") ?? "";
-  const setStatusPick = (v: string) => setParam("status", v);
+  // One or more statuses, "|" between them (?status=Arrived|In Transit).
+  const statusParam = params.get("status") ?? "";
+  const statusPicks = statusParam ? statusParam.split("|") : [];
+  const setStatusPicks = (v: string[]) => setParam("status", v.join("|"));
   const [toolsSlot, setToolsSlot] = useState<HTMLDivElement | null>(null);
   // The record filter (At risk, chips from Control Tower) is in the address
   // too (?f=), so Back keeps it.
@@ -735,12 +738,11 @@ export default function JobsBoard({ mode }: { mode: BoardMode }) {
   for (const k of statusCounts.keys())
     if (k !== "__none" && !stepList.includes(k))
       statusOpts.push({ value: k, label: k, test: (j) => j.shipment_status === k });
-  const pickOpt = statusOpts.find((o) => o.value === statusPick);
+  if (mode !== "completed") statusOpts.push({ value: "__none", label: "No status", test: (j) => !j.shipment_status });
+  const pickTests = statusPicks.map((v) => statusOpts.find((o) => o.value === v)?.test ?? ((j: Job) => j.shipment_status === v));
+  const pickLabels = statusPicks.map((v) => statusOpts.find((o) => o.value === v)?.label ?? v.split("::").pop() ?? v);
   const modeRows = stageRows
-    .filter((j) =>
-      !statusPick ||
-      (statusPick === "__none" ? !j.shipment_status : pickOpt ? pickOpt.test(j) : j.shipment_status === statusPick),
-    )
+    .filter((j) => pickTests.length === 0 || pickTests.some((t) => t(j)))
     .filter((j) => matchesModeTab(j.mode, modeTab))
     .filter(
       (j) =>
@@ -1364,22 +1366,14 @@ export default function JobsBoard({ mode }: { mode: BoardMode }) {
         }
         filters={
           <>
-          <select
-            value={statusPick}
-            onChange={(e) => setStatusPick(e.target.value)}
-            aria-label="Filter by status"
-            title="Show only shipments with this status"
-            className={statusPick ? "status-pick-on" : undefined}
-            style={{ width: "auto" }}
-          >
-            <option value="">All statuses ({stageRows.filter((x) => matchesModeTab(x.mode, modeTab)).length})</option>
-            {statusOpts.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label} ({tabRows.filter(o.test).length})
-              </option>
-            ))}
-            {mode !== "completed" && <option value="__none">No status ({statusCounts.get("__none") ?? 0})</option>}
-          </select>
+          <StatusFilter
+            options={statusOpts.map((o) => ({ value: o.value, label: o.label, count: tabRows.filter(o.test).length }))}
+            total={tabRows.length}
+            picked={statusPicks}
+            pickedLabels={pickLabels}
+            pickedCount={tabRows.filter((j) => pickTests.some((t) => t(j))).length}
+            onChange={setStatusPicks}
+          />
           <select
             value={partnerPick}
             onChange={(e) => setPartnerPick(e.target.value)}
@@ -1494,8 +1488,8 @@ export default function JobsBoard({ mode }: { mode: BoardMode }) {
           <EmptyState>
             {q
               ? `No shipments match "${search.trim()}".`
-              : statusPick
-              ? `No shipments with status ${statusPick === "__none" ? "not set" : `"${pickOpt?.label ?? statusPick}"`} in this view.`
+              : statusPicks.length > 0
+              ? `No shipments with status ${pickLabels.join(" or ")} in this view.`
               : partnerPick
               ? `No shipments for ${pickName || "that supplier"} in this view.`
               : recordFilter
