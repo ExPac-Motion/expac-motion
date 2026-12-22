@@ -9222,6 +9222,9 @@ button.inbox-convo-item:hover {
 .pt-cal-ev.arr {
   border-left-color: var(--green);
 }
+.pt-cal-ev.del {
+  border-left-color: var(--amber);
+}
 .pt-cal-ev span {
   color: var(--muted);
 }

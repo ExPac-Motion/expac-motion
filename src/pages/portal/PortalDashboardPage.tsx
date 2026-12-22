@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../auth/AuthProvider";
 import { ErrorNote, Loading, PageHeader } from "../../components/common";
-import { useMyJobTracking, useMyJobs, useMyProfile } from "../../lib/hooks";
+import { useMyJobTracking, useMyJobs, useMyProfile, useMySuppliers } from "../../lib/hooks";
 import { formatDate, money, portCode } from "../../lib/format";
 import { DELIVERED_STATUS, type ClientJob } from "../../lib/types";
 import { WMS_STAGE_LABEL, greetingFor, portalQuoteStatus, usePortalQuotes, wmsStage } from "../../lib/portal";
@@ -364,6 +364,8 @@ function WarehousePanel({
   const j = useWmsJourney();
   const whQ = useWmsWarehouses();
   const movesQ = useWmsMoves();
+  const suppliersQ = useMySuppliers();
+  const shipperOf = (r: WmsReceipt) => suppliersQ.data?.find((s) => s.id === r.supplier_id)?.company;
   const accrued = useMemo(() => accruedThisMonth(whQ.data ?? [], receipts, movesQ.data ?? []), [whQ.data, receipts, movesQ.data]);
   const inStore = receipts.filter((r) => r.on_hand > 0);
   const preparing = inStore.filter((r) => wmsStage(r, j.tracker.get(r.id)) === "preparing").length;
@@ -424,8 +426,9 @@ function WarehousePanel({
                 const stage = wmsStage(r, t);
                 return (
                   <tr key={r.id} className="clickable" onClick={() => navigate("/portal/warehouse")} title={WMS_STAGE_LABEL[stage]}>
-                    <td>
+                    <td style={{ whiteSpace: "nowrap" }}>
                       <b>{r.receipt_no}</b>
+                      {shipperOf(r) && <span style={{ marginLeft: 8 }}>{shipperOf(r)}</span>}
                     </td>
                     <td>{formatDate(r.received_at)}</td>
                     <td>{r.description || "—"}</td>
@@ -510,7 +513,8 @@ function Donut({ parts, total }: { parts: { label: string; value: number; color:
   );
 }
 
-/** Week view: departures (ETD) and arrivals (ETA) per day. */
+/** Week view: departures (ETD), arrivals (ETA) and deliveries (the
+ *  provisional date, or the day it was delivered) per day. */
 function ShipmentCalendar({
   jobs,
   etaOf,
@@ -522,7 +526,7 @@ function ShipmentCalendar({
 }) {
   const navigate = useNavigate();
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
-  const [show, setShow] = useState<"all" | "dep" | "arr">("all");
+  const [show, setShow] = useState<"all" | "dep" | "arr" | "del">("all");
   const days = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(weekStart);
     d.setDate(d.getDate() + i);
@@ -546,6 +550,7 @@ function ShipmentCalendar({
               ["all", "All"],
               ["dep", "Departures"],
               ["arr", "Arrivals"],
+              ["del", "Deliveries"],
             ] as const
           ).map(([k, l]) => (
             <button key={k} type="button" className={show === k ? "active" : ""} onClick={() => setShow(k)}>
@@ -569,8 +574,12 @@ function ShipmentCalendar({
       <div className="pt-cal">
         {days.map((d) => {
           const key = iso(d);
-          const dep = show !== "arr" ? jobs.filter((j) => (etdOf(j) ?? "").slice(0, 10) === key) : [];
-          const arr = show !== "dep" ? jobs.filter((j) => (etaOf(j) ?? "").slice(0, 10) === key) : [];
+          const dep = show === "all" || show === "dep" ? jobs.filter((j) => (etdOf(j) ?? "").slice(0, 10) === key) : [];
+          const arr = show === "all" || show === "arr" ? jobs.filter((j) => (etaOf(j) ?? "").slice(0, 10) === key) : [];
+          const del =
+            show === "all" || show === "del"
+              ? jobs.filter((j) => ((isDone(j) && j.pod_delivered_at) || j.provisional_delivery_date || "").slice(0, 10) === key)
+              : [];
           return (
             <div key={key} className={`pt-cal-day${key === today ? " today" : ""}`}>
               <div className="pt-cal-head">
@@ -586,6 +595,12 @@ function ShipmentCalendar({
                 <button key={`a${j.id}`} type="button" className="pt-cal-ev arr" onClick={() => navigate(`/portal/shipments/${j.id}`)}>
                   <b>{j.reference}</b>
                   <span>Arriving at {j.destination || "destination"}</span>
+                </button>
+              ))}
+              {del.map((j) => (
+                <button key={`v${j.id}`} type="button" className="pt-cal-ev del" onClick={() => navigate(`/portal/shipments/${j.id}`)}>
+                  <b>{j.reference}</b>
+                  <span>{isDone(j) ? "Delivered" : "Provisional delivery"}</span>
                 </button>
               ))}
             </div>
