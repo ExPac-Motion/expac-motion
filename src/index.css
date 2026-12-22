@@ -17663,3 +17663,51 @@ select.job-owner {
   border: 1px solid var(--orange);
   border-radius: 10px;
 }
+
+/* Shipment documents: drag and drop */
+.doc-drop {
+  margin-bottom: 10px;
+  padding: 14px 16px;
+  border: 2px dashed var(--line);
+  border-radius: 10px;
+}
+.doc-drop.on {
+  border-color: var(--teal);
+  background: var(--teal-tint);
+}
+.doc-drop ul {
+  list-style: none;
+  margin: 10px 0;
+  padding: 0;
+}
+.doc-drop li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+}
+.doc-drop li select {
+  width: 230px;
+  flex: none;
+}
+.doc-drop-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.doc-drop-name em {
+  margin-left: 8px;
+  color: var(--orange-ink);
+  font-style: normal;
+}
+.doc-drop-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.doc-drop-foot .hint {
+  flex: 1;
+}

@@ -55,6 +55,7 @@ import {
   useDestinationAgents,
   useTransporters,
 } from "../lib/hooks";
+import DocumentDrop, { type DocumentDropHandle } from "./shipments/DocumentDrop";
 import ConsolidateModal from "./wms/ConsolidateModal";
 import { AddToMasterModal } from "./shipments/MasterLink";
 import { KIND_LABEL, kindOf } from "../lib/masters";
@@ -1736,6 +1737,7 @@ export function DocumentsSection({ job }: { job: Job }) {
   const del = useDeleteShipmentDocument();
   const { toast, error: toastError } = useToast();
   const fileInput = useRef<HTMLInputElement>(null);
+  const dropRef = useRef<DocumentDropHandle>(null);
   const [docType, setDocType] = useState<string>(DOCUMENT_TYPES[0]);
   const [visibleToClient, setVisibleToClient] = useState(false);
   const docTypes = useDocumentTypes();
@@ -1746,14 +1748,20 @@ export function DocumentsSection({ job }: { job: Job }) {
   const setDocHouse = useSetDocumentHouse();
   const [forHouse, setForHouse] = useState<string>("");
 
+  async function save(file: File, type: string) {
+    const doc = await upload.mutateAsync({ jobId: job.id, file, docType: type, visibleToClient });
+    if (forHouse && doc?.id) await setDocHouse.mutateAsync({ docId: doc.id, jobId: job.id, houseId: forHouse });
+    toast("Document uploaded");
+  }
+
   async function onPick(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
+    const files = [...(e.target.files ?? [])];
     e.target.value = "";
-    if (!file) return;
+    if (!files.length) return;
+    // Several at once: check the type of each first.
+    if (files.length > 1) return dropRef.current?.add(files);
     try {
-      const doc = await upload.mutateAsync({ jobId: job.id, file, docType, visibleToClient });
-      if (forHouse && doc?.id) await setDocHouse.mutateAsync({ docId: doc.id, jobId: job.id, houseId: forHouse });
-      toast("Document uploaded");
+      await save(files[0], docType);
     } catch (err) {
       toastError(err instanceof Error ? err.message : "Could not upload");
     }
@@ -1885,11 +1893,19 @@ export function DocumentsSection({ job }: { job: Job }) {
           <input
             ref={fileInput}
             type="file"
+            multiple
             style={{ display: "none" }}
             onChange={onPick}
           />
         </div>
       </div>
+      <DocumentDrop
+        ref={dropRef}
+        onUpload={save}
+        note={`${forHouse ? `For house ${houses.find((h) => h.id === forHouse)?.house_no}. ` : ""}${
+          visibleToClient ? "The customer will see these in the portal." : "The customer won't see these. Tick Visible to customer to share them."
+        }`}
+      />
       {isLoading ? (
         <Loading />
       ) : (data ?? []).length === 0 ? (
