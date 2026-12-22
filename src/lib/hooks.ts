@@ -163,7 +163,12 @@ export function useSaveSupplier() {
       input.id
         ? db.updateSupplier(input.id, input.values)
         : db.createSupplier(input.values),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["suppliers"] }),
+    // Shippers belong to a customer: refresh its Shippers list too.
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: ["suppliers"] }),
+        qc.invalidateQueries({ queryKey: ["customer"] }),
+      ]),
   });
 }
 export function useDeleteSupplier() {

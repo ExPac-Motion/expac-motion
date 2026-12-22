@@ -967,7 +967,7 @@ export function ReceiptEditModal({
               </button>
             </>
           )}
-          {f.job_id && !f.house_id && (
+          {f.job_id && !houseId && (
             <button type="button" className="link-btn" onClick={refreshFromPacking} disabled={refreshing}>
               {refreshing ? "Loading packing list…" : "Refresh from packing list"}
             </button>
