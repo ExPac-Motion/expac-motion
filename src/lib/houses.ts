@@ -3,6 +3,7 @@
 // supplier, each with its own specs and house bill.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabase";
+import { originHubs } from "./masterCargo";
 
 function unwrap<T>({ data, error }: { data: T | null; error: unknown }): T {
   if (error) {
@@ -219,6 +220,7 @@ export interface BoardReceipt {
   pieces: number;
   gross_kg: number;
   volume_cbm: number;
+  warehouse_id: string;
   received_at: string;
 }
 export interface BoardDoc {
@@ -263,13 +265,13 @@ export function useMastersBoard() {
       const quoteIds = [
         ...new Set([...houses.map((h) => h.job?.quote_id), ...ships.map((j) => j.quote_id)].filter(Boolean)),
       ] as string[];
-      const [receipts, docs, quoted, shipDocs] = await Promise.all([
+      const [receipts, docs, quoted, shipDocs, origins] = await Promise.all([
         // Every receipt on these shipments: on a house, or not on one yet.
         jobIds.length
           ? unwrap<BoardReceipt[]>(
               await supabase
                 .from("wms_receipts")
-                .select("id, receipt_no, house_id, job_id, pieces, gross_kg, volume_cbm, received_at")
+                .select("id, receipt_no, house_id, job_id, warehouse_id, pieces, gross_kg, volume_cbm, received_at")
                 .in("job_id", jobIds),
             )
           : [],
@@ -287,8 +289,9 @@ export function useMastersBoard() {
         houseShipIds.length
           ? unwrap<BoardShipDoc[]>(await supabase.from("shipment_documents").select("id, job_id, doc_type").in("job_id", houseShipIds))
           : [],
+        originHubs(jobIds),
       ]);
-      return { houses, receipts, docs, quoted, ships, shipDocs };
+      return { houses, receipts, docs, quoted, ships, shipDocs, origins };
     },
   });
 }

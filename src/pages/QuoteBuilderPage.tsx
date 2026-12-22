@@ -3,6 +3,7 @@ import { useQuoteRevisions } from "../lib/portal";
 import DateInput from "../components/DateInput";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import Modal from "../components/Modal";
+import { loadMasterCargo, packingFromHouses } from "../lib/masterCargo";
 import AddShipperModal from "../components/AddShipperModal";
 import { ErrorNote, Loading, PageHeader } from "../components/common";
 import { useToast } from "../components/Toast";
@@ -395,6 +396,27 @@ export default function QuoteBuilderPage() {
       .catch((e) => error(e instanceof Error ? e.message : "Could not load the packing from the email"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inboxPackingId, draft, existingQ.data]);
+
+  // Master › Update quote from houses: ?fromHouses=<master shipment id> replaces
+  // the packing with one line per house. Nothing is saved until Save.
+  const fromHousesId = new URLSearchParams(useLocation().search).get("fromHouses");
+  const fromHousesApplied = useRef<string | null>(null);
+  useEffect(() => {
+    if (!fromHousesId || !draft || !existingQ.data || fromHousesApplied.current === fromHousesId) return;
+    fromHousesApplied.current = fromHousesId;
+    loadMasterCargo(fromHousesId)
+      .then((m) => {
+        const packing = packingFromHouses(m.houses);
+        if (!packing.length) {
+          error(`The houses of ${m.reference} have no cargo yet.`);
+          return;
+        }
+        setDraft((d) => (d ? { ...d, packing } : d));
+        toast(`Packing list loaded from ${packing.length} house${packing.length === 1 ? "" : "s"}. Check the charges, then Save.`);
+      })
+      .catch((e) => error(e instanceof Error ? e.message : "Could not load the houses"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fromHousesId, draft, existingQ.data]);
 
   // Seed a brand-new quote's FX rates / incoterm from Settings > Quote Defaults,
   // once, as soon as they load, never touches an existing (edit) quote.

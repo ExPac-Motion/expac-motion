@@ -8,6 +8,7 @@ import { formatDate, formatDateTime } from "../../lib/format";
 import { useCan } from "../../lib/hooks";
 import { packingTotals, volumetricFactor } from "../../lib/calc";
 import { packagesFromPacking, qty, useWmsReceipts, useWmsReleases, type WmsPackage, type WmsReceipt } from "../../lib/wms";
+import { originReceipts, sumReceipts } from "../../lib/masterCargo";
 import { useJobHubs, wmsLeg, WMS_LEG_TONE } from "../../lib/wmsSync";
 import type { Job } from "../../lib/types";
 import { Loading } from "../../components/common";
@@ -48,23 +49,26 @@ export default function ShipmentWms({
       </div>
     );
   }
-  if (receiptsQ.isLoading || releasesQ.isLoading) return <Loading />;
+  if (receiptsQ.isLoading || releasesQ.isLoading || hubsQ.isLoading) return <Loading />;
 
   // Shipment cargo (quotation packing list) next to what the warehouse measured.
   const pack = packingTotals(packing, volumetricFactor(job.mode));
-  const got = receipts.reduce(
+  // Received = the origin warehouse only; the same goods book in again at the destination.
+  const atOrigin = originReceipts(
+    receipts,
+    (hubsQ.data ?? []).filter((h) => h.role === "origin").map((h) => h.warehouse_id),
+  );
+  const got = sumReceipts(atOrigin);
+  const hand = receipts.reduce(
     (a, r) => ({
-      pieces: a.pieces + Number(r.pieces || 0),
-      kg: a.kg + Number(r.gross_kg || 0),
-      cbm: a.cbm + Number(r.volume_cbm || 0),
       onHand: a.onHand + Number(r.on_hand || 0),
       onKg: a.onKg + Number(r.on_hand_kg || 0),
       onCbm: a.onCbm + Number(r.on_hand_cbm || 0),
     }),
-    { pieces: 0, kg: 0, cbm: 0, onHand: 0, onKg: 0, onCbm: 0 },
+    { onHand: 0, onKg: 0, onCbm: 0 },
   );
   const leg = wmsLeg(job.shipment_status, hubsQ.data ?? []);
-  const differs = (a: number, b: number, tol: number) => receipts.length > 0 && Math.abs(a - b) > tol;
+  const differs = (a: number, b: number, tol: number) => atOrigin.length > 0 && Math.abs(a - b) > tol;
 
   // A new receipt starts from the shipment: customer, first hub, commodity
   // and the packing list as package lines.
@@ -117,14 +121,14 @@ export default function ShipmentWms({
             </b>
           </div>
           <div>
-            <span className="k">Received in Motion WMS</span>
+            <span className="k">Received at origin</span>
             <b style={differs(got.pieces, pack.qty, 0) || differs(got.kg, pack.totalActual, 1) ? { color: "var(--orange)" } : undefined}>
-              {receipts.length === 0 ? "Not received yet" : `${qty(got.pieces, 0)} pcs · ${qty(got.kg)} kg · ${qty(got.cbm, 3)} CBM`}
+              {atOrigin.length === 0 ? "Not received yet" : `${qty(got.pieces, 0)} pcs · ${qty(got.kg)} kg · ${qty(got.cbm, 3)} CBM`}
             </b>
           </div>
           <div>
             <span className="k">On hand now</span>
-            <b>{receipts.length === 0 ? "-" : `${qty(got.onHand, 0)} pcs · ${qty(got.onKg)} kg · ${qty(got.onCbm, 3)} CBM`}</b>
+            <b>{receipts.length === 0 ? "-" : `${qty(hand.onHand, 0)} pcs · ${qty(hand.onKg)} kg · ${qty(hand.onCbm, 3)} CBM`}</b>
           </div>
           <div>
             <span className="k">Releases</span>
@@ -133,7 +137,7 @@ export default function ShipmentWms({
         </div>
         {differs(got.pieces, pack.qty, 0) && (
           <p className="hint">
-            The warehouse counted {qty(got.pieces, 0)} pieces against {qty(pack.qty, 0)} on the shipment. Edit the receipt if the count is wrong.
+            The origin warehouse counted {qty(got.pieces, 0)} pieces against {qty(pack.qty, 0)} on the shipment. Edit the receipt if the count is wrong.
           </p>
         )}
       </div>
