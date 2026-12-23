@@ -5,6 +5,7 @@
  * from the buy lines, answer queries, and a statement per currency with
  * ageing that prints on ExPac's letterhead.
  */
+import DropArea from "../../components/DropArea";
 import { useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import Modal from "../../components/Modal";
@@ -247,7 +248,7 @@ function SubmitInvoiceModal({ jobId, onClose }: { jobId: string; onClose: () => 
         </div>
         <div className="field wide">
           <label>Invoice PDF</label>
-          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <DropArea within=".modal" className="drop-row">
             <button type="button" className="btn outline" onClick={() => input.current?.click()}>
               {file ? "Change file" : "Choose file"}
             </button>
@@ -264,7 +265,7 @@ function SubmitInvoiceModal({ jobId, onClose }: { jobId: string; onClose: () => 
                 setFile(f);
               }}
             />
-          </div>
+          </DropArea>
         </div>
       </div>
       <p className="pi-total">
@@ -313,13 +314,13 @@ function ReplyModal({ inv, onClose }: { inv: PartnerInvoice; onClose: () => void
         <label>Your answer</label>
         <textarea rows={3} autoFocus value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
-      <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 10 }}>
+      <DropArea within=".modal" className="drop-row">
         <button type="button" className="btn outline" onClick={() => input.current?.click()}>
           {file ? "Change corrected PDF" : "Attach a corrected PDF (optional)"}
         </button>
         <span className="hint">{file?.name}</span>
         <input ref={input} type="file" hidden accept="application/pdf,image/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-      </div>
+      </DropArea>
       <div className="ps-actions">
         <button type="button" className="btn outline" onClick={onClose}>
           Cancel

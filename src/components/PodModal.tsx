@@ -1,6 +1,7 @@
 import { useState } from "react";
 import Modal from "./Modal";
 import DateInput from "./DateInput";
+import DropArea from "./DropArea";
 import { useToast } from "./Toast";
 import { todayPlusDays } from "../lib/format";
 import type { PodInput } from "../lib/pod";
@@ -50,7 +51,9 @@ export default function PodModal({
       )}
       <div className="field">
         <label>Signed POD (photo or PDF)</label>
-        <input type="file" accept="image/*,application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+        <DropArea within=".modal">
+          <input type="file" accept="image/*,application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+        </DropArea>
       </div>
       <div className="grid2">
         <div className="field">

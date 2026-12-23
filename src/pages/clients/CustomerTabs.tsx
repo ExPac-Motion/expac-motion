@@ -1,3 +1,5 @@
+import DropArea from "../../components/DropArea";
+import DocumentDrop from "../shipments/DocumentDrop";
 import { useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import Modal from "../../components/Modal";
@@ -257,6 +259,20 @@ export function FilesTab({ clientId, kind }: { clientId: string; kind: "document
           + Add {kind === "permit" ? "permit / certificate" : "document"}
         </button>
       </div>
+      <DocumentDrop
+        types={kinds}
+        guess={() => ""}
+        dropText="Drop the files to add them to this customer"
+        prompt={
+          <>
+            <b>Drag and drop {kind === "permit" ? "permits, certificates" : "documents"} or images here</b>, or copy a file and press Ctrl+V.
+          </>
+        }
+        note={`Saved under the file name. Use Edit to add the number${kind === "permit" ? " and expiry date" : " and dates"}.`}
+        onUpload={async (file, docType) => {
+          await save.mutateAsync({ values: { client_id: clientId, kind, name: file.name, doc_type: docType || null }, file });
+        }}
+      />
       {q.isLoading ? (
         <Loading />
       ) : rows.length === 0 ? (
@@ -345,7 +361,9 @@ export function FilesTab({ clientId, kind }: { clientId: string; kind: "document
             </div>
             <div className="field">
               <label>{cur?.storage_path ? "Replace file" : "File"}</label>
-              <input name="file" type="file" />
+              <DropArea within=".modal">
+                <input name="file" type="file" />
+              </DropArea>
             </div>
             <div className="field">
               <label>Notes</label>

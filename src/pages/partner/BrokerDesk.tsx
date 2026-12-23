@@ -6,6 +6,7 @@
  * the release note and other customs documents, and leave notes. ExPac sees
  * every step (Control Tower tasks and the file's history).
  */
+import DropArea from "../../components/DropArea";
 import { useMemo, useRef, useState } from "react";
 import Modal from "../../components/Modal";
 import { EmptyState, ErrorNote, Loading } from "../../components/common";
@@ -242,7 +243,7 @@ function BrokerFileModal({ file, onClose }: { file: BrokerFile; onClose: () => v
               </button>
             </div>
             {!file.closed_at && (
-              <div className="customs-row-tools">
+              <DropArea within=".modal" className="customs-row-tools" disabled={upload.isPending}>
                 <select value={docType} onChange={(e) => setDocType(e.target.value)} aria-label="Document type">
                   {UPLOAD_TYPES.map((t) => (
                     <option key={t}>{t}</option>
@@ -252,7 +253,7 @@ function BrokerFileModal({ file, onClose }: { file: BrokerFile; onClose: () => v
                   {upload.isPending ? "Uploading…" : "Upload"}
                 </button>
                 <input ref={fileInput} type="file" multiple hidden onChange={(e) => void onFiles(e.target.files)} />
-              </div>
+              </DropArea>
             )}
 
             {!closed && (

@@ -1,4 +1,6 @@
-import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useFileDrop } from "../../lib/useFileDrop";
+import { matchesAccept } from "../../lib/fileDrag";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import Modal from "../../components/Modal";
 import { EmptyState, ErrorNote, Loading, PageTools } from "../../components/common";
 import { useToast } from "../../components/Toast";
@@ -126,9 +128,10 @@ export default function MediaPage() {
 
   const uploadFolder = folder === ALL ? DEFAULT_FOLDER : folder;
 
-  async function onFiles(e: ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(e.target.files ?? []);
-    e.target.value = "";
+  async function addFiles(all: File[]) {
+    if (upload.isPending) return toastError("Still uploading, try again in a moment");
+    const files = all.filter((f) => matchesAccept(f, "image/*"));
+    if (files.length < all.length) toastError("Only images can be added to Media");
     if (files.length === 0) return;
     let ok = 0;
     for (const file of files) {
@@ -141,6 +144,8 @@ export default function MediaPage() {
     }
     if (ok > 0) toast(`Uploaded ${ok} image${ok === 1 ? "" : "s"} to ${uploadFolder}`);
   }
+
+  const dragging = useFileDrop((files) => void addFiles(files), true);
 
   async function onNewFolder() {
     const name = window.prompt("New folder name")?.trim();
@@ -261,7 +266,7 @@ export default function MediaPage() {
   }
 
   return (
-    <div className="media-wrap">
+    <div className={`media-wrap${dragging ? " drop-on" : ""}`}>
       <PageTools
         count={
           isLoading
@@ -304,7 +309,11 @@ export default function MediaPage() {
         accept="image/*"
         multiple
         hidden
-        onChange={onFiles}
+        onChange={(e) => {
+          const files = [...(e.target.files ?? [])];
+          e.target.value = "";
+          void addFiles(files);
+        }}
       />
       <aside className="media-rail panel">
         <div className="media-rail-head">Folders</div>

@@ -3,6 +3,7 @@
 // ...), entered in a grid or pasted straight from Excel. "Paste from Excel"
 // on the Rate Sheets tab turns a whole block (CARRIER, ROUTE, GW/VOL,
 // +100KG ..., FRQ) into one sheet per airline + route in one go.
+import DropArea from "../../components/DropArea";
 import { useMemo, useState } from "react";
 import Modal from "../../components/Modal";
 import DateInput from "../../components/DateInput";
@@ -441,7 +442,7 @@ export function AirImportModal({
         becomes its own {mode} sheet with the air freight (AF-01) rates by GW/VOL. A sheet that already exists for that
         airline and route is updated.
       </p>
-      <div className="ar-upload">
+      <DropArea within=".modal" className="ar-upload">
         <label className={`btn outline${reading ? " disabled" : ""}`}>
           {reading ? "Motion AI is reading…" : "Upload image or PDF"}
           <input
@@ -457,7 +458,7 @@ export function AirImportModal({
           />
         </label>
         <span className="hint">JPG, PNG, WEBP or PDF, up to 4 files.</span>
-      </div>
+      </DropArea>
       {readError && <p className="ar-problem">{readError}</p>}
       {readFrom && !readError && (
         <div className="ar-ai-note">

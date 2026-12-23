@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import DropArea from "./DropArea";
 import { docFitsMode } from "../lib/docTemplates";
 import { useDocumentTypes, useJobs, useShipmentDocuments } from "../lib/hooks";
 import type { ShipmentAttachmentPick } from "../lib/shipmentAttachments";
@@ -68,7 +69,7 @@ export default function AttachDocumentPicker({
   const toggle = (o: ShipmentAttachmentPick) =>
     onChange(picked(o.key) ? picks.filter((p) => p.key !== o.key) : [...picks, o]);
 
-  function addLocal(list: FileList | null) {
+  function addLocal(list: FileList | File[] | null) {
     if (!list?.length) return;
     const added: ShipmentAttachmentPick[] = Array.from(list).map((file) => ({
       key: `local:${file.name}:${file.size}:${file.lastModified}`,
@@ -89,7 +90,7 @@ export default function AttachDocumentPicker({
   );
 
   return (
-    <div className={`comms-attach${inline ? " inline" : ""}`}>
+    <DropArea within=".modal, .comms-rail" onFiles={addLocal} className={`comms-attach${inline ? " inline" : ""}`}>
       <button
         type="button"
         className={`chip${open ? " on" : ""}`}
@@ -155,6 +156,6 @@ export default function AttachDocumentPicker({
           </div>
         </div>
       )}
-    </div>
+    </DropArea>
   );
 }

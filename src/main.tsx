@@ -4,6 +4,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "./index.css";
 import App from "./App.tsx";
 import { ToastProvider } from "./components/Toast";
+import { guardFileDrops } from "./lib/fileDrag";
+
+guardFileDrops();
 
 // Every deploy renames the hashed files under /assets and drops the old
 // ones, so a tab opened before a deploy can't lazy-load a chunk it hasn't

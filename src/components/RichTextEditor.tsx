@@ -1,3 +1,4 @@
+import DropArea from "./DropArea";
 import {
   useEffect,
   useMemo,
@@ -573,6 +574,7 @@ export default function RichTextEditor({
                   </option>
                 ))}
               </select>
+              <DropArea within=".rte-gallery" className="drop-inline">
               <label className="btn outline btn-sm">
                 {uploading ? "Uploading…" : "Upload new"}
                 <input
@@ -583,6 +585,7 @@ export default function RichTextEditor({
                   onChange={onPickImage}
                 />
               </label>
+              </DropArea>
               <button
                 type="button"
                 className="btn ghost small"

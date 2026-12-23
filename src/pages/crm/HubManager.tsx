@@ -1,6 +1,7 @@
 // CRM › Media › Information Hub (0252): what the customer and partner
 // portals show on their Information Hub. Upload a PDF or image (plus an
 // optional cover), choose who sees it, publish / unpublish, reorder.
+import DropArea from "../../components/DropArea";
 import { useRef, useState } from "react";
 import Modal from "../../components/Modal";
 import { EmptyState, ErrorNote, Loading } from "../../components/common";
@@ -193,23 +194,23 @@ function HubItemModal({ item, onClose }: { item: HubItem | null; onClose: () => 
       </div>
       <div className="field">
         <label>File (PDF or image)</label>
-        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <DropArea within=".modal" className="drop-row">
           <button type="button" className="btn outline" onClick={() => fileRef.current?.click()}>
             {file || item ? "Replace file" : "Choose file"}
           </button>
           <span className="hint">{file ? file.name : item ? "Current file kept" : "Up to 50 MB"}</span>
           <input ref={fileRef} type="file" hidden accept="application/pdf,image/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-        </div>
+        </DropArea>
       </div>
       <div className="field">
         <label>Cover image (optional, shown on the card)</label>
-        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <DropArea className="drop-row">
           <button type="button" className="btn outline" onClick={() => coverRef.current?.click()}>
             {cover || item?.cover_url ? "Replace cover" : "Choose cover"}
           </button>
           <span className="hint">{cover ? cover.name : item?.cover_url ? "Current cover kept" : "An image's own picture is used if blank"}</span>
           <input ref={coverRef} type="file" hidden accept="image/*" onChange={(e) => setCover(e.target.files?.[0] ?? null)} />
-        </div>
+        </DropArea>
       </div>
       <div className="ps-actions">
         <button type="button" className="btn outline" onClick={onClose}>

@@ -1,3 +1,4 @@
+import DropArea from "../components/DropArea";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { getPublicWebForm, submitWebForm, uploadWebFormImage } from "../lib/db";
@@ -176,11 +177,13 @@ export default function FormPublicPage() {
               </select>
             ) : f.type === "image" ? (
               <>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => onImageChange(f.id, e.target.files?.[0])}
-                />
+                <DropArea>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => onImageChange(f.id, e.target.files?.[0])}
+                  />
+                </DropArea>
                 {uploading[f.id] && <p className="wf-upload-status">Uploading…</p>}
                 {!uploading[f.id] && fileNames[f.id] && (
                   <p className="wf-upload-status">✓ {fileNames[f.id]}</p>
