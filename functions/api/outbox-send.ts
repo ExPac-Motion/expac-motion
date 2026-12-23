@@ -284,7 +284,7 @@ async function sendSupplier(db, env, origin, item, wf, settings) {
   if (item.job_id) {
     job = (await db.get(
       "jobs?id=eq." + item.job_id +
-        "&select=id,quote_id,reference,mode,origin,destination,etd,eta,provisional_delivery_date,shipment_status,shipping_line,vessel_name,voyage_no,carrier_name,awb_mbl,container_no,ops_owner_id,supplier:suppliers(company)",
+        "&select=id,quote_id,reference,mode,origin,destination,etd,eta,etb,provisional_delivery_date,shipment_status,shipping_line,vessel_name,voyage_no,carrier_name,awb_mbl,container_no,ops_owner_id,supplier:suppliers(company)",
     ))[0] || null;
     if (!job) throw new Error("Shipment not found");
     if (job.ops_owner_id) {

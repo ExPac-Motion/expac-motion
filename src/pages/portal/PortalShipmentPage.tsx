@@ -313,6 +313,7 @@ export default function PortalShipmentPage() {
           {!air && <Row label="Vessel" value={tracking?.vessel_name || job.vessel_name} />}
           <Row label={air ? "AWB" : "MBL / B/L"} value={job.awb_mbl} />
           {!air && <Row label="Container" value={[job.container_no, job.seal_no && `Seal ${job.seal_no}`].filter(Boolean).join(" · ")} />}
+          {!air && <Row label="Estimated berth (ETB)" value={day(job.etb ?? null)} />}
           <Row label="Provisional delivery" value={day(job.provisional_delivery_date)} />
         </Card>
 

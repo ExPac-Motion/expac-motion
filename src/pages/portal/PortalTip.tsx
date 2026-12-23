@@ -12,7 +12,7 @@ const FEATURE_TIPS: Tip[] = [
   { text: "Request a quote in under a minute with Request Quote. Add your packing list for the most accurate price.", to: "/portal/quotes/new" },
   { text: "Not quite right? Open a quotation and click Request a revision, ask for a better price, another route or different dates.", to: "/portal/quotes" },
   { text: "Open any quotation and click Quotation document for the full PDF, ready to print or save.", to: "/portal/quotes" },
-  { text: "Follow every shipment on Shipments: status, vessel or flight, ETD, ETA and PDD, all in one board.", to: "/portal/shipments" },
+  { text: "Follow every shipment on Shipments: status, vessel or flight, ETD, ETA, ETB and PDD, all in one board.", to: "/portal/shipments" },
   { text: "Message the ExPac team on a shipment with the chat icon on Shipments, the whole conversation stays with the shipment.", to: "/portal/shipments" },
   { text: "Need something done on a shipment? Use the task icon on Shipments and the ExPac team picks it up straight away.", to: "/portal/shipments" },
   { text: "Sending goods to our warehouse? Pre-advise them so we're ready to receive, and follow them from receipt to shipment.", to: "/portal/warehouse?view=preadvice" },

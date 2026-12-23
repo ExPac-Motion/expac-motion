@@ -477,6 +477,7 @@ function OverviewTab({
           ["Created", job.created_at],
           ["ETD", job.etd],
           ["ETA", job.eta],
+          ...(job.mode?.startsWith("Sea") ? [["ETB", job.etb ?? null]] : []),
           ["PDD", job.provisional_delivery_date],
           ["Delivered", job.pod_delivered_at ?? null],
         ].map(([k, v]) => (

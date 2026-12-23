@@ -472,6 +472,7 @@ export default function DashboardPage() {
                       <th>Milestone</th>
                       <th>ETD</th>
                       <th>ETA</th>
+                      <th title="Estimated Berth Date">ETB</th>
                       <th>PDD</th>
                     </tr>
                   </thead>
@@ -499,6 +500,7 @@ export default function DashboardPage() {
                         </td>
                         <td className="nowrap">{formatDate(j.etd)}</td>
                         <td className="nowrap">{formatDate(j.eta)}</td>
+                        <td className="nowrap">{formatDate(j.etb)}</td>
                         <td className="nowrap">
                           {formatDate(j.provisional_delivery_date)}
                         </td>

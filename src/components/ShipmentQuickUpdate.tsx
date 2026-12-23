@@ -39,13 +39,14 @@ function transportFields(mode: string): { key: FieldKey; label: string; placehol
 const DATE_FIELDS = [
   { key: "etd", label: "ETD" },
   { key: "eta", label: "ETA" },
+  { key: "etb", label: "ETB" },
   { key: "provisional_delivery_date", label: "PDD" },
 ] as const;
 type DateKey = (typeof DATE_FIELDS)[number]["key"];
 
 /**
  * The pencil on Active Shipments: the daily update in one small window.
- * Move the shipment on (timeline, 0196), revise ETD / ETA / PDD with a
+ * Move the shipment on (timeline, 0196), revise ETD / ETA / ETB / PDD with a
  * reason (logged), fill in transport details still missing, and optionally
  * open the Comms rail to email the customer. Never sends anything itself.
  */
@@ -77,6 +78,7 @@ export default function ShipmentQuickUpdate({
   const [dates, setDates] = useState<Record<DateKey, string>>({
     etd: job.etd ?? "",
     eta: job.eta ?? "",
+    etb: job.etb ?? "",
     provisional_delivery_date: job.provisional_delivery_date ?? "",
   });
   const [reason, setReason] = useState("");
@@ -88,7 +90,9 @@ export default function ShipmentQuickUpdate({
 
   // Default the step picker to the next step once the timeline loads.
   const target = moveTo || upcoming[0]?.id || "";
-  const changedDates = DATE_FIELDS.filter((d) => (dates[d.key] || "") !== (job[d.key] ?? ""));
+  // ETB (Transnet berth date) is for sea shipments only.
+  const dateFields = DATE_FIELDS.filter((d) => d.key !== "etb" || job.mode.startsWith("Sea"));
+  const changedDates = dateFields.filter((d) => (dates[d.key] || "") !== (job[d.key] ?? ""));
 
   async function onSave(moveOn: boolean) {
     setSaving(true);
@@ -184,9 +188,9 @@ export default function ShipmentQuickUpdate({
 
         <section>
           <h4>2. Dates</h4>
-          <div className="qu-dates">
-            {DATE_FIELDS.map((d) => (
-              <label key={d.key} className={(dates[d.key] || "") !== (job[d.key] ?? "") ? "changed" : ""}>
+          <div className={`qu-dates${dateFields.length === 4 ? " four" : ""}`}>
+            {dateFields.map((d) => (
+              <label key={d.key} title={d.key === "etb" ? "Estimated Berth Date, as published by Transnet" : undefined} className={(dates[d.key] || "") !== (job[d.key] ?? "") ? "changed" : ""}>
                 <span>{d.label}</span>
                 <DateInput value={dates[d.key]} onChange={(v) => setDates((x) => ({ ...x, [d.key]: v }))} />
               </label>

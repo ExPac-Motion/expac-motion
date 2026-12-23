@@ -115,6 +115,7 @@ export default function PublicTrackPage() {
                 <Field label="Destination" value={portCode(result.pod)} />
                 <Field label="ETD" value={formatDate(result.etd)} />
                 <Field label="ETA" value={formatDate(result.eta)} />
+                {result.etb && <Field label="ETB (Estimated Berth)" value={formatDate(result.etb)} />}
                 <Field label="PDD" value={formatDate(result.pdd)} />
                 <Field label="Qty" value={result.qty != null ? String(result.qty) : "—"} />
                 <Field

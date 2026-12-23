@@ -210,6 +210,27 @@ export const DEFAULT_SHIPMENT_REPLIES: Record<
   road: REPLY_TEMPLATE,
 };
 
+const BERTH_TOKEN = "{{ shipment.etb }}";
+const BERTH_LABEL = "Estimated Transnet Berth Date:";
+
+/** The Transnet berth date (0332), "" when there is none or it isn't sea. */
+function berthDate(job: { mode?: string | null; etb?: string | null }): string {
+  return job.etb && job.mode?.startsWith("Sea") ? d(job.etb) : "";
+}
+
+/** Put the berth line right under the arrival (ETA) line, also in templates
+ *  saved in Settings before it existed. Without a berth date the line is
+ *  left out, so customers never see an empty one. */
+function withBerthLine(body: string, has: boolean): string {
+  const lines = body.split("\n");
+  if (!has) return lines.filter((l) => !l.includes(BERTH_TOKEN)).join("\n");
+  if (body.includes(BERTH_TOKEN)) return body;
+  const at = lines.findIndex((l) => l.includes("{{ shipment.eta }}"));
+  if (at === -1) return body;
+  lines.splice(at + 1, 0, `${BERTH_LABEL} ${BERTH_TOKEN}`);
+  return lines.join("\n");
+}
+
 /** Merge-code values for a shipment-notification email. */
 export function shipmentMergeContext(job: Job, legs?: SailingLeg[] | null): MergeContext {
   // Transshipment (0239): name the change of vessel on the Vessel line.
@@ -235,6 +256,7 @@ export function shipmentMergeContext(job: Job, legs?: SailingLeg[] | null): Merg
     awb: job.awb_mbl ?? "",
     etd: d(job.etd),
     eta: d(job.eta),
+    etb: berthDate(job),
     deliveryDate: d(job.provisional_delivery_date),
     shipmentStatus: statusLabel(job.shipment_status, job.mode),
   };
@@ -253,7 +275,7 @@ export function renderShipmentEmail(
   const resolvedRemarks = resolveMergeFields((remarks ?? "").trim(), ctx);
   return {
     subject: resolveMergeFields(tpl.subject, ctx).trim(),
-    text: resolveMergeFields(tpl.body, { ...ctx, remarks: resolvedRemarks }),
+    text: resolveMergeFields(withBerthLine(tpl.body, !!ctx.etb), { ...ctx, remarks: resolvedRemarks }),
   };
 }
 
@@ -609,6 +631,7 @@ export function buildSupplierCommsEmail(
     | "destination"
     | "etd"
     | "eta"
+    | "etb"
     | "provisional_delivery_date"
     | "shipment_status"
     | "shipping_line"
@@ -656,6 +679,7 @@ export function buildSupplierCommsEmail(
     `Port of Discharge: ${job.destination ?? ""}`,
     `Departure from Port of Load: ${d(job.etd)}`,
     `Arrival at Port of Discharge: ${d(job.eta)}`,
+    ...(berthDate(job) ? [`${BERTH_LABEL} ${berthDate(job)}`] : []),
     `Provisional Delivery Date: ${d(job.provisional_delivery_date)}`,
     `Shipment Status: ${statusLabel(job.shipment_status, job.mode) || "Created"}`,
     RULE,

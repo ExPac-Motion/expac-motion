@@ -262,6 +262,7 @@ export default function PortalDashboardPage() {
                     <th>Destination</th>
                     <th>ETD</th>
                     <th>ETA</th>
+                    <th title="Estimated Berth Date">ETB</th>
                     <th>PDD</th>
                   </tr>
                 </thead>
@@ -282,6 +283,7 @@ export default function PortalDashboardPage() {
                       <td>{j.destination || "—"}</td>
                       <td>{formatDate(etdOf(j))}</td>
                       <td>{formatDate(etaOf(j))}</td>
+                      <td>{formatDate(j.etb)}</td>
                       <td>{formatDate(j.provisional_delivery_date)}</td>
                     </tr>
                   ))}

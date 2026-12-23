@@ -89,6 +89,7 @@ function factsBlock(s) {
     line("ETA source", s.eta_source),
     line("ETA the customer was last told", s.eta_told),
     line("Previous ETA", s.eta_prev),
+    line("ETB (estimated berth date at the port)", s.etb),
     line("Provisional delivery date", s.pdd),
     line("Tracking status", s.tracking_status),
     line("Incoterm", s.incoterms),

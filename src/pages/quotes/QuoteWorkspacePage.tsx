@@ -370,6 +370,12 @@ function QuoteShipment({ job }: { job: Job }) {
           <span className="k">ETA</span>
           <b>{formatDate(job.eta)}</b>
         </div>
+        {job.mode.startsWith("Sea") && (
+          <div title="Estimated Berth Date">
+            <span className="k">ETB</span>
+            <b>{formatDate(job.etb)}</b>
+          </div>
+        )}
         <div>
           <span className="k">PDD</span>
           <b>{formatDate(job.provisional_delivery_date)}</b>
