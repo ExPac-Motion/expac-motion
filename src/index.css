@@ -11926,6 +11926,9 @@ select.status-pick-on {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
+.qu-dates.four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
 .qu-dates label,
 .qu-missing label,
 .jv-form label {
@@ -12003,6 +12006,7 @@ select.status-pick-on {
 }
 @media (max-width: 600px) {
   .qu-dates,
+  .qu-dates.four,
   .qu-missing {
     grid-template-columns: 1fr;
   }

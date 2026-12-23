@@ -181,6 +181,7 @@ export default function PartnerShipments({
       },
       sortValue: (r) => r.eta ?? "",
     },
+    { key: "etb", header: <span title="Estimated Berth Date">ETB</span>, label: "ETB", width: 110, placeAfter: "eta", render: (r) => d(r.etb), sortValue: (r) => r.etb ?? "" },
     { key: "pdd", header: "PDD", width: 110, render: (r) => d(r.delivery_date), sortValue: (r) => r.delivery_date ?? "" },
     { key: "pol", header: "POL", width: 90, render: (r) => portCode(r.origin), sortValue: (r) => portCode(r.origin) },
     { key: "pod", header: "POD", width: 90, render: (r) => portCode(r.destination), sortValue: (r) => portCode(r.destination) },
@@ -331,6 +332,7 @@ function ShipmentBody({ s, kind, demo }: { s: PartnerShipment; kind: PartnerKind
     ["Cargo Ready", d(s.ready_date)],
     ["ETD", d(s.etd)],
     ["ETA", d(s.eta)],
+    ...(s.mode?.startsWith("Sea") ? ([["ETB (Estimated Berth)", d(s.etb)]] as [string, string][]) : []),
     ["Delivery Date", d(s.delivery_date)],
     ...(!air && s.container_type ? ([["Container Type", s.container_type]] as [string, string][]) : []),
   ];

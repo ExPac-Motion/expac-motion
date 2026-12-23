@@ -810,6 +810,7 @@ export default function JobsBoard({ mode }: { mode: BoardMode }) {
       "POD",
       "ETD",
       "ETA",
+      "ETB",
       "PDD",
       "Shipping Line",
       "Airline",
@@ -841,6 +842,7 @@ export default function JobsBoard({ mode }: { mode: BoardMode }) {
       codeOf(j.destination),
       j.etd ? formatDate(j.etd) : "",
       j.eta ? formatDate(j.eta) : "",
+      j.etb ? formatDate(j.etb) : "",
       j.provisional_delivery_date ? formatDate(j.provisional_delivery_date) : "",
       j.shipping_line ?? "",
       j.carrier_name ?? "",
@@ -1275,6 +1277,20 @@ export default function JobsBoard({ mode }: { mode: BoardMode }) {
             />
           );
         },
+      },
+      {
+        key: "etb",
+        header: <span title="Estimated Berth Date, as published by Transnet">ETB</span>,
+        label: "ETB",
+        width: 120,
+        placeAfter: "eta",
+        sortValue: (j) => j.etb ?? "",
+        render: (j) =>
+          j.mode.startsWith("Sea") ? (
+            <JobDateCell value={j.etb} title="Estimated Berth Date (Transnet)" onCommit={(v) => save(j.id, { etb: v })} />
+          ) : (
+            "-"
+          ),
       },
       {
         key: "pdd",

@@ -115,6 +115,7 @@ export default function CommsPanel({
               ? `${d(job.eta_told)} (on ${d(job.eta_told_at)})`
               : null,
           eta_prev: job.eta_prev && job.eta_changed_at ? `${d(job.eta_prev)} (changed ${d(job.eta_changed_at)})` : null,
+          etb: d(job.etb),
           pdd: d(job.provisional_delivery_date),
           tracking_status: t?.status ?? null,
           incoterms: quoteQ.data?.incoterms ?? null,

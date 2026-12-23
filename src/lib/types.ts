@@ -318,6 +318,8 @@ export interface ClientJobEvent {
 }
 
 export interface ClientJob {
+  /** Estimated Berth Date (0332), sea only. */
+  etb?: string | null;
   id: string;
   /** Masters & houses (0223 / 0224): a house shows its house number
    *  (HBL161005-1), a master lists its houses. */
@@ -1734,6 +1736,8 @@ export interface Job {
   scac: string | null;
   etd: string | null;
   eta: string | null;
+  /** Estimated Berth Date as published by Transnet, typed in by hand (0332). Sea only. */
+  etb?: string | null;
   created_at: string;
   /** 0223: Direct (default), Master (the shipment houses sit on, billed to the
    *  customer) or House (a full shipment under a master). Undefined before 0223. */
@@ -1809,6 +1813,7 @@ export type JobPatch = Partial<
     | "provisional_delivery_date"
     | "etd"
     | "eta"
+    | "etb"
     | "origin"
     | "destination"
     | "pod_signed_by"
@@ -2178,6 +2183,8 @@ export interface TrackedShipment {
   last_event: string | null;
   shipper: string | null;
   customer_ref: string | null;
+  /** Estimated Berth Date (0332). */
+  etb?: string | null;
   pdd: string | null;
   qty: number | null;
   cw_kg: number | null;

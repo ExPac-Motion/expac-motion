@@ -43,6 +43,7 @@ export const SHIPMENT_MERGE_CODES: MergeCode[] = [
   { token: "{{ shipment.awb }}", label: "AWB / MBL number" },
   { token: "{{ shipment.etd }}", label: "Departure date from Port of Load (ETD)" },
   { token: "{{ shipment.eta }}", label: "Arrival date at Port of Discharge (ETA)" },
+  { token: "{{ shipment.etb }}", label: "Estimated Transnet berth date (ETB)" },
   { token: "{{ shipment.delivery_date }}", label: "Provisional delivery date" },
   { token: "{{ shipment.status }}", label: "Shipment status" },
   { token: "{{ remarks }}", label: "Operator remarks" },
@@ -85,6 +86,8 @@ export interface MergeContext {
   etd?: string;
   /** Arrival at port of discharge, ISO date or preformatted */
   eta?: string;
+  /** Estimated Transnet berth date (sea), ISO date or preformatted */
+  etb?: string;
   /** Provisional delivery date, ISO date or preformatted */
   deliveryDate?: string;
   shipmentStatus?: string;
@@ -126,6 +129,7 @@ export function resolveMergeFields(text: string, ctx: MergeContext): string {
     "{{ shipment.awb }}": ctx.awb ?? "",
     "{{ shipment.etd }}": fmtDate(ctx.etd),
     "{{ shipment.eta }}": fmtDate(ctx.eta),
+    "{{ shipment.etb }}": fmtDate(ctx.etb),
     "{{ shipment.delivery_date }}": fmtDate(ctx.deliveryDate),
     "{{ shipment.status }}": ctx.shipmentStatus ?? "",
     "{{ remarks }}": ctx.remarks ?? "",

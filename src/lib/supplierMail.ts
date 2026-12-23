@@ -15,6 +15,7 @@ export interface SupplierMailJob {
   destination: string | null;
   etd: string | null;
   eta: string | null;
+  etb?: string | null;
   provisional_delivery_date?: string | null;
   shipment_status: string | null;
   shipping_line?: string | null;

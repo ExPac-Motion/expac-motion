@@ -179,6 +179,7 @@ export default function PortalShipmentsPage() {
       },
       sortValue: (j) => etaOf(j) ?? "",
     },
+    { key: "etb", header: <span title="Estimated Berth Date">ETB</span>, label: "ETB", width: 110, placeAfter: "eta", render: (j) => formatDate(j.etb), sortValue: (j) => j.etb ?? "" },
     { key: "pdd", header: "PDD", width: 110, render: (j) => formatDate(j.provisional_delivery_date), sortValue: (j) => j.provisional_delivery_date ?? "" },
     { key: "pol", header: "POL", width: 100, render: (j) => code(j.origin) || "—" },
     { key: "pod", header: "POD", width: 100, render: (j) => code(j.destination) || "—" },

@@ -23,6 +23,8 @@ export interface PartnerShipmentRow {
   ready_date: string | null;
   etd: string | null;
   eta: string | null;
+  /** Estimated Berth Date (0332), sea only. */
+  etb?: string | null;
   delivery_date: string | null;
   awb_mbl: string | null;
   container_no: string | null;
@@ -141,6 +143,8 @@ export interface PartnerShipment {
   ready_date: string | null;
   etd: string | null;
   eta: string | null;
+  /** Estimated Berth Date (0332), sea only. */
+  etb?: string | null;
   delivery_date: string | null;
   carrier_name?: string | null;
   shipping_line?: string | null;
