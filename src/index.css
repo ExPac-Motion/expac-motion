@@ -17803,3 +17803,31 @@ select.job-owner {
     min-height: 0;
   }
 }
+/* Edit Instruction form */
+.awbi-group {
+  border: 0;
+  margin: 0 0 6px;
+  padding: 0;
+  min-width: 0;
+}
+.awbi-group legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-weight: 700;
+}
+.awbi-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 0 14px;
+}
+.awbi-form .field.multi {
+  grid-column: span 2;
+}
+@media (max-width: 640px) {
+  .awbi-form {
+    grid-template-columns: 1fr;
+  }
+  .awbi-form .field.multi {
+    grid-column: auto;
+  }
+}
