@@ -66,7 +66,7 @@ export function wmsLeg(status: string | null | undefined, hubs: Pick<HubSyncRow,
   if (hubs.length === 0) return null;
   const order = [
     "Created", "Booked", "Vessel Booked", "Flight Booked", "Collected", "Received", "Loaded", "Departed", "In Transit",
-    "Clearance Started", "Arrived", "Unloaded", "Destination Received", "Customs", "Detained", "Released", "On-Delivery", "Delivered",
+    "Clearance Started", "Arrived", "Vessel Berthed", "Vessel Working", "Vessel Complete", "Unloaded", "Destination Received", "Customs", "Detained", "Released", "On-Delivery", "Delivered",
   ];
   const rk = order.indexOf((status ?? "").trim());
   const at = (s: string) => order.indexOf(s);

@@ -7,6 +7,9 @@ import type { ReadTool } from "./types.ts";
 /** Shipment statuses from Arrived onwards (SHIPMENT_STATUSES in src/lib/types.ts). */
 const ARRIVED_OR_LATER = [
   "Arrived",
+  "Vessel Berthed",
+  "Vessel Working",
+  "Vessel Complete",
   "Unloaded",
   "Destination Received",
   "Customs",

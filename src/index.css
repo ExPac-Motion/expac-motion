@@ -1179,6 +1179,18 @@ button.ref-link {
   background: hsl(90, 45%, 87%) !important;
   color: hsl(90, 40%, 28%);
 }
+.job-status.is-vessel-berthed {
+  background: hsl(210, 55%, 91%) !important;
+  color: hsl(210, 50%, 30%);
+}
+.job-status.is-vessel-working {
+  background: hsl(225, 55%, 91%) !important;
+  color: hsl(225, 50%, 30%);
+}
+.job-status.is-vessel-complete {
+  background: hsl(320, 45%, 92%) !important;
+  color: hsl(320, 40%, 35%);
+}
 .job-status.is-unloaded {
   background: hsl(50, 55%, 86%) !important;
   color: hsl(48, 55%, 28%);
