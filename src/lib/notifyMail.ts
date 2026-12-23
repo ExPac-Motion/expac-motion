@@ -215,7 +215,7 @@ const TASK = "id,title,due_date,due_time,job:jobs(reference),client:clients(comp
 const QUOTE = "id,reference,origin,destination,valid_until,sent_at,accepted_at,client:clients!quotes_client_id_fkey(company),lead:leads!quotes_lead_id_fkey(company)";
 const JOB = "id,reference,origin,destination,eta,shipment_status,client:clients(company)";
 /** Statuses from arrival on: no longer "arriving". */
-const ARRIVED = '("Arrived","Unloaded","Customs","Detained","Released","On-Delivery","Delivered")';
+const ARRIVED = '("Arrived","Vessel Berthed","Vessel Working","Vessel Complete","Unloaded","Customs","Detained","Released","On-Delivery","Delivered")';
 
 const who = (r: { client: Named; lead?: Named }) => r.client?.company || r.lead?.company || "";
 /** "CNCAN, Guangzhou, China" -> "Guangzhou"; older ones use a dash. */

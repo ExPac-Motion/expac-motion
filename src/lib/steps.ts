@@ -5,7 +5,7 @@
 export function timelineSteps(mode: string | null | undefined): string[] {
   const m = mode ?? "";
   if (m.startsWith("Sea"))
-    return ["Created", "Booked", "Vessel Booked", "Collected", "Received", "Loaded", "Departed", "In Transit", "Clearance Started", "Arrived", "Unloaded", "Destination Received", "Customs", "Detained", "Released", "On-Delivery", "Delivered"];
+    return ["Created", "Booked", "Vessel Booked", "Collected", "Received", "Loaded", "Departed", "In Transit", "Clearance Started", "Arrived", "Vessel Berthed", "Vessel Working", "Vessel Complete", "Unloaded", "Destination Received", "Customs", "Detained", "Released", "On-Delivery", "Delivered"];
   if (m.startsWith("Road"))
     return ["Created", "Booked", "Collected", "Received", "Departed", "In Transit", "Clearance Started", "Arrived", "Destination Received", "Customs", "Detained", "Released", "On-Delivery", "Delivered"];
   return ["Created", "Booked", "Flight Booked", "Collected", "Received", "Departed", "In Transit", "Clearance Started", "Arrived", "Destination Received", "Customs", "Detained", "Released", "On-Delivery", "Delivered"];
@@ -43,7 +43,7 @@ export function stepLabel(step: string, mode: string | null | undefined): string
 /** Every step of every mode, in timeline order (filters across modes). */
 export const ALL_STEPS = [
   "Created", "Booked", "Vessel Booked", "Flight Booked", "Collected", "Received", "Loaded", "Departed", "In Transit", "Clearance Started", "Arrived",
-  "Unloaded", "Destination Received", "Customs", "Detained", "Released", "On-Delivery", "Delivered",
+  "Vessel Berthed", "Vessel Working", "Vessel Complete", "Unloaded", "Destination Received", "Customs", "Detained", "Released", "On-Delivery", "Delivered",
 ];
 
 /** A step's name when the mode isn't known (e.g. the All Shipments filter). */
