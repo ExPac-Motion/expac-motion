@@ -1,18 +1,21 @@
 // MAWB Instruction and HAWB Instruction: the user's own Excel templates, line
 // for line (lib/awbTemplates.ts), not ExPac's document layout. The boxes fill
-// from the shipment; a box typed over keeps the typed text for this shipment
+// from the shipment; a box typed over (on the page, or all of them in "Edit
+// Instruction") keeps the typed text for this shipment
 // only. Those are stored as JSON in the document's own row (0327,
 // shipment_document_remarks), so a box nobody typed in stays in step with
 // the shipment.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import BackButton from "../../components/BackButton";
+import DateInput from "../../components/DateInput";
+import Modal from "../../components/Modal";
 import { useToast } from "../../components/Toast";
 import { HAWB_TEMPLATE, MAWB_TEMPLATE } from "../../lib/awbTemplates";
 import { packingTotals, volumetricFactor } from "../../lib/calc";
 import { useCustomerConsignees } from "../../lib/customers";
 import { useDocRemarks, useSaveDocRemarks } from "../../lib/docRemarks";
-import { docName, portCode } from "../../lib/format";
+import { docName, formatDate, portCode } from "../../lib/format";
 import { useAgents, useCompanySettings, useDocumentTypes, useJobs, useQuote } from "../../lib/hooks";
 import { AIRPORT_COORDS } from "../../lib/places";
 import type { Job, Quote } from "../../lib/types";
@@ -30,7 +33,18 @@ type FieldKey =
   | "chargeable"
   | "nature"
   | "mawb_no"
-  | "hawb_no";
+  | "hawb_no"
+  | "currency"
+  | "value_carriage"
+  | "value_customs"
+  | "insurance"
+  | "flight_no"
+  | "flight_date"
+  | "total"
+  | "shipper_signature"
+  | "executed_date"
+  | "executed_place"
+  | "carrier_signature";
 type Fields = Record<FieldKey, string>;
 
 interface FieldBox {
@@ -45,6 +59,10 @@ interface FieldBox {
   multi?: boolean;
   /** Collect or prepaid: a list instead of typing. */
   charge?: boolean;
+  /** An ISO date, printed dd/mm/yyyy; chosen in the Edit Instruction form. */
+  date?: boolean;
+  /** Printed while the box is empty, as on the template. */
+  empty?: string;
   /** A second place the same value prints, not typed there. */
   show?: (v: string) => string;
 }
@@ -57,7 +75,7 @@ const MAWB_FIELDS: FieldBox[] = [
   { key: "mawb_no", label: "Master Air Waybill Number", at: [73, 17, 41, 19], size: 12, bold: true, align: "center", show: (v) => awbParts(v)?.[1] ?? "-" },
   { key: "to", label: "To", at: [115, 17, 55, 19], size: 12, bold: true, align: "center", show: dash },
   { key: "mawb_no", label: "Master Air Waybill Number", at: [171, 17, 67, 19], size: 12, bold: true, align: "center", show: (v) => awbParts(v)?.[2] ?? "-" },
-  { key: "mawb_no", label: "Master Air Waybill Number", at: [626, 17, 135, 19], size: 12, bold: true, align: "right" },
+  { key: "mawb_no", label: "Master Air Waybill Number", at: [626, 17, 135, 19], size: 12, bold: true, align: "right", empty: "-" },
   { key: "shipper", label: "Shipper's Name and Address", at: [73, 60, 344, 86], size: 10.05, bold: true, multi: true },
   { key: "consignee", label: "Consignee's Name and Address", at: [73, 168, 344, 86], size: 10.05, bold: true, multi: true },
   { key: "departure", label: "Airport of Departure", at: [73, 327.5, 344, 16.5], size: 12, bold: true },
@@ -69,14 +87,25 @@ const MAWB_FIELDS: FieldBox[] = [
   { key: "gross", label: "Gross Weight", at: [115, 507, 76, 14.5], size: 11.03, align: "center" },
   { key: "chargeable", label: "Chargeable Weight", at: [310, 507, 73, 14.5], size: 11.03, align: "center" },
   { key: "nature", label: "Nature and Quantity of Goods", at: [626, 507, 135.5, 241], size: 10.05, multi: true },
+  { key: "currency", label: "Currency", at: [419,366,59,20], size: 10.05, bold: true, align: "center" },
+  { key: "value_carriage", label: "Declared Value for Carriage", at: [572,366,94,20], size: 10.05, bold: true, align: "center" },
+  { key: "value_customs", label: "Declared Value for Customs", at: [667,366,95,20], size: 10.05, bold: true, align: "center" },
+  { key: "insurance", label: "Amount of Insurance", at: [419,409.2,134,24], size: 11.03, bold: true, align: "center" },
+  { key: "flight_no", label: "Flight/ID", at: [193,420,104,15], size: 12, bold: true, align: "center", empty: "-" },
+  { key: "flight_date", label: "Flight Date", at: [310,420,108,15], size: 12, bold: true, align: "center", empty: "-", date: true },
+  { key: "total", label: "Total", at: [479,507,134,13.6], size: 10.05, align: "center" },
+  { key: "shipper_signature", label: "Signature of Shipper or his Agent", at: [322,907,440,12.5], size: 10.05, bold: true, align: "center", empty: "-" },
+  { key: "executed_date", label: "Executed on (date)", at: [322,964,144,12.4], size: 12, bold: true, align: "center", empty: "-", date: true },
+  { key: "executed_place", label: "Executed at (place)", at: [467,964,105,12.4], size: 12, bold: true, align: "center", empty: "-" },
+  { key: "carrier_signature", label: "Signature of issuing Carrier or its Agent", at: [573,964,189,12.4], size: 12, bold: true, align: "center", empty: "-" },
   { key: "mawb_no", label: "Master Air Waybill Number", at: [480, 994, 281, 29], size: 12, align: "right", show: dash },
 ];
 
 const HAWB_FIELDS: FieldBox[] = [
   { key: "departure", label: "Airport of Departure", at: [60, 28, 139, 12], size: 12, bold: true, align: "center", show: (v) => v },
   { key: "destination", label: "Airport of Destination", at: [200, 28, 206, 12], size: 12, bold: true, align: "center", show: (v) => v },
-  { key: "mawb_no", label: "Master Air Waybill Number", at: [407, 28, 179, 12], size: 12, bold: true, align: "center" },
-  { key: "hawb_no", label: "Air Waybill Number", at: [587, 28, 188, 12], size: 12, bold: true, align: "center" },
+  { key: "mawb_no", label: "Master Air Waybill Number", at: [407, 28, 179, 12], size: 12, bold: true, align: "center", empty: "-" },
+  { key: "hawb_no", label: "Air Waybill Number", at: [587, 28, 188, 12], size: 12, bold: true, align: "center", empty: "-" },
   { key: "shipper", label: "Shipper's Name and Address", at: [60, 63, 345, 86], size: 10.05, bold: true, multi: true },
   { key: "consignee", label: "Consignee's Name and Address", at: [60, 172, 345, 86], size: 10.05, bold: true, multi: true },
   { key: "departure", label: "Airport of Departure", at: [60, 324, 345, 27], size: 12, bold: true },
@@ -88,7 +117,28 @@ const HAWB_FIELDS: FieldBox[] = [
   { key: "gross", label: "Gross Weight", at: [103, 491, 73, 15], size: 11.03, align: "center" },
   { key: "chargeable", label: "Chargeable Weight", at: [300, 491, 70, 15], size: 11.03, align: "center" },
   { key: "nature", label: "Nature and Quantity of Goods", at: [640, 491, 134.5, 266], size: 10.05, multi: true },
+  { key: "currency", label: "Currency", at: [407,359,60,20], size: 10.05, bold: true, align: "center" },
+  { key: "value_carriage", label: "Declared Value for Carriage", at: [587,359,93,20], size: 10.05, bold: true, align: "center" },
+  { key: "value_customs", label: "Declared Value for Customs", at: [681,359,94,20], size: 10.05, bold: true, align: "center" },
+  { key: "insurance", label: "Amount of Insurance", at: [407,400,155,23], size: 11.03, bold: true, align: "center" },
+  { key: "flight_no", label: "Flight/ID", at: [177,410,110,15], size: 12, bold: true, align: "center", empty: "-" },
+  { key: "flight_date", label: "Flight Date", at: [300,410,107,15], size: 12, bold: true, align: "center", empty: "-", date: true },
+  { key: "total", label: "Total", at: [469,491.5,159,13.5], size: 10.05, align: "center" },
+  { key: "shipper_signature", label: "Signature of Shipper or his Agent", at: [312,916.5,463,12], size: 10.05, bold: true, align: "center" },
+  { key: "executed_date", label: "Executed on (date)", at: [312,973.5,155,12], size: 12, bold: true, align: "center", date: true },
+  { key: "executed_place", label: "Executed at (place)", at: [468,973.5,118,12], size: 12, bold: true, align: "center" },
+  { key: "carrier_signature", label: "Signature of issuing Carrier or its Agent", at: [587,973.5,188,12], size: 12, bold: true, align: "center" },
   { key: "hawb_no", label: "Air Waybill Number", at: [469, 1003, 306, 29], size: 12, align: "right", show: dash },
+];
+
+/** The Edit Instruction form, in the template's order. */
+const FORM: { title: string; keys: FieldKey[] }[] = [
+  { title: "Air waybill", keys: ["mawb_no", "hawb_no"] },
+  { title: "Parties", keys: ["shipper", "consignee"] },
+  { title: "Routing", keys: ["departure", "to", "destination", "flight_no", "flight_date"] },
+  { title: "Currency and charges", keys: ["currency", "coll_weight", "coll_other", "value_carriage", "value_customs", "insurance"] },
+  { title: "Goods", keys: ["pieces", "gross", "chargeable", "total", "nature"] },
+  { title: "Signatures", keys: ["shipper_signature", "executed_date", "executed_place", "carrier_signature"] },
 ];
 
 // ExPac as on the template's Notify Party.
@@ -158,6 +208,17 @@ function fromShipment(
       : [commodity, pack.totalCbm > 0 ? `${+pack.totalCbm.toFixed(3)} CBM` : ""].filter(Boolean).join("\n"),
     mawb_no: (quote?.mawb_no || job.awb_mbl || "").trim(),
     hawb_no: (quote?.hawb_no || job.house_no || "").trim(),
+    currency: "USD",
+    value_carriage: "NVD",
+    value_customs: "NCV",
+    insurance: "NIL",
+    flight_no: (quote?.flight_no ?? "").trim(),
+    flight_date: quote?.flight_date?.slice(0, 10) ?? "",
+    total: "AS AGREED",
+    shipper_signature: "",
+    executed_date: "",
+    executed_place: "",
+    carrier_signature: "",
   };
 }
 
@@ -228,6 +289,8 @@ export default function AwbInstructionPage({ jobId, slug }: { jobId: string | un
   const typedQ = useDocRemarks(job?.id, slug);
   const save = useSaveDocRemarks();
   const def = useDocumentTypes().find((d) => d.slug === slug);
+  /** The Edit Instruction form while it is open. */
+  const [form, setForm] = useState<Fields | null>(null);
   const [editing, setEditing] = useState<{ key: FieldKey; value: string } | null>(null);
 
   // What was typed here, at once: the next box saved must build on it, also
@@ -293,9 +356,50 @@ export default function AwbInstructionPage({ jobId, slug }: { jobId: string | un
     setEditing((e) => (e?.key === key ? null : e));
   }
 
+  async function saveForm() {
+    if (!form) return;
+    const next: Partial<Fields> = {};
+    for (const b of boxes) {
+      const v = form[b.key].replace(/\s+$/, "");
+      if (v !== synced[b.key]) next[b.key] = v;
+    }
+    if (await store(next, "Instruction saved")) setForm(null);
+  }
+  /** One box in the form, by its first editable place on the template. */
+  function formField(key: FieldKey) {
+    const b = boxes.find((x) => x.key === key && !x.show);
+    if (!b || !form) return null;
+    const id = `awbi-${key}`;
+    const set = (v: string) => setForm({ ...form, [key]: v });
+    return (
+      <div key={key} className={`field${b.multi ? " multi" : ""}`}>
+        <label htmlFor={id}>{b.label}</label>
+        {b.multi ? (
+          <textarea id={id} rows={6} value={form[key]} onChange={(e) => set(e.target.value)} />
+        ) : b.charge ? (
+          <select id={id} value={form[key]} onChange={(e) => set(e.target.value)}>
+            <option value="CC">CC (collect)</option>
+            <option value="PP">PP (prepaid)</option>
+          </select>
+        ) : b.date ? (
+          <DateInput value={form[key]} onChange={set} title={b.label} />
+        ) : (
+          <input
+            id={id}
+            list={key === "currency" ? "awbi-currencies" : undefined}
+            value={form[key]}
+            onChange={(e) => set(e.target.value)}
+          />
+        )}
+      </div>
+    );
+  }
+
   const [vx, vy, vw] = template.view;
   const shown = (b: FieldBox) =>
-    b.show ? b.show(fields[b.key]) : fields[b.key] || (b.key.endsWith("awb_no") ? "-" : "");
+    b.show
+      ? b.show(fields[b.key])
+      : (b.date && fields[b.key] ? formatDate(fields[b.key]) : fields[b.key]) || (b.empty ?? "");
   const mm = (n: number) => `${((n * 210) / vw).toFixed(3)}mm`;
 
   return (
@@ -304,7 +408,18 @@ export default function AwbInstructionPage({ jobId, slug }: { jobId: string | un
       <style>{"@media print { @page { size: A4 portrait; margin: 0; } }"}</style>
       <div className="qs-toolbar">
         <BackButton onClick={() => navigate(-1)} />
-        <span className="hint">Click a box to change it. It saves for this shipment&apos;s document only.</span>
+        <button
+          type="button"
+          className="btn outline"
+          disabled={loading}
+          title="Add or change the details. Saved for this shipment's document only; you can also click a box on the page."
+          onClick={() => {
+            setEditing(null);
+            setForm(fields);
+          }}
+        >
+          Edit Instruction
+        </button>
         {hasTyped && (
           <button
             type="button"
@@ -319,6 +434,38 @@ export default function AwbInstructionPage({ jobId, slug }: { jobId: string | un
           Print / Save as PDF
         </button>
       </div>
+      {form && (
+        <Modal
+          wide
+          title={`Edit ${title ?? "Instruction"} - ${job.reference}`}
+          onClose={() => setForm(null)}
+          footer={
+            <>
+              <button type="button" className="btn outline" onClick={() => setForm(null)}>
+                Cancel
+              </button>
+              <button type="button" className="btn" disabled={save.isPending} onClick={() => void saveForm()}>
+                {save.isPending ? "Saving…" : "Save"}
+              </button>
+            </>
+          }
+        >
+          <p className="hint" style={{ marginTop: 0 }}>
+            Saved for this document only. The shipment itself is not changed.
+          </p>
+          <datalist id="awbi-currencies">
+            {["USD", "CNY", "HKD", "EUR", "GBP", "ZAR"].map((c) => (
+              <option key={c} value={c} />
+            ))}
+          </datalist>
+          {FORM.map((g) => (
+            <fieldset key={g.title} className="awbi-group">
+              <legend>{g.title}</legend>
+              <div className="awbi-form">{g.keys.map(formField)}</div>
+            </fieldset>
+          ))}
+        </Modal>
+      )}
       <div className="qs-sheet awbi-sheet" data-ready={loading ? undefined : "1"}>
         <svg viewBox={template.view.join(" ")} width="100%" height="100%" aria-hidden="true">
           {template.shapes.map(([fill, stroke, d], i) => (
@@ -400,7 +547,7 @@ export default function AwbInstructionPage({ jobId, slug }: { jobId: string | un
                 />
               );
             }
-            const open = () => setEditing({ key: b.key, value: fields[b.key] });
+            const open = () => (b.date ? setForm(fields) : setEditing({ key: b.key, value: fields[b.key] }));
             return (
               <div
                 key={i}
