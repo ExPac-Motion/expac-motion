@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { dragHasFiles as hasFiles, isDragTaken } from "./fileDrag";
 
 /** Files dropped anywhere on the screen, or pasted with Ctrl+V, go to onFiles
  *  instead of being opened by the browser. While a dialog is open nothing is
@@ -11,7 +12,6 @@ export function useFileDrop(onFiles: (files: File[]) => void, enabled: boolean):
   });
   useEffect(() => {
     if (!enabled) return;
-    const hasFiles = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes("Files");
     const dialogOpen = () => !!document.querySelector(".modal");
     // dragenter / dragleave fire for every element crossed.
     let depth = 0;
@@ -21,7 +21,7 @@ export function useFileDrop(onFiles: (files: File[]) => void, enabled: boolean):
       if (!dialogOpen()) setDragging(true);
     };
     const over = (e: DragEvent) => {
-      if (!hasFiles(e)) return;
+      if (!hasFiles(e) || isDragTaken(e)) return;
       e.preventDefault();
       if (e.dataTransfer) e.dataTransfer.dropEffect = dialogOpen() ? "none" : "copy";
     };
@@ -35,7 +35,7 @@ export function useFileDrop(onFiles: (files: File[]) => void, enabled: boolean):
       e.preventDefault();
       depth = 0;
       setDragging(false);
-      if (!dialogOpen()) take.current([...(e.dataTransfer?.files ?? [])]);
+      if (!dialogOpen() && !isDragTaken(e)) take.current([...(e.dataTransfer?.files ?? [])]);
     };
     const paste = (e: ClipboardEvent) => {
       if (!e.clipboardData?.files.length || dialogOpen()) return;

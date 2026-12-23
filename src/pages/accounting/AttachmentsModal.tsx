@@ -2,6 +2,7 @@
 // supplier's invoice, correspondence ... uploaded, opened and removed here.
 import { useState } from "react";
 import Modal from "../../components/Modal";
+import DropArea from "../../components/DropArea";
 import { EmptyState, Loading } from "../../components/common";
 import { useToast } from "../../components/Toast";
 import { formatDateTime } from "../../lib/format";
@@ -52,7 +53,7 @@ export default function AttachmentsModal({ doc, onClose }: { doc: ArDocument; on
 
   return (
     <Modal wide title={`Attachments, ${doc.doc_number ?? "draft"} · ${doc.customer?.company ?? ""}`} onClose={onClose}>
-      <div className="att-upload">
+      <DropArea within=".modal" className="att-upload">
         <select value={kind} onChange={(e) => setKind(e.target.value as ArAttachment["kind"])} aria-label="What is it">
           {(Object.keys(ATTACHMENT_KIND_LABEL) as ArAttachment["kind"][]).map((k) => (
             <option key={k} value={k}>
@@ -74,7 +75,7 @@ export default function AttachmentsModal({ doc, onClose }: { doc: ArDocument; on
             }}
           />
         </label>
-      </div>
+      </DropArea>
       {q.isLoading ? (
         <Loading />
       ) : q.error ? (

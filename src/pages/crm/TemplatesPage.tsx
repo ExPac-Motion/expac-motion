@@ -1,3 +1,4 @@
+import DropArea from "../../components/DropArea";
 import {
   useMemo,
   useRef,
@@ -161,10 +162,12 @@ function TemplateEditForm({
                   setAttachments((prev) => prev.filter((a) => a.url !== url))
                 }
               />
-              <label className="btn outline btn-sm">
-                {attaching ? "Uploading…" : "📎 Attach a file"}
-                <input type="file" hidden disabled={attaching} onChange={onAttachFile} />
-              </label>
+              <DropArea within="form" className="drop-inline">
+                <label className="btn outline btn-sm">
+                  {attaching ? "Uploading…" : "📎 Attach a file"}
+                  <input type="file" hidden disabled={attaching} onChange={onAttachFile} />
+                </label>
+              </DropArea>
               <span className="rte-sep" />
               <button type="button" className="btn outline btn-sm" onClick={onCancel}>
                 Cancel

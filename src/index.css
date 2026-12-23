@@ -17854,3 +17854,32 @@ select.job-owner {
     grid-column: auto;
   }
 }
+
+/* DropArea: file fields that take a dropped file. Nothing changes until a
+   file is dragged over the window, then every place it can go shows. */
+.dragging-files .drop-area {
+  outline: 2px dashed var(--teal);
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+.dragging-files .drop-area.on {
+  background: var(--teal-tint);
+}
+.dragging-files .doc-drop {
+  outline: none;
+  border-color: var(--teal);
+}
+.drop-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.drop-inline {
+  display: inline-block;
+}
+.media-wrap.drop-on {
+  outline: 2px dashed var(--teal);
+  outline-offset: 6px;
+  border-radius: 10px;
+  background: var(--teal-tint);
+}

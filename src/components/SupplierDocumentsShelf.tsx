@@ -4,7 +4,9 @@
  * supplier) and an Add document form for whichever side is looking.
  */
 import { useRef, useState } from "react";
+import DropArea from "./DropArea";
 import Modal from "./Modal";
+import DocumentDrop from "../pages/shipments/DocumentDrop";
 import { EmptyState, ErrorNote, Loading } from "./common";
 import { useToast } from "./Toast";
 import { formatDate } from "../lib/format";
@@ -18,6 +20,10 @@ import {
   type SupplierDocDirection,
   type SupplierDocument,
 } from "../lib/supplierDocuments";
+
+const MAX_SIZE = 25 * 1024 * 1024;
+/** "agency-agreement.pdf" -> "agency agreement" */
+const titleFrom = (fileName: string) => fileName.replace(/\.[a-z0-9]+$/i, "").replace(/[-_]+/g, " ");
 
 export default function SupplierDocumentsShelf({
   kind,
@@ -38,6 +44,7 @@ export default function SupplierDocumentsShelf({
   const mine: SupplierDocDirection = side === "staff" ? "from_expac" : "from_supplier";
   const [adding, setAdding] = useState(false);
   const del = useDeleteSupplierDocument();
+  const add = useAddSupplierDocument(kind, partnerId, mine);
   const { toast, error } = useToast();
   const docs = q.data ?? [];
   const fromExpac = docs.filter((d) => d.direction === "from_expac");
@@ -101,6 +108,24 @@ export default function SupplierDocumentsShelf({
   if (q.isLoading) return <Loading />;
   if (q.error) return <ErrorNote error={q.error} />;
 
+  const dropBox = !readOnly && (
+    <DocumentDrop
+      types={[]}
+      guess={() => ""}
+      dropText={side === "staff" ? `Drop the files to share them with ${who}` : "Drop the files to send them to ExPac"}
+      prompt={
+        <>
+          <b>Drag and drop documents or images here</b>, or copy a file and press Ctrl+V.
+        </>
+      }
+      note={side === "staff" ? "They will see these on their Supplier Portal." : "ExPac will see these."}
+      onUpload={async (file) => {
+        if (file.size > MAX_SIZE) throw new Error("Over 25 MB");
+        await add.mutateAsync({ file, title: titleFrom(file.name), notes: "" });
+      }}
+    />
+  );
+
   const expacPanel = (
     <div className="panel sdoc-panel">
       <div className="panel-head">
@@ -116,6 +141,7 @@ export default function SupplierDocumentsShelf({
           ? "Shows on their Supplier Portal under Supplier Documents, e.g. their agency agreement signed by ExPac."
           : "Documents ExPac has shared with you, such as agreements you sent us, signed by ExPac."}
       </p>
+      {side === "staff" && dropBox}
       {list(fromExpac, side === "staff" ? "Nothing shared yet." : "Nothing from ExPac yet.")}
     </div>
   );
@@ -134,6 +160,7 @@ export default function SupplierDocumentsShelf({
           ? "What they uploaded for ExPac on their portal. You're notified when they add something."
           : "Anything you'd like to give ExPac: your agency agreement for signing, company documents, certificates or terms."}
       </p>
+      {side === "supplier" && dropBox}
       {list(fromSupplier, side === "staff" ? "Nothing from them yet." : "You haven't added anything yet.")}
     </div>
   );
@@ -169,7 +196,7 @@ function AddDocModal({
 
   async function save() {
     if (!file) return error("Choose a file");
-    if (file.size > 25 * 1024 * 1024) return error("That file is over 25 MB");
+    if (file.size > MAX_SIZE) return error("That file is over 25 MB");
     try {
       await add.mutateAsync({ file, title, notes });
       toast(direction === "from_expac" ? "Shared on their portal" : "Sent to ExPac");
@@ -197,15 +224,17 @@ function AddDocModal({
       <div>
         <div className="field">
           <label>File</label>
+          <DropArea within=".modal">
           <input
             ref={fileRef}
             type="file"
             onChange={(e) => {
               const f = e.target.files?.[0] ?? null;
               setFile(f);
-              if (f && !title) setTitle(f.name.replace(/\.[a-z0-9]+$/i, "").replace(/[-_]+/g, " "));
+              if (f && !title) setTitle(titleFrom(f.name));
             }}
           />
+          </DropArea>
         </div>
         <div className="field">
           <label>Title</label>

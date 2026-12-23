@@ -3,6 +3,7 @@
  * (clearing instruction email with the documents attached), quick
  * milestones and the file's history.
  */
+import DropArea from "../../components/DropArea";
 import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import Modal from "../../components/Modal";
@@ -146,10 +147,10 @@ export default function CustomsFileModal({ file, onClose }: { file: CustomsFile;
     setUploadType(docType);
     fileInput.current?.click();
   }
-  async function onFiles(files: FileList | null) {
+  async function onFiles(files: FileList | File[] | null, docType = uploadType) {
     if (!files?.length) return;
     try {
-      for (const f of Array.from(files)) await upload.mutateAsync({ jobId: file.job_id, file: f, docType: uploadType });
+      for (const f of Array.from(files)) await upload.mutateAsync({ jobId: file.job_id, file: f, docType });
       toast(files.length === 1 ? "Document added" : `${files.length} documents added`);
     } catch (e) {
       error(e instanceof Error ? e.message : "Could not upload");
@@ -326,7 +327,13 @@ export default function CustomsFileModal({ file, onClose }: { file: CustomsFile;
             <h4>Documents</h4>
             <ul className="customs-check">
               {list.map((i) => (
-                <li key={i.key} className={i.docs.length || i.generated ? "ok" : i.required ? "missing" : "optional"}>
+                <DropArea
+                  as="li"
+                  key={i.key}
+                  disabled={closed || upload.isPending}
+                  onFiles={(files) => void onFiles(files, requiredDocType(i.key, job?.mode))}
+                  className={i.docs.length || i.generated ? "ok" : i.required ? "missing" : "optional"}
+                >
                   <span className="customs-check-mark">{i.docs.length || i.generated ? "✓" : i.required ? "✗" : "–"}</span>
                   <span className="customs-check-label">
                     {i.label}
@@ -365,7 +372,7 @@ export default function CustomsFileModal({ file, onClose }: { file: CustomsFile;
                       Not needed
                     </button>
                   )}
-                </li>
+                </DropArea>
               ))}
             </ul>
             {!closed && (

@@ -5,6 +5,7 @@
  * POD; everyone can report a delay, upload their documents and message ExPac.
  * Every step is logged on the shipment and opens a Control Tower task.
  */
+import DropArea from "../../components/DropArea";
 import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import { Link } from "react-router-dom";
 import BackButton from "../../components/BackButton";
@@ -837,7 +838,23 @@ function DocumentsPanel({ s, roles, demo }: { s: PartnerShipment; roles: Partner
   const types = docTypesForRoles(roles);
   const [docType, setDocType] = useState(types[0]);
   const input = useRef<HTMLInputElement>(null);
-  const upload = usePartnerMutation((f: File) => (demo ? Promise.resolve() : uploadPartnerDocument(s.id, f, docType).then(() => undefined)));
+  const upload = usePartnerMutation((v: { file: File; type: string }) =>
+    demo ? Promise.resolve() : uploadPartnerDocument(s.id, v.file, v.type).then(() => undefined),
+  );
+  async function send(files: File[], type: string) {
+    for (const file of files) {
+      if (file.size > 20 * 1024 * 1024) {
+        error(`${file.name} is over 20 MB`);
+        continue;
+      }
+      try {
+        await upload.mutateAsync({ file, type });
+        toast(`${type} uploaded, ExPac can see it`);
+      } catch (err) {
+        error(err instanceof Error ? err.message : "Could not upload");
+      }
+    }
+  }
   async function open(path: string) {
     try {
       window.open(await getShipmentDocumentUrl(path), "_blank", "noopener");
@@ -858,7 +875,14 @@ function DocumentsPanel({ s, roles, demo }: { s: PartnerShipment; roles: Partner
         {slots.map((t) => {
           const docs = s.documents.filter((doc) => doc.doc_type === t);
           return (
-            <li key={t} className={docs.length ? "has" : undefined}>
+            <DropArea
+              as="li"
+              key={t}
+              // An invoice goes through Invoices, with its number and amounts.
+              disabled={upload.isPending || (t === "Supplier Invoice" && !demo)}
+              onFiles={(files) => void send(files, t)}
+              className={docs.length ? "has" : ""}
+            >
               <span className="ps-slot-tick" aria-hidden>
                 {docs.length ? "✓" : ""}
               </span>
@@ -880,7 +904,7 @@ function DocumentsPanel({ s, roles, demo }: { s: PartnerShipment; roles: Partner
                 {docs.length ? "Add" : "Upload"}
               </button>
               )}
-            </li>
+            </DropArea>
           );
         })}
       </ul>
@@ -899,7 +923,7 @@ function DocumentsPanel({ s, roles, demo }: { s: PartnerShipment; roles: Partner
           ))}
         </ul>
       )}
-      <div className="ps-upload">
+      <DropArea className="ps-upload" disabled={upload.isPending} onFiles={(files) => void send(files, docType)}>
         <select value={docType} onChange={(e) => setDocType(e.target.value)} aria-label="Document type">
           {types.map((t) => (
             <option key={t}>{t}</option>
@@ -912,20 +936,13 @@ function DocumentsPanel({ s, roles, demo }: { s: PartnerShipment; roles: Partner
           ref={input}
           type="file"
           hidden
-          onChange={async (e) => {
-            const f = e.target.files?.[0];
+          onChange={(e) => {
+            const files = [...(e.target.files ?? [])];
             e.target.value = "";
-            if (!f) return;
-            if (f.size > 20 * 1024 * 1024) return error("That file is over 20 MB");
-            try {
-              await upload.mutateAsync(f);
-              toast(`${docType} uploaded, ExPac can see it`);
-            } catch (err) {
-              error(err instanceof Error ? err.message : "Could not upload");
-            }
+            void send(files, docType);
           }}
         />
-      </div>
+      </DropArea>
     </div>
   );
 }

@@ -1,4 +1,5 @@
-import { useImperativeHandle, useState, type Ref } from "react";
+import { useImperativeHandle, useState, type ReactNode, type Ref } from "react";
+import DropArea from "../../components/DropArea";
 import { guessDocType } from "../../lib/docTypeGuess";
 import { useFileDrop } from "../../lib/useFileDrop";
 import { DOCUMENT_TYPES } from "../../lib/types";
@@ -14,23 +15,35 @@ export interface DocumentDropHandle {
   add: (files: File[]) => void;
 }
 
-/** Shipment › Documents: drop files anywhere on the page (or paste them),
- *  check the type of each, then upload them together. */
+/** Drop files anywhere on the page (or paste them), check the type of each,
+ *  then upload them together. Shipment documents by default; also customer
+ *  and supplier documents, with their own types and wording. */
 export default function DocumentDrop({
   onUpload,
   note,
+  types = DOCUMENT_TYPES,
+  guess = guessDocType,
+  prompt,
+  dropText = "Drop the files to add them to this shipment",
   ref,
 }: {
   onUpload: (file: File, docType: string) => Promise<void>;
   /** Who will see these files. */
   note: string;
+  /** Types to choose from; an empty list shows no type. */
+  types?: readonly string[];
+  /** First type for a file; "" leaves it to be chosen. */
+  guess?: (fileName: string) => string;
+  /** What to drop here. */
+  prompt?: ReactNode;
+  dropText?: string;
   ref?: Ref<DocumentDropHandle>;
 }) {
   const [pending, setPending] = useState<Pending[]>([]);
   const [busy, setBusy] = useState(false);
 
   const add = (files: File[]) =>
-    setPending((p) => [...p, ...files.map((file) => ({ key: crypto.randomUUID(), file, docType: guessDocType(file.name) }))]);
+    setPending((p) => [...p, ...files.map((file) => ({ key: crypto.randomUUID(), file, docType: guess(file.name) }))]);
   useImperativeHandle(ref, () => ({ add }));
   const dragging = useFileDrop(add, !busy);
 
@@ -52,14 +65,16 @@ export default function DocumentDrop({
   }
 
   return (
-    <div className={`doc-drop${dragging ? " on" : ""}`}>
+    <DropArea onFiles={add} disabled={busy} className={`doc-drop${dragging ? " on" : ""}`}>
       <span className="hint">
         {dragging ? (
-          <b>Drop the files to add them to this shipment</b>
+          <b>{dropText}</b>
         ) : (
-          <>
-            <b>Drag and drop documents here</b>, such as export documents, certificates and lodgements.
-          </>
+          prompt ?? (
+            <>
+              <b>Drag and drop documents here</b>, such as export documents, certificates and lodgements.
+            </>
+          )
         )}
       </span>
       {pending.length > 0 && (
@@ -71,16 +86,19 @@ export default function DocumentDrop({
                   {p.file.name}
                   {p.failed && <em>{p.failed}</em>}
                 </span>
-                <select
-                  value={p.docType}
-                  onChange={(e) => patch(p.key, { docType: e.target.value })}
-                  disabled={busy}
-                  aria-label={`Document type of ${p.file.name}`}
-                >
-                  {DOCUMENT_TYPES.map((t) => (
-                    <option key={t}>{t}</option>
-                  ))}
-                </select>
+                {types.length > 0 && (
+                  <select
+                    value={p.docType}
+                    onChange={(e) => patch(p.key, { docType: e.target.value })}
+                    disabled={busy}
+                    aria-label={`Document type of ${p.file.name}`}
+                  >
+                    {!p.docType && <option value="">Choose type…</option>}
+                    {types.map((t) => (
+                      <option key={t}>{t}</option>
+                    ))}
+                  </select>
+                )}
                 <button type="button" className="row-icon-btn danger" title="Don't upload this file" disabled={busy} onClick={() => drop(p.key)}>
                   ✕
                 </button>
@@ -98,6 +116,6 @@ export default function DocumentDrop({
           </div>
         </>
       )}
-    </div>
+    </DropArea>
   );
 }

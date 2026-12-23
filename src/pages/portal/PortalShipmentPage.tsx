@@ -1,3 +1,4 @@
+import DropArea from "../../components/DropArea";
 import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { EmptyState, ErrorNote, Loading, PageHeader } from "../../components/common";
@@ -591,7 +592,7 @@ function DocSlot({
 }) {
   const input = useRef<HTMLInputElement>(null);
   return (
-    <div className={`sp-slot${files.length ? " has" : ""}`}>
+    <DropArea disabled={busy} className={`sp-slot${files.length ? " has" : ""}`}>
       <div className="sp-slot-head">
         <span className="sp-slot-mark" aria-hidden>
           {files.length ? "✓" : ""}
@@ -631,7 +632,7 @@ function DocSlot({
           </div>
         ))
       )}
-    </div>
+    </DropArea>
   );
 }
 
