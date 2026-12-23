@@ -17802,6 +17802,13 @@ select.job-owner {
     height: 296.8mm;
     min-height: 0;
   }
+  /* the marker around the box being typed in never prints */
+  .qs-sheet .awbi-f,
+  .qs-sheet .awbi-f.typing {
+    outline: none !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
 }
 /* Edit Instruction form */
 .awbi-group {

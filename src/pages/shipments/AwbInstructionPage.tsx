@@ -309,6 +309,15 @@ export default function AwbInstructionPage({ jobId, slug }: { jobId: string | un
     };
   }, [title, reference]);
 
+  // Ctrl+P with a box still open: close (and save) it before the page prints.
+  useEffect(() => {
+    const close = () => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    };
+    window.addEventListener("beforeprint", close);
+    return () => window.removeEventListener("beforeprint", close);
+  }, []);
+
   if (jobsQ.isLoading) return <div className="center-note">Loading shipment…</div>;
   if (!job) return <div className="center-note">Shipment not found</div>;
 
@@ -347,13 +356,16 @@ export default function AwbInstructionPage({ jobId, slug }: { jobId: string | un
   }
   async function commit(key: FieldKey, value: string) {
     const v = value.replace(/\s+$/, "");
+    // Close at once (the page shows the new text while it saves), so a box is
+    // never still open when Print is clicked.
+    setEditing((e) => (e?.key === key ? null : e));
     if (v !== fields[key]) {
       const next = { ...typed, [key]: v };
       // Back to what the shipment says: follow the shipment again.
       if (v === synced[key]) delete next[key];
-      if (!(await store(next, "Saved on this document"))) return; // keep what was typed on screen
+      // Not saved: open the box again with what was typed.
+      if (!(await store(next, "Saved on this document"))) setEditing((e) => e ?? { key, value });
     }
-    setEditing((e) => (e?.key === key ? null : e));
   }
 
   async function saveForm() {
