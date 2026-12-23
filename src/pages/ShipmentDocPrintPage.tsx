@@ -26,6 +26,7 @@ import { packageTypeOf, type Contact } from "../lib/types";
 import { packingRow, packingTotals, volumetricFactor } from "../lib/calc";
 import { PreAlertDetails, PreAlertInstructions, type PreAlertData } from "./shipments/PreAlertSections";
 import BackButton from "../components/BackButton";
+import AwbInstructionPage from "./shipments/AwbInstructionPage";
 
 function n2(v: number | string | null | undefined): string {
   return (Number(v) || 0).toLocaleString("en-ZA", {
@@ -42,6 +43,16 @@ const HANDOVER_LABEL: Record<HandoverKind, string> = {
   destination_agent: "Destination Agent",
 };
 
+/** A shipment document by its slug: the two air waybill instructions print the
+ *  user's own templates, every other document the ExPac letterhead below. */
+export default function ShipmentDocPrintPage() {
+  const { id, doc } = useParams();
+  if (doc === "mawb-instruction" || doc === "hawb-instruction") {
+    return <AwbInstructionPage key={doc} jobId={id} slug={doc} />;
+  }
+  return <LetterheadDocPage />;
+}
+
 /**
  * Generic operational-document letterhead shared by every Document Vault
  * document type: shipment info + packing list + a Received By / Name & Last
@@ -49,7 +60,7 @@ const HANDOVER_LABEL: Record<HandoverKind, string> = {
  * pattern as QuotePrintPage, save the PDF, then attach it to an email or
  * upload it via the shipment's Documents section.
  */
-export default function ShipmentDocPrintPage() {
+function LetterheadDocPage() {
   const { id, doc } = useParams();
   const navigate = useNavigate();
   const { data: jobs, isLoading } = useJobs();

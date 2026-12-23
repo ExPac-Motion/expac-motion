@@ -71,7 +71,7 @@ import { useHubSync, wmsLeg, WMS_LEG_TONE, type HubSyncRow } from "../lib/wmsSyn
 import { houseLabel, houseNo, masterLabel } from "./wms/WmsConsols";
 import { consolModeFor } from "./wms/houseFromShipment";
 import { getShipmentDocumentUrl } from "../lib/db";
-import { DOCUMENT_TYPES_LIST, carrierLabel } from "../lib/docTemplates";
+import { DOCUMENT_TYPES_LIST, carrierLabel, docFitsMode } from "../lib/docTemplates";
 import { formatDate, formatDateTime, newReference, portCode } from "../lib/format";
 import { transshipPorts, type SailingLeg } from "../lib/legs";
 import { LOCODES } from "../lib/locodes";
@@ -1740,7 +1740,7 @@ export function DocumentsSection({ job }: { job: Job }) {
   const dropRef = useRef<DocumentDropHandle>(null);
   const [docType, setDocType] = useState<string>(DOCUMENT_TYPES[0]);
   const [visibleToClient, setVisibleToClient] = useState(false);
-  const docTypes = useDocumentTypes();
+  const docTypes = useDocumentTypes().filter((d) => docFitsMode(d, job.mode));
   const [printDoc, setPrintDoc] = useState<string>(DOCUMENT_TYPES_LIST[0].slug);
   // Master shipments (0164): a document can belong to one house.
   const housesQ = useJobHouses(job.id);
