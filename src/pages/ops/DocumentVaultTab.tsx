@@ -12,7 +12,7 @@ import {
   useUpdateCompanySettings,
 } from "../../lib/hooks";
 import { getShipmentDocumentUrl } from "../../lib/db";
-import { DOCUMENT_TYPES_LIST } from "../../lib/docTemplates";
+import { DOCUMENT_TYPES_LIST, docFitsMode } from "../../lib/docTemplates";
 import { formatDate } from "../../lib/format";
 import { isShipmentComplete, type Job } from "../../lib/types";
 import { statusLabel } from "../../lib/steps";
@@ -62,7 +62,7 @@ export default function DocumentVaultTab() {
     const generated: VaultRow[] = jobs
       .filter((j) => !isShipmentComplete(j))
       .flatMap((j) =>
-        docTypes.map((d) => ({
+        docTypes.filter((d) => docFitsMode(d, j.mode)).map((d) => ({
           id: `gen:${j.id}:${d.slug}`,
           source: "generated" as const,
           title: d.title,

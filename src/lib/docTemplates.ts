@@ -17,6 +17,8 @@ export interface DocumentTypeDef {
    *  "handover": partner-specific, prints the agent / transporter / clearing
    *  agent the shipment is handed over to, and has no Received By block. */
   layout?: "pre-alert" | "handover";
+  /** Offered on air (and courier) shipments only. */
+  airOnly?: boolean;
 }
 
 export const DOCUMENT_TYPES_LIST: DocumentTypeDef[] = [
@@ -36,7 +38,15 @@ export const DOCUMENT_TYPES_LIST: DocumentTypeDef[] = [
   // For the clearing agent: the shipment in transit to them + their clearing
   // instruction (Customs Bill of Entry Instructions and declaration).
   { slug: "import-pre-alert", title: "Import Pre-Alert", layout: "pre-alert" },
+  // The user's own Excel templates, printed as they are (AwbInstructionPage).
+  { slug: "mawb-instruction", title: "MAWB Instruction", airOnly: true },
+  { slug: "hawb-instruction", title: "HAWB Instruction", airOnly: true },
 ];
+
+/** Whether a shipment of this mode gets the document. */
+export function docFitsMode(d: DocumentTypeDef, mode: string | null | undefined): boolean {
+  return !d.airOnly || /^(Air|Courier)/.test(mode ?? "");
+}
 
 export function docTypeBySlug(slug: string | undefined): DocumentTypeDef | undefined {
   return DOCUMENT_TYPES_LIST.find((d) => d.slug === slug);

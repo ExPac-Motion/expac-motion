@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
-import { useDocumentTypes, useShipmentDocuments } from "../lib/hooks";
+import { docFitsMode } from "../lib/docTemplates";
+import { useDocumentTypes, useJobs, useShipmentDocuments } from "../lib/hooks";
 import type { ShipmentAttachmentPick } from "../lib/shipmentAttachments";
 
 /** "📎 Attach document" for Shipment and Quotation Comms: a shipment's
@@ -28,10 +29,11 @@ export default function AttachDocumentPicker({
   const fileRef = useRef<HTMLInputElement>(null);
   const docsQ = useShipmentDocuments(job?.id);
   const docTypes = useDocumentTypes();
+  const mode = useJobs().data?.find((j) => j.id === job?.id)?.mode;
 
   const options = useMemo(() => {
     const generated: ShipmentAttachmentPick[] = job
-      ? docTypes.map((d) => ({
+      ? docTypes.filter((d) => docFitsMode(d, mode)).map((d) => ({
           key: `gen:${d.slug}`,
           label: d.title,
           kind: "generated",
@@ -59,7 +61,7 @@ export default function AttachDocumentPicker({
         ]
       : [];
     return { generated, files, quoteOpt };
-  }, [job, quote, docsQ.data, docTypes]);
+  }, [job, quote, docsQ.data, docTypes, mode]);
 
   const filesOnly = !job && !quote;
   const picked = (key: string) => picks.some((p) => p.key === key);
