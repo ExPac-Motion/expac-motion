@@ -1,5 +1,5 @@
-import { useMemo, useState, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import Modal from "../../components/Modal";
 import DataTable, { type DataColumn } from "../../components/DataTable";
 import DateInput from "../../components/DateInput";
@@ -40,6 +40,16 @@ import { useWmsLookups } from "./shared";
 /** WMS > Warehouse Billing (Storage): storage + handling per customer per period. */
 export default function WmsBilling() {
   const [tab, setTab] = useState<"runs" | "services">("runs");
+  // ?view=services (a service request notification) opens the requests.
+  const [params, setParams] = useSearchParams();
+  const askedView = params.get("view");
+  useEffect(() => {
+    if (!askedView) return;
+    if (askedView === "services") setTab("services");
+    params.delete("view");
+    setParams(params, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [askedView]);
   const toggle = (
     <div className="wms-seg">
       <button type="button" className={tab === "runs" ? "active" : ""} onClick={() => setTab("runs")}>

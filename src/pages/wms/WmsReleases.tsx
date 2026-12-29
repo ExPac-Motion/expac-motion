@@ -60,6 +60,15 @@ export default function WmsReleases() {
   // ?consol=<id> (Active Shipments › Consolidate, a shipment's master link)
   // opens that consolidation in its own mode's list.
   const [params, setParams] = useSearchParams();
+  // ?view=requests (a release request notification) opens the requests.
+  const askedView = params.get("view");
+  useEffect(() => {
+    if (!askedView) return;
+    if (askedView === "requests") setView("requests");
+    params.delete("view");
+    setParams(params, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [askedView]);
   const consolsQ = useWmsConsols();
   const openId = params.get("consol");
   const [pendingOpen, setPendingOpen] = useState<string | null>(null);
