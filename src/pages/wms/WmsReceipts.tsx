@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useJobHouses, useMastersBoard, type BoardHouse } from "../../lib/houses";
 import { supabase } from "../../lib/supabase";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import PageOrModal from "../../components/PageOrModal";
 import DataTable, { type DataColumn } from "../../components/DataTable";
 import DateInput from "../../components/DateInput";
@@ -19,7 +19,9 @@ import {
   type BulkField,
 } from "../../components/common";
 import { useToast } from "../../components/Toast";
-import { useQuotes } from "../../lib/hooks";
+import { refreshShipmentData, useCan, useQuotes, useSuppliers } from "../../lib/hooks";
+import { QUOTE_MODES } from "../../lib/types";
+import { createPreadviceShipment, shipmentNoFor, useSetPlannedMode } from "../../lib/preadviceShipment";
 import { formatDate, formatDateTime } from "../../lib/format";
 import {
   CONDITION_LABEL,
@@ -50,6 +52,7 @@ import {
   type WmsRelease,
 } from "../../lib/wms";
 import { LocationOptions, ReceiptStatusBadge, orNull, useWmsLookups } from "./shared";
+import { BookPreadviceModal, ShipmentRouteFields, matchSupplier, routeOf, type ShipmentRoute } from "./PreadviceShipment";
 import PreadviceCommsRail from "./PreadviceCommsRail";
 import ReceiptImages from "./ReceiptImages";
 import { EditReleaseModal, ReceivedAtModal } from "./WmsDateEdit";
@@ -615,12 +618,15 @@ export function ReceiptEditModal({
   onClose,
   onSaved,
   defaults,
+  preadvice,
   page,
 }: {
   receipt: WmsReceipt | null;
   onClose: () => void;
   onSaved?: (id: string) => void;
   defaults?: Partial<WmsReceiptInput>;
+  /** Receiving a pre-advice that has no shipment yet: offers a new one under its pre-allocated number. */
+  preadvice?: WmsPreadvice;
   /** Full page (/wms/receipts/:id/edit) instead of a pop-up. */
   page?: boolean;
 }) {
@@ -673,13 +679,17 @@ export function ReceiptEditModal({
   // New receipt: the shipment's commodity sets Hazardous, and its mode and
   // Hazardous set the default receiving bay (0330), until a bay is picked by hand.
   const [locPicked, setLocPicked] = useState(!!defaults?.location_id);
+  const qc = useQueryClient();
+  const [asNew, setAsNew] = useState(!!preadvice);
+  const [route, setRoute] = useState<ShipmentRoute>(() => routeOf(preadvice));
+  const [creating, setCreating] = useState(false);
   const quotesQ = useQuotes();
   const job = lk.job(f.job_id);
   const jobHazardous = isHazardousCommodity(quotesQ.data?.find((x) => x.id === job?.quote_id)?.commodity);
   useEffect(() => {
     if (!receipt && f.job_id) setF((p) => ({ ...p, hazardous: jobHazardous }));
   }, [receipt, f.job_id, jobHazardous]);
-  const defaultBay = defaultBayId(lk.locations, f.warehouse_id, job?.mode, f.hazardous);
+  const defaultBay = defaultBayId(lk.locations, f.warehouse_id, (asNew && route.mode) || job?.mode, f.hazardous);
   useEffect(() => {
     if (!receipt && !locPicked) setF((p) => ({ ...p, location_id: defaultBay }));
   }, [receipt, locPicked, defaultBay, f.warehouse_id]);
@@ -729,11 +739,13 @@ export function ReceiptEditModal({
     }));
   }
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
+    if (creating || save.isPending) return;
     if (!f.warehouse_id) return error("Pick a warehouse");
     if (!f.client_id) return error("Pick the customer the goods belong to");
     if (!(Number(f.pieces) > 0)) return error("Enter the number of pieces received");
+    if (asNew && !route.mode) return error("Pick the freight mode of the new shipment, or choose storage only");
     const values: WmsReceiptInput = {
       ...f,
       ...(houseTouched ? { house_id: f.job_id ? houseId : null } : {}),
@@ -743,6 +755,22 @@ export function ReceiptEditModal({
       volume_cbm: Number(f.volume_cbm) || 0,
       packages: f.packages.filter((p) => p.sku || p.description || Number(p.qty) > 0),
     };
+    if (preadvice && asNew && route.mode) {
+      setCreating(true);
+      try {
+        const made = await createPreadviceShipment(preadvice, { ...route, mode: route.mode, supplierId: f.supplier_id, packages: values.packages });
+        values.job_id = made.jobId;
+        // If saving the receipt fails now, trying again uses this shipment.
+        setAsNew(false);
+        set("job_id", made.jobId);
+        refreshShipmentData(qc);
+        toast(`Shipment ${made.reference} created`);
+      } catch (err) {
+        return error(err instanceof Error ? err.message : "Could not create the shipment");
+      } finally {
+        setCreating(false);
+      }
+    }
     save.mutate(
       { id: receipt?.id, values },
       {
@@ -858,9 +886,10 @@ export function ReceiptEditModal({
           <div className="field">
             <label>Shipment (optional)</label>
             <select
-              value={f.job_id ?? ""}
+              value={asNew ? "new" : (f.job_id ?? "")}
               onChange={(e) => {
-                const id = orNull(e.target.value);
+                setAsNew(e.target.value === "new");
+                const id = e.target.value === "new" ? null : orNull(e.target.value);
                 const j = lk.job(id);
                 setF((p) => ({
                   ...p,
@@ -871,6 +900,9 @@ export function ReceiptEditModal({
                 }));
               }}
             >
+              {preadvice && !preadvice.quote_id && (
+                <option value="new">{shipmentNoFor(preadvice, route.mode)}, new shipment</option>
+              )}
               <option value="">No shipment, storage only</option>
               {clientJobs.map((j) => (
                 <option key={j.id} value={j.id}>
@@ -902,6 +934,7 @@ export function ReceiptEditModal({
             </select>
           </div>
         </div>
+        {preadvice && asNew && <ShipmentRouteFields value={route} onChange={setRoute} />}
 
         <div className="grid4">
           <div className="field">
@@ -1087,8 +1120,8 @@ export function ReceiptEditModal({
           <button type="button" className="btn outline" onClick={onClose}>
             Cancel
           </button>
-          <button className="btn" disabled={save.isPending}>
-            {save.isPending ? "Saving…" : receipt ? "Save" : "Receive goods"}
+          <button className="btn" disabled={creating || save.isPending}>
+            {creating || save.isPending ? "Saving…" : receipt ? "Save" : "Receive goods"}
           </button>
         </div>
         {!receipt && <p className="hint" style={{ textAlign: "right" }}>The Warehouse Receipt opens to print once saved.</p>}
@@ -1105,17 +1138,38 @@ function ExpectedList({ toolsSlot }: { toolsSlot: HTMLDivElement | null }) {
   const { toast, error } = useToast();
   const q = useWmsPreadvices();
   const [receiving, setReceiving] = useState<WmsPreadvice | null>(null);
+  const can = useCan();
+  const setMode = useSetPlannedMode();
+  const suppliersQ = useSuppliers();
+  const receiptsQ = useWmsReceipts();
+  const quotesQ = useQuotes();
+  const [booking, setBooking] = useState<WmsPreadvice | null>(null);
+  /** The shipment a pre-advice became, or the quotation holding its number. */
+  const linked = (p: WmsPreadvice): { to: string; ref: string; jobId: string | null } | null => {
+    const job = p.quote_id ? lk.jobs.find((j) => j.quote_id === p.quote_id) : lk.job(receiptsQ.data?.find((r) => r.id === p.receipt_id)?.job_id);
+    if (job) return { to: `/jobs/${job.id}`, ref: job.reference, jobId: job.id };
+    const quote = p.quote_id ? quotesQ.data?.find((x) => x.id === p.quote_id) : null;
+    return quote ? { to: `/quotes/${quote.id}/view`, ref: quote.reference, jobId: null } : null;
+  };
+  const canBook = (p: WmsPreadvice) => !!p.shipment_no && !p.quote_id && p.status !== "cancelled" && can("shipments") && !linked(p);
   const [mailing, setMailing] = useState<string | null>(null);
   const mailFor = (q.data ?? []).find((p) => p.id === mailing);
   const [showAll, setShowAll] = useState(false);
   const rows = (q.data ?? []).filter((p) => showAll || p.status === "expected");
+
+  const bookBtn = (p: WmsPreadvice) =>
+    canBook(p) && (
+      <button type="button" className="btn outline btn-sm" title="Create the shipment now, under the pre-allocated number" onClick={() => setBooking(p)}>
+        Book
+      </button>
+    );
 
   const columns: DataColumn<WmsPreadvice>[] = [
     {
       key: "actions",
       header: "Actions",
       fixed: true,
-      width: 140,
+      width: 200,
       render: (p) =>
         p.status === "expected" ? (
           <div className="row-icons">
@@ -1125,12 +1179,51 @@ function ExpectedList({ toolsSlot }: { toolsSlot: HTMLDivElement | null }) {
             <button className="btn btn-sm" onClick={() => setReceiving(p)}>
               Receive
             </button>
+            {bookBtn(p)}
           </div>
         ) : (
-          <span className={"badge " + PREADVICE_STATUS[p.status].cls}>{PREADVICE_STATUS[p.status].label}</span>
+          <div className="row-icons">
+            <span className={"badge " + PREADVICE_STATUS[p.status].cls}>{PREADVICE_STATUS[p.status].label}</span>
+            {bookBtn(p)}
+          </div>
         ),
     },
     { key: "no", header: "Pre-advice No", width: 120, render: (p) => <b>{p.preadvice_no}</b>, sortValue: (p) => p.preadvice_no },
+    {
+      key: "shipment",
+      header: "Pre-allocated Shipment No",
+      placeAfter: "no",
+      width: 235,
+      render: (p) => {
+        const l = linked(p);
+        return l ? <Link to={l.to}>{l.ref}</Link> : p.shipment_no || "—";
+      },
+      sortValue: (p) => linked(p)?.ref ?? p.shipment_no ?? "",
+    },
+    {
+      key: "mode",
+      header: "Planned mode",
+      placeAfter: "shipment",
+      width: 170,
+      render: (p) =>
+        p.planned_mode && !linked(p) && p.status !== "cancelled" ? (
+          <select
+            value={p.planned_mode}
+            disabled={setMode.isPending}
+            title="Sets the prefix of the pre-allocated number, the six digits stay"
+            onChange={(e) => setMode.mutate({ id: p.id, mode: e.target.value }, { onError: (x) => error(x.message) })}
+          >
+            {QUOTE_MODES.map((m) => (
+              <option key={m} value={m}>
+                {m}
+              </option>
+            ))}
+          </select>
+        ) : (
+          p.planned_mode || "—"
+        ),
+      sortValue: (p) => p.planned_mode ?? "",
+    },
     { key: "client", header: "Customer", width: 180, render: (p) => lk.clientName(p.client_id), sortValue: (p) => lk.clientName(p.client_id) },
     { key: "eta", header: "ETA", width: 100, render: (p) => formatDate(p.eta), sortValue: (p) => p.eta ?? "" },
     { key: "supplier", header: "From (supplier)", width: 180, render: (p) => p.supplier || "—" },
@@ -1152,7 +1245,7 @@ function ExpectedList({ toolsSlot }: { toolsSlot: HTMLDivElement | null }) {
   const pk = receiving ? packageTotals(receiving.packages) : null;
   return (
     <div className={mailFor ? "board-shift" : undefined}>
-      {mailFor && <PreadviceCommsRail preadvice={mailFor} customer={lk.client(mailFor.client_id)} onClose={() => setMailing(null)} />}
+      {mailFor && <PreadviceCommsRail preadvice={mailFor} customer={lk.client(mailFor.client_id)} shipmentRef={linked(mailFor)?.ref ?? null} onClose={() => setMailing(null)} />}
       <div className="panel">
         <div className="panel-head">
           <div>
@@ -1172,11 +1265,15 @@ function ExpectedList({ toolsSlot }: { toolsSlot: HTMLDivElement | null }) {
         )}
       </div>
       <ExpectedHouses />
+      {booking && <BookPreadviceModal preadvice={booking} customer={lk.clientName(booking.client_id)} onClose={() => setBooking(null)} />}
       {receiving && pk && (
         <ReceiptEditModal
           receipt={null}
+          preadvice={canBook(receiving) ? receiving : undefined}
           defaults={{
             client_id: receiving.client_id,
+            job_id: linked(receiving)?.jobId ?? null,
+            supplier_id: matchSupplier(receiving.supplier, suppliersQ.data ?? []),
             inbound_ref: receiving.inbound_ref,
             delivered_by: receiving.carrier,
             description: receiving.description,
