@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import Modal from "../../components/Modal";
 import DataTable, { type DataColumn } from "../../components/DataTable";
+import { QUOTE_MODES } from "../../lib/types";
 import DateInput from "../../components/DateInput";
 import { EmptyState, Loading } from "../../components/common";
 import { useToast } from "../../components/Toast";
@@ -121,6 +122,7 @@ function PreadviceModal({ onClose, onDone }: { onClose: () => void; onDone: () =
   const [ref, setRef] = useState("");
   const [carrier, setCarrier] = useState("");
   const [desc, setDesc] = useState("");
+  const [mode, setMode] = useState("");
   const [notes, setNotes] = useState("");
   const [pk, setPk] = useState<WmsPackage[]>([blank()]);
   const [busy, setBusy] = useState(false);
@@ -129,6 +131,7 @@ function PreadviceModal({ onClose, onDone }: { onClose: () => void; onDone: () =
 
   async function submit() {
     if (!supplier.trim() && !desc.trim()) return error("Who is it from, or what is it?");
+    if (!mode) return error("Pick how the goods will be shipped");
     setBusy(true);
     try {
       await createPreadvice({
@@ -137,6 +140,7 @@ function PreadviceModal({ onClose, onDone }: { onClose: () => void; onDone: () =
         inbound_ref: ref,
         carrier,
         description: desc,
+        mode,
         notes,
         packages: pk.filter((p) => p.sku || p.description || Number(p.qty) > 0),
       });
@@ -165,7 +169,18 @@ function PreadviceModal({ onClose, onDone }: { onClose: () => void; onDone: () =
           <input value={carrier} onChange={(e) => setCarrier(e.target.value)} />
         </div>
       </div>
-      <div className="grid2">
+      <div className="grid3">
+        <div className="field">
+          <label>Planned freight mode</label>
+          <select value={mode} onChange={(e) => setMode(e.target.value)}>
+            <option value="">Pick a mode</option>
+            {QUOTE_MODES.map((m) => (
+              <option key={m} value={m}>
+                {m}
+              </option>
+            ))}
+          </select>
+        </div>
         <div className="field">
           <label>Waybill / tracking / delivery note no</label>
           <input value={ref} onChange={(e) => setRef(e.target.value)} />

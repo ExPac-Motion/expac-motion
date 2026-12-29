@@ -33,10 +33,13 @@ const CODES: MergeCode[] = [
 export default function PreadviceCommsRail({
   preadvice,
   customer,
+  shipmentRef,
   onClose,
 }: {
   preadvice: WmsPreadvice;
   customer: Client | undefined;
+  /** Its shipment's number, once booked. */
+  shipmentRef: string | null;
   onClose: () => void;
 }) {
   return (
@@ -44,7 +47,7 @@ export default function PreadviceCommsRail({
       <div className="comms-rail-head">
         <div>
           <div className="comms-rail-eyebrow">Activity Panel</div>
-          <strong>{preadvice.preadvice_no}</strong>
+          <strong>{[preadvice.preadvice_no, shipmentRef ?? preadvice.shipment_no].filter(Boolean).join(" · ")}</strong>
           {customer?.company && <div className="hint">{customer.company}</div>}
         </div>
         <button className="x" onClick={onClose} aria-label="Close panel">
@@ -52,18 +55,18 @@ export default function PreadviceCommsRail({
         </button>
       </div>
       <div className="comms-rail-body">
-        <Panel key={preadvice.id} p={preadvice} customer={customer} />
+        <Panel key={preadvice.id} p={preadvice} customer={customer} shipmentRef={shipmentRef} />
       </div>
     </aside>
   );
 }
 
-function Panel({ p, customer }: { p: WmsPreadvice; customer: Client | undefined }) {
+function Panel({ p, customer, shipmentRef }: { p: WmsPreadvice; customer: Client | undefined; shipmentRef: string | null }) {
   const { toast, error } = useToast();
   const { data: settings } = useCompanySettings();
   const contactsQ = useClientContacts(p.client_id);
   const msgsQ = usePreadviceMessages(p.id);
-  const send = useSendPreadviceMail(p, customer);
+  const send = useSendPreadviceMail(p, customer, shipmentRef);
   const addNote = useAddPreadviceNote(p.id);
 
   const [tab, setTab] = useState<"email" | "note">("email");
@@ -96,8 +99,8 @@ function Panel({ p, customer }: { p: WmsPreadvice; customer: Client | undefined 
   const tickAll = (on: boolean) => setTicks(Object.fromEntries(recipients.map((r) => [r.email, on])));
 
   const preview = useMemo(
-    () => buildPreadviceEmail(p, customer, remarks, template, settings?.mail_signature_html).text,
-    [p, customer, remarks, template, settings],
+    () => buildPreadviceEmail(p, customer, remarks, template, settings?.mail_signature_html, shipmentRef).text,
+    [p, customer, remarks, template, settings, shipmentRef],
   );
   const messages = msgsQ.data ?? [];
 

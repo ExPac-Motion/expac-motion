@@ -1143,6 +1143,12 @@ export interface WmsPreadvice {
   receipt_id: string | null;
   task_id: string | null;
   created_at: string;
+  /** Its freight mode, which gives shipment_no its prefix (0339). */
+  planned_mode?: string | null;
+  /** Pre-allocated shipment number, e.g. SEA552417. */
+  shipment_no?: string | null;
+  /** The quotation (and shipment) that uses it. */
+  quote_id?: string | null;
 }
 export const PREADVICE_STATUS: Record<WmsPreadvice["status"], { label: string; cls: string }> = {
   expected: { label: "Expected", cls: "sent" },

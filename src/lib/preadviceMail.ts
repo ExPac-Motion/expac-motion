@@ -46,6 +46,8 @@ export function buildPreadviceEmail(
   remarks: string,
   template: PreadviceTemplate,
   signatureHtml?: string | null,
+  /** Its shipment's number once there is one, else the pre-allocated one shows. */
+  shipmentRef?: string | null,
 ): BuiltEmail {
   const company = customer?.company || "Customer";
   const message = resolveMergeFields(remarks.trim(), {
@@ -59,6 +61,7 @@ export function buildPreadviceEmail(
   const details = [
     line("Pre-advice Status", preadviceStatusText(p)),
     line("Pre-advice Number", p.preadvice_no),
+    shipmentRef ? line("Shipment Number", shipmentRef) : line("Pre-allocated Shipment Number", p.shipment_no),
     line("Supplier Name", p.supplier),
     line("Expected Arrival", p.eta ? formatDate(p.eta) : "To be confirmed"),
     line("Delivered By", p.carrier),
@@ -120,7 +123,7 @@ export function useAddPreadviceNote(id: string) {
 }
 
 /** Resolves to whether the sent email was also kept in the history. */
-export function useSendPreadviceMail(p: WmsPreadvice, customer: Customer | undefined) {
+export function useSendPreadviceMail(p: WmsPreadvice, customer: Customer | undefined, shipmentRef?: string | null) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (v: {
@@ -131,7 +134,7 @@ export function useSendPreadviceMail(p: WmsPreadvice, customer: Customer | undef
       picks: ShipmentAttachmentPick[];
     }): Promise<boolean> => {
       const settings = await getCompanySettings().catch(() => null);
-      const mail = buildPreadviceEmail(p, customer, v.remarks, v.template, settings?.mail_signature_html);
+      const mail = buildPreadviceEmail(p, customer, v.remarks, v.template, settings?.mail_signature_html, shipmentRef);
       const row: Partial<PreadviceMessage> = {
         preadvice_id: p.id,
         kind: "email",
