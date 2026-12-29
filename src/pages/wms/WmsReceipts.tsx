@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useJobHouses, useMastersBoard, type BoardHouse } from "../../lib/houses";
 import { supabase } from "../../lib/supabase";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import PageOrModal from "../../components/PageOrModal";
 import DataTable, { type DataColumn } from "../../components/DataTable";
 import DateInput from "../../components/DateInput";
@@ -66,6 +66,16 @@ export default function WmsReceipts() {
   const extras = useReceiptExtras().data;
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<StatusFilter>("stock");
+  // ?view=expected (a pre-advice notification) opens the Expected list.
+  const [params, setParams] = useSearchParams();
+  const askedView = params.get("view");
+  useEffect(() => {
+    if (!askedView) return;
+    if (askedView === "expected") setStatus("expected");
+    params.delete("view");
+    setParams(params, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [askedView]);
   const [whId, setWhId] = useState("");
   const [editing, setEditing] = useState<WmsReceipt | "new" | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -1133,7 +1143,6 @@ function ExpectedList({ toolsSlot }: { toolsSlot: HTMLDivElement | null }) {
   const pk = receiving ? packageTotals(receiving.packages) : null;
   return (
     <>
-      <ExpectedHouses />
       <div className="panel">
         <div className="panel-head">
           <div>
@@ -1152,6 +1161,7 @@ function ExpectedList({ toolsSlot }: { toolsSlot: HTMLDivElement | null }) {
           <DataTable tableKey="wms-preadvices" className="table--compact" toolsPortal={toolsSlot} columns={columns} rows={rows} rowKey={(p) => p.id} />
         )}
       </div>
+      <ExpectedHouses />
       {receiving && pk && (
         <ReceiptEditModal
           receipt={null}
@@ -1250,16 +1260,30 @@ function useExpectedHouses() {
   return { rows, isLoading: boardQ.isLoading };
 }
 
-/** On the stock views: "N houses expected", one click to the Expected view. */
+/** On the stock views: goods customers pre-advised and shipment houses still
+ *  expected, one click to the Expected view. */
 function ExpectedHint({ onShow }: { onShow: () => void }) {
   const { rows } = useExpectedHouses();
-  if (rows.length === 0) return null;
+  const preadvices = (useWmsPreadvices().data ?? []).filter((p) => p.status === "expected");
+  if (rows.length === 0 && preadvices.length === 0) return null;
   return (
     <div className="ms-unassigned" style={{ marginBottom: 12 }}>
-      <b>
-        {rows.length} shipment house{rows.length === 1 ? "" : "s"} expected at the warehouse
-      </b>
-      <span>{[...new Set(rows.map((h) => h.job?.reference))].join(", ")}</span>
+      {preadvices.length > 0 && (
+        <>
+          <b>
+            {preadvices.length} customer pre-advice{preadvices.length === 1 ? "" : "s"} expected
+          </b>
+          <span>{preadvices.map((p) => p.preadvice_no).join(", ")}</span>
+        </>
+      )}
+      {rows.length > 0 && (
+        <>
+          <b>
+            {rows.length} shipment house{rows.length === 1 ? "" : "s"} expected at the warehouse
+          </b>
+          <span>{[...new Set(rows.map((h) => h.job?.reference))].join(", ")}</span>
+        </>
+      )}
       <button type="button" className="btn outline btn-sm" onClick={onShow}>
         Show expected cargo
       </button>

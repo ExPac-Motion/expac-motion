@@ -163,9 +163,9 @@ function PartnerProtected() {
  *  themselves are locked to is_admin() (0120); this just keeps other staff
  *  logins off an empty page. */
 /** A page that needs a role permission (0131), Admin always passes. */
-function NeedsPerm({ perm, children }: { perm: PermKey; children: ReactNode }) {
+function NeedsPerm({ perm, fallback = "/", children }: { perm: PermKey; fallback?: string; children: ReactNode }) {
   const can = useCan();
-  if (!can(perm)) return <Navigate to="/" replace />;
+  if (!can(perm)) return <Navigate to={fallback} replace />;
   return <>{children}</>;
 }
 
@@ -434,7 +434,7 @@ function AppRoutes() {
             <Route index element={<DashboardPage />} />
             <Route path="ops" element={<NeedsPerm perm="ops"><OpsControlTowerPage /></NeedsPerm>} />
             <Route path="quotes" element={<NeedsPerm perm="quotes"><QuotesListPage /></NeedsPerm>} />
-            <Route path="wms" element={<NeedsPerm perm="warehouse"><WmsPage /></NeedsPerm>} />
+            <Route path="wms" element={<NeedsPerm perm="warehouse" fallback="/ops?tab=tasks"><WmsPage /></NeedsPerm>} />
             <Route path="wms/receipts/:id" element={<NeedsPerm perm="warehouse"><WmsReceiptPage /></NeedsPerm>} />
             <Route path="wms/receipts/:id/edit" element={<NeedsPerm perm="warehouse"><WmsReceiptPage edit /></NeedsPerm>} />
             <Route path="wms/counts/:id" element={<NeedsPerm perm="warehouse"><WmsCountPage /></NeedsPerm>} />
