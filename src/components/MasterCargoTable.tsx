@@ -3,7 +3,7 @@
 // otherwise, next to what the quote still says.
 import { Link } from "react-router-dom";
 import { volumetricFactor } from "../lib/calc";
-import { addCargo, NO_CARGO, type CargoTot, type MasterCargo } from "../lib/masterCargo";
+import { addCargo, NO_CARGO, type CargoTot, type MasterCargo, type MasterCargoHouse } from "../lib/masterCargo";
 
 const fmt = (v: number, dp: number) => v.toLocaleString("en-ZA", { minimumFractionDigits: dp, maximumFractionDigits: dp });
 const differs = (a: CargoTot, b: CargoTot) => a.pieces !== b.pieces || Math.abs(a.kg - b.kg) > 0.005 || Math.abs(a.cbm - b.cbm) > 0.0005;
@@ -15,6 +15,7 @@ export default function MasterCargoTable({
   incoterms,
   hasQuote,
   parties,
+  onMakeDirect,
 }: {
   cargo: MasterCargo;
   mode: string;
@@ -23,6 +24,8 @@ export default function MasterCargoTable({
   hasQuote: boolean;
   /** Master shipper to consignee. */
   parties: string;
+  /** Takes a house off the master as a direct shipment. */
+  onMakeDirect: (h: MasterCargoHouse) => void;
 }) {
   const factor = volumetricFactor(mode);
   const total = cargo.houses.reduce((t, h) => addCargo(t, h.counted), NO_CARGO);
@@ -75,6 +78,7 @@ export default function MasterCargoTable({
               <th className="num">Kg</th>
               <th className="num">CBM</th>
               <th className="num">Volume (Kg)</th>
+              <th />
             </tr>
           </thead>
           <tbody>
@@ -83,6 +87,7 @@ export default function MasterCargoTable({
               <td>{parties}</td>
               <td>{received === cargo.houses.length ? "All received at origin" : "Received where checked in, else declared"}</td>
               {row(total)}
+              <td />
             </tr>
             {cargo.houses.map((h) => (
               <tr key={h.id}>
@@ -99,6 +104,16 @@ export default function MasterCargoTable({
                     : "Declared, not received at origin"}
                 </td>
                 {row(h.counted)}
+                <td className="nowrap">
+                  <button
+                    type="button"
+                    className="btn outline btn-sm"
+                    title={`Take ${h.house_no} off this master and make it a direct shipment`}
+                    onClick={() => onMakeDirect(h)}
+                  >
+                    Make direct
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>

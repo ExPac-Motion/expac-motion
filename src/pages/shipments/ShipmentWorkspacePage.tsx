@@ -1,4 +1,5 @@
 import { MasterSection } from "./MasterLink";
+import MakeDirectModal from "./MakeDirectModal";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import ShipmentTimeline from "../../components/ShipmentTimeline";
@@ -25,7 +26,7 @@ import {
 } from "../../lib/hooks";
 import MasterCargoTable from "../../components/MasterCargoTable";
 import { useMasterParties } from "../../lib/useMasterParties";
-import { useMasterCargo } from "../../lib/masterCargo";
+import { useMasterCargo, type MasterCargoHouse } from "../../lib/masterCargo";
 import { chargeTotals, fxOf, groupByCategory, packingRow, packingTotals, volumetricFactor } from "../../lib/calc";
 import { OPTIONAL_STEP, stepLabel, timelineDb, todayIso, useJobTimeline, type TimelineStep } from "../../lib/timeline";
 import { isDelivered, isShipmentComplete, packageTypeOf, type Job, type OpsTask, type OpsTaskPatch, type ShipmentDocument } from "../../lib/types";
@@ -518,6 +519,7 @@ function CargoTab({ job, quote, loading }: { job: Job; quote: QuoteData | null; 
   const parties = useMasterParties(job, quote);
   const cargoQ = useMasterCargo(job.id);
   const master = cargoQ.data?.houses.length ? cargoQ.data : null;
+  const [leaving, setLeaving] = useState<MasterCargoHouse | null>(null);
   const n2 = (v: number | string | null | undefined) =>
     (Number(v) || 0).toLocaleString("en-ZA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return (
@@ -534,7 +536,7 @@ function CargoTab({ job, quote, loading }: { job: Job; quote: QuoteData | null; 
         {loading || (job.shipment_kind === "master" && cargoQ.isLoading) ? (
           <Loading />
         ) : master ? (
-          <MasterCargoTable cargo={master} mode={job.mode} commodity={quote?.commodity} incoterms={quote?.incoterms} hasQuote={!!quote} parties={parties} />
+          <MasterCargoTable cargo={master} mode={job.mode} commodity={quote?.commodity} incoterms={quote?.incoterms} hasQuote={!!quote} parties={parties} onMakeDirect={setLeaving} />
         ) : !quote ? (
           <p className="muted">No quotation linked, so no packing list.</p>
         ) : (
@@ -601,6 +603,7 @@ function CargoTab({ job, quote, loading }: { job: Job; quote: QuoteData | null; 
         <ConsolSection job={job} />
         <HousesSection job={job} />
       </div>
+      {leaving && <MakeDirectModal job={job} house={leaving} invoiced={!!master?.invoiced} onClose={() => setLeaving(null)} />}
     </>
   );
 }
