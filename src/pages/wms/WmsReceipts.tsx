@@ -11,6 +11,7 @@ import {
   ErrorNote,
   Loading,
   PageTools,
+  ROW_ICON,
   RowActions,
   RowActionsHead,
   SearchInput,
@@ -49,6 +50,7 @@ import {
   type WmsRelease,
 } from "../../lib/wms";
 import { LocationOptions, ReceiptStatusBadge, orNull, useWmsLookups } from "./shared";
+import PreadviceCommsRail from "./PreadviceCommsRail";
 import ReceiptImages from "./ReceiptImages";
 import { EditReleaseModal, ReceivedAtModal } from "./WmsDateEdit";
 import { notifyWms } from "../../lib/wmsNotify";
@@ -1103,6 +1105,8 @@ function ExpectedList({ toolsSlot }: { toolsSlot: HTMLDivElement | null }) {
   const { toast, error } = useToast();
   const q = useWmsPreadvices();
   const [receiving, setReceiving] = useState<WmsPreadvice | null>(null);
+  const [mailing, setMailing] = useState<string | null>(null);
+  const mailFor = (q.data ?? []).find((p) => p.id === mailing);
   const [showAll, setShowAll] = useState(false);
   const rows = (q.data ?? []).filter((p) => showAll || p.status === "expected");
 
@@ -1111,12 +1115,17 @@ function ExpectedList({ toolsSlot }: { toolsSlot: HTMLDivElement | null }) {
       key: "actions",
       header: "Actions",
       fixed: true,
-      width: 110,
+      width: 140,
       render: (p) =>
         p.status === "expected" ? (
-          <button className="btn btn-sm" onClick={() => setReceiving(p)}>
-            Receive
-          </button>
+          <div className="row-icons">
+            <button type="button" className="row-icon-btn" title="Email the customer about this pre-advice" onClick={() => setMailing(p.id)}>
+              {ROW_ICON.mail}
+            </button>
+            <button className="btn btn-sm" onClick={() => setReceiving(p)}>
+              Receive
+            </button>
+          </div>
         ) : (
           <span className={"badge " + PREADVICE_STATUS[p.status].cls}>{PREADVICE_STATUS[p.status].label}</span>
         ),
@@ -1142,7 +1151,8 @@ function ExpectedList({ toolsSlot }: { toolsSlot: HTMLDivElement | null }) {
 
   const pk = receiving ? packageTotals(receiving.packages) : null;
   return (
-    <>
+    <div className={mailFor ? "board-shift" : undefined}>
+      {mailFor && <PreadviceCommsRail preadvice={mailFor} customer={lk.client(mailFor.client_id)} onClose={() => setMailing(null)} />}
       <div className="panel">
         <div className="panel-head">
           <div>
@@ -1192,7 +1202,7 @@ function ExpectedList({ toolsSlot }: { toolsSlot: HTMLDivElement | null }) {
           }}
         />
       )}
-    </>
+    </div>
   );
 }
 

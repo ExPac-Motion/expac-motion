@@ -91,7 +91,7 @@ const fmt = (v: unknown, dp: number) => (Number(v) || 0).toLocaleString("en-ZA",
 const uniq = (xs: (string | null | undefined)[]) => [...new Set(xs.filter((x): x is string => !!x))];
 
 /** "2 x 32 × 27 × 19,2 cm; 1 x 33,5 × 33 × 20,5 cm", same sizes together. */
-function sizes(packages: NoticePackage[] | null): string {
+export function sizes(packages: NoticePackage[] | null): string {
   const m = new Map<string, number>();
   for (const p of packages ?? []) {
     if (!Number(p.length_cm) || !Number(p.width_cm) || !Number(p.height_cm)) continue;
