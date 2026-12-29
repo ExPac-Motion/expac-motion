@@ -89,12 +89,10 @@ export interface SupplierHouseLike {
   received_note?: string | null;
 }
 
-/** Turns one supplier house of a master into a house shipment: a copy of the
- *  master's quote (the house's supplier, cargo and value; no charges, the
- *  master is billed), accepted into a shipment, put on the master (house
- *  number HBL/HAWB from the master), and the house's receipts and documents
- *  moved over. The supplier house row is removed. Returns the new shipment id. */
-export async function convertSupplierHouse(h: SupplierHouseLike, master: { id: string; quote_id: string | null }): Promise<string> {
+/** A shipment of its own for a supplier house: a copy of the master's quote
+ *  with the house's supplier, cargo and value, accepted. Charges only when
+ *  asked, without the master's hand-typed quantities. */
+async function shipmentFromHouse(h: SupplierHouseLike, master: { quote_id: string | null }, withCharges = false) {
   if (!master.quote_id) throw new Error("The master has no quotation to copy, create one first");
   const src = await getQuote(master.quote_id);
   const draft = duplicateQuoteDraft(src);
@@ -110,14 +108,48 @@ export async function convertSupplierHouse(h: SupplierHouseLike, master: { id: s
       length_cm: 0,
       width_cm: 0,
       height_cm: 0,
-      actual_kg: Math.round(((Number(h.gross_kg) || 0) / qty) * 100) / 100,
+      actual_kg: Math.round(((Number(h.gross_kg) || 0) / qty) * 1e4) / 1e4,
       qty_ctns: qty,
-      cbm: Math.round(((Number(h.volume_cbm) || 0) / qty) * 1000) / 1000,
+      cbm: Math.round(((Number(h.volume_cbm) || 0) / qty) * 1e6) / 1e6,
     },
   ];
-  draft.lines = [];
+  draft.lines = withCharges ? draft.lines.map((l) => ({ ...l, qty_override: false })) : [];
   const quoteId = await saveQuote(draft);
   const jobId = await acceptQuote(quoteId);
+  return { quoteId, jobId, reference: draft.reference };
+}
+
+/** Takes a supplier house off its master as a direct shipment (0337). The
+ *  database checks first that it can leave, then moves its receipts,
+ *  documents and notes and removes the house in one go. */
+export async function houseToDirect(h: SupplierHouseLike, master: { quote_id: string | null }, withCharges: boolean) {
+  const check = await supabase.rpc("house_to_direct", { p_house: h.id });
+  if (check.error) fail(check.error);
+  const made = await shipmentFromHouse(h, master, withCharges);
+  const moved = await supabase.rpc("house_to_direct", { p_house: h.id, p_job: made.jobId });
+  if (moved.error)
+    throw new Error(`${made.reference} was created, but ${h.house_no} is still on the master: ${moved.error.message}. Delete ${made.reference} before trying again.`);
+  return made;
+}
+
+export function useHouseToDirect() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { house: SupplierHouseLike; master: { quote_id: string | null }; withCharges: boolean }) =>
+      houseToDirect(v.house, v.master, v.withCharges),
+    onSettled: () => {
+      refreshShipmentData(qc);
+      for (const key of ["job_houses", "wms", "shipment_documents"]) qc.invalidateQueries({ queryKey: [key] });
+    },
+  });
+}
+
+/** Turns one supplier house of a master into a house shipment: its own
+ *  shipment without charges (the master is billed), put on the master (house
+ *  number HBL/HAWB from the master), and the house's receipts and documents
+ *  moved over. The supplier house row is removed. Returns the new shipment id. */
+export async function convertSupplierHouse(h: SupplierHouseLike, master: { id: string; quote_id: string | null }): Promise<string> {
+  const { jobId } = await shipmentFromHouse(h, master);
 
   const kept = [
     h.carrier_house_no ? `Agent house bill: ${h.carrier_house_no}` : null,
