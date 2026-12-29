@@ -300,7 +300,7 @@ function NewReleaseModal({
   const stock = stockByLocation(movesQ.data ?? [])
     .map((s) => ({ ...s, receipt: recById.get(s.receipt_id)! }))
     .filter((s) => s.receipt && (!clientId || s.receipt.client_id === clientId))
-    .sort((a, b) => a.receipt.receipt_no.localeCompare(b.receipt.receipt_no));
+    .sort((a, b) => a.receipt.received_at.localeCompare(b.receipt.received_at) || a.receipt.receipt_no.localeCompare(b.receipt.receipt_no));
   const key = (s: { receipt_id: string; location_id: string | null }) => `${s.receipt_id}|${s.location_id ?? ""}`;
   const clientsWithStock = lk.clients.filter((c) =>
     (receiptsQ.data ?? []).some((r) => r.client_id === c.id && r.on_hand > 0),
